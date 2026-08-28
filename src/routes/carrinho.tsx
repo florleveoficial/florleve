@@ -1,0 +1,160 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Minus, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { MediaSlot } from "@/components/MediaSlot";
+import { Button } from "@/components/ui/button";
+import { formatPrice, installment } from "@/lib/catalog";
+import { useStore } from "@/lib/store";
+
+export const Route = createFileRoute("/carrinho")({
+  head: () => ({
+    meta: [
+      { title: "Sacola de compras — Flor Leve" },
+      {
+        name: "description",
+        content: "Revise os produtos da sua sacola, ajuste quantidades e finalize o pedido.",
+      },
+      { property: "og:title", content: "Sacola de compras — Flor Leve" },
+      { property: "og:description", content: "Revise os produtos da sua sacola na Flor Leve." },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: CartPage,
+});
+
+const FREE_SHIPPING = 199;
+
+function CartPage() {
+  const { cartItems, subtotal, setQty, removeFromCart, clearCart } = useStore();
+  const shipping = subtotal >= FREE_SHIPPING || subtotal === 0 ? 0 : 24.9;
+  const total = subtotal + shipping;
+
+  return (
+    <div className="container-page py-10">
+      <h1 className="text-4xl">Sua sacola</h1>
+
+      {cartItems.length === 0 ? (
+        <div className="mt-10 rounded-2xl border border-border bg-card p-14 text-center">
+          <p className="text-lg font-medium">Sua sacola está vazia</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Explore o catálogo e adicione seus favoritos.
+          </p>
+          <Button asChild className="mt-6">
+            <Link to="/produtos">Começar a comprar</Link>
+          </Button>
+        </div>
+      ) : (
+        <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_22rem]">
+          <ul className="space-y-4">
+            {cartItems.map(({ product, qty }) => (
+              <li
+                key={product.slug}
+                className="flex gap-4 rounded-2xl border border-border bg-card p-4 shadow-soft"
+              >
+                {/* Empty reserved area for the product photo */}
+                <div className="w-24 shrink-0 sm:w-28">
+                  <MediaSlot ratio={1} rounded="lg" />
+                </div>
+
+                <div className="flex flex-1 flex-col">
+                  <Link
+                    to="/produto/$slug"
+                    params={{ slug: product.slug }}
+                    className="text-sm font-medium hover:text-primary"
+                  >
+                    {product.name}
+                  </Link>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {installment(product.price)}
+                  </p>
+
+                  <div className="mt-auto flex flex-wrap items-center gap-3 pt-3">
+                    <div className="flex items-center rounded-full border border-border">
+                      <button
+                        type="button"
+                        aria-label="Diminuir quantidade"
+                        onClick={() => setQty(product.slug, qty - 1)}
+                        className="grid size-9 place-items-center rounded-full hover:bg-accent"
+                      >
+                        <Minus className="size-4" />
+                      </button>
+                      <span className="w-8 text-center text-sm">{qty}</span>
+                      <button
+                        type="button"
+                        aria-label="Aumentar quantidade"
+                        onClick={() => setQty(product.slug, qty + 1)}
+                        className="grid size-9 place-items-center rounded-full hover:bg-accent"
+                      >
+                        <Plus className="size-4" />
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        removeFromCart(product.slug);
+                        toast("Produto removido da sacola");
+                      }}
+                      className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-destructive"
+                    >
+                      <Trash2 className="size-4" /> Remover
+                    </button>
+
+                    <p className="ml-auto text-base font-semibold">
+                      {formatPrice(product.price * qty)}
+                    </p>
+                  </div>
+                </div>
+              </li>
+            ))}
+            <li>
+              <button
+                type="button"
+                onClick={clearCart}
+                className="text-xs text-muted-foreground underline-offset-4 hover:text-destructive hover:underline"
+              >
+                Esvaziar sacola
+              </button>
+            </li>
+          </ul>
+
+          <aside className="h-fit rounded-2xl border border-border bg-card p-6 shadow-soft lg:sticky lg:top-40">
+            <h2 className="text-xl">Resumo</h2>
+            <dl className="mt-4 space-y-2 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Subtotal</dt>
+                <dd>{formatPrice(subtotal)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Frete</dt>
+                <dd>{shipping === 0 ? "Grátis" : formatPrice(shipping)}</dd>
+              </div>
+              <div className="flex justify-between border-t border-border pt-3 text-base font-semibold">
+                <dt>Total</dt>
+                <dd>{formatPrice(total)}</dd>
+              </div>
+            </dl>
+            <p className="mt-2 text-xs text-muted-foreground">{installment(total)}</p>
+
+            {subtotal < FREE_SHIPPING ? (
+              <p className="mt-4 rounded-lg bg-accent px-3 py-2 text-xs text-accent-foreground">
+                Faltam {formatPrice(FREE_SHIPPING - subtotal)} para o frete grátis.
+              </p>
+            ) : null}
+
+            <Button
+              className="mt-6 w-full"
+              size="lg"
+              onClick={() => toast.success("Checkout será conectado em breve")}
+            >
+              Finalizar compra
+            </Button>
+            <Button asChild variant="outline" className="mt-3 w-full">
+              <Link to="/produtos">Continuar comprando</Link>
+            </Button>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}
