@@ -10,8 +10,7 @@ import { useAuth } from "@/lib/auth";
 
 const benefitItems = [
   { icon: Truck, label: "Frete grátis para todo o Brasil" },
-  { icon: ShieldCheck, label: "Compra segura" },
-  { icon: Sparkles, label: "Trocas em até 7 dias" },
+
 ];
 
 function CountBadge({ count }: { count: number }) {

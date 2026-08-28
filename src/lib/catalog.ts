@@ -48,7 +48,7 @@ export const categories: Category[] = [
     description: "Necessaires, potes e apoios para deixar tudo no lugar.",
   },
   {
-    slug: "mais-vendidos",
+    slug: "maisvendidos",
     name: "Mais Vendidos",
     description: "Os queridinhos que saem da nossa prateleira toda semana.",
   },
@@ -60,6 +60,7 @@ export const categoryImageMap: Record<string, string> = {
   autocuidado: "/cat-autocuidado.jpg",
   acessorios: "/cat-acessorios.jpg",
   organizacao: "/cat-organizacao1.jpg",
+  maisvendidos: "/cat-maisvendidos.png",
 };
 
 export const products: Product[] = [
