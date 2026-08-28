@@ -5,6 +5,8 @@ type MediaSlotProps = {
   ratio?: number;
   className?: string;
   rounded?: "none" | "md" | "lg" | "xl" | "2xl" | "full";
+  imageSrc?: string;
+  alt?: string;
 };
 
 const roundedMap = {
@@ -17,17 +19,30 @@ const roundedMap = {
 } as const;
 
 /**
- * Empty reserved space for an image the owner will add manually later.
- * Deliberately renders no icon, no text and no placeholder graphic.
+ * Reusable media box for catalog and product cards. If `imageSrc` is provided,
+ * it renders the real image; otherwise it keeps the soft visual placeholder.
  */
-export function MediaSlot({ ratio = 1, className, rounded = "xl" }: MediaSlotProps) {
+export function MediaSlot({
+  ratio = 1,
+  className,
+  rounded = "xl",
+  imageSrc,
+  alt = "Imagem de destaque",
+}: MediaSlotProps) {
   return (
     <div
-      aria-hidden="true"
-      className={cn("media-slot w-full", roundedMap[rounded], className)}
+      aria-hidden={imageSrc ? undefined : true}
+      className={cn("media-slot relative w-full overflow-hidden", roundedMap[rounded], className)}
       style={{ aspectRatio: String(ratio) }}
     >
-      
+      {imageSrc ? (
+        <img
+          src={imageSrc}
+          alt={alt}
+          loading="lazy"
+          className="h-full w-full object-cover transition-transform duration-300"
+        />
+      ) : null}
     </div>
   );
 }

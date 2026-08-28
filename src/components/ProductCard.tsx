@@ -21,7 +21,13 @@ export function ProductCard({ product }: { product: Product }) {
           aria-label={product.name}
           className="block"
         >
-          <MediaSlot ratio={1} rounded="none" className="border-0 border-b border-[#F1ECF8] transition-transform duration-300 group-hover:scale-[1.02]" />
+          <MediaSlot
+            ratio={1}
+            rounded="none"
+            imageSrc="/banner-01-home.png"
+            alt={product.name}
+            className="border-0 border-b border-[#F1ECF8] transition-transform duration-300 group-hover:scale-[1.02]"
+          />
         </Link>
 
         <div className="pointer-events-none absolute left-3 top-3 flex flex-col gap-2">

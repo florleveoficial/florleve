@@ -54,6 +54,14 @@ export const categories: Category[] = [
   },
 ];
 
+export const categoryImageMap: Record<string, string> = {
+  cabelo: "/cat-cabelo.jpg",
+  beleza: "/cat-beleza.jpg",
+  autocuidado: "/cat-autocuidado.jpg",
+  acessorios: "/cat-acessorios.jpg",
+  organizacao: "/cat-organizacao1.jpg",
+};
+
 export const products: Product[] = [
   {
     slug: "mascara-hidratacao-flor-leve",
