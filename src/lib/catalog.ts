@@ -2,20 +2,20 @@ export type Category = {
   slug: string;
   name: string;
   description: string;
-  image?: string;
+  image?: string | null;
 };
 
 export type Product = {
   slug: string;
   name: string;
   category: string;
-  image?: string;
+  image?: string | null;
   price: number;
-  oldPrice?: number;
+  oldPrice?: number | null;
   rating: number;
   reviews: number;
-  bestSeller?: boolean;
-  novelty?: boolean;
+  bestSeller?: boolean | null;
+  novelty?: boolean | null;
   shortDescription: string;
   description: string;
   details: string[];

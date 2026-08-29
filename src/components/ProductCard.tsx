@@ -16,8 +16,7 @@ export function ProductCard({ product }: { product: Product }) {
     <article className="group relative flex flex-col overflow-hidden rounded-[1.125rem] border border-[#EDE9FE] bg-white shadow-[0_4px_18px_rgba(40,35,46,0.04)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_14px_28px_rgba(109,40,217,0.12),0_4px_12px_rgba(40,35,46,0.04)]">
       <div className="relative">
         <Link
-          to="/produto/$slug"
-          params={{ slug: product.slug }}
+          to={`/produto/${product.slug}`}
           aria-label={product.name}
           className="block"
         >

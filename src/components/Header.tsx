@@ -10,7 +10,6 @@ import { useAuth } from "@/lib/auth";
 
 const benefitItems = [
   { icon: Truck, label: "Frete grátis para todo o Brasil" },
-
 ];
 
 function CountBadge({ count }: { count: number }) {
@@ -169,76 +168,38 @@ export function Header() {
       </nav>
 
       {open ? (
-        <div className="fixed inset-0 z-50 bg-[#28232E]/20 backdrop-blur-[2px] lg:hidden" onClick={() => setOpen(false)}>
+        <div className="fixed inset-0 z-50 bg-[#F2EDF6]/70 backdrop-blur-[1px] lg:hidden" onClick={() => setOpen(false)}>
           <aside
-            className="ml-auto h-full w-[85vw] max-w-sm border-l border-[#E5E1E8] bg-white p-5 shadow-2xl"
+            className="flex h-auto flex-col bg-[#F5E9F5] px-3 pb-3 pt-2 shadow-[0_6px_20px_rgba(0,0,0,0.08)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-5">
-              <Logo />
+            <div className="flex items-center justify-between gap-3 px-1">
+              <div className="flex-1">
+                <Logo className="scale-[0.8]" />
+              </div>
+
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="grid size-9 place-items-center rounded-full border border-[#E5E1E8] text-[#28232E]"
                 aria-label="Fechar menu"
+                className="grid size-10 place-items-center rounded-full bg-white text-[#1f1a1e] shadow-sm"
               >
-                <X className="size-4" />
+                <X className="size-5" strokeWidth={2.4} />
               </button>
             </div>
 
-            <form onSubmit={submit} role="search" className="pb-4">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#746C7C]" />
-                <Input
+            <div className="mt-3 rounded-full border border-[#E8DDE9] bg-white px-3 py-3 shadow-sm">
+              <form onSubmit={submit} role="search" className="flex items-center gap-2">
+                <Search className="size-4 text-[#7C6A78]" />
+                <input
                   value={term}
                   onChange={(e) => setTerm(e.target.value)}
                   placeholder="Buscar produtos..."
                   aria-label="Buscar produtos"
-                  className="rounded-full pl-9"
+                  className="w-full bg-transparent text-[15px] text-[#1f1a1e] placeholder:text-[#7C6A78] focus:outline-none"
                 />
-              </div>
-            </form>
-
-            <ul className="space-y-2 text-sm text-[#28232E]">
-              <li>
-                <Link to="/produtos" onClick={() => setOpen(false)} className="block rounded-xl px-3 py-2.5 hover:bg-[#F8F3FF]">
-                  Produtos
-                </Link>
-              </li>
-              {categories.map((c) => (
-                <li key={c.slug}>
-                  <Link
-                    to="/categoria/$slug"
-                    params={{ slug: c.slug }}
-                    onClick={() => setOpen(false)}
-                    className="block rounded-xl px-3 py-2.5 hover:bg-[#F8F3FF]"
-                  >
-                    {c.name}
-                  </Link>
-                </li>
-              ))}
-              <li>
-                <Link to="/sobre" onClick={() => setOpen(false)} className="block rounded-xl px-3 py-2.5 hover:bg-[#F8F3FF]">
-                  Sobre nós
-                </Link>
-              </li>
-              <li>
-                <Link to="/contato" onClick={() => setOpen(false)} className="block rounded-xl px-3 py-2.5 hover:bg-[#F8F3FF]">
-                  Contato
-                </Link>
-              </li>
-              <li>
-                <Link to="/conta" onClick={() => setOpen(false)} className="block rounded-xl px-3 py-2.5 hover:bg-[#F8F3FF]">
-                  {user ? "Minha conta" : "Entrar / Criar conta"}
-                </Link>
-              </li>
-            </ul>
-
-            <Button asChild className="mt-6 w-full">
-              <Link to="/carrinho" onClick={() => setOpen(false)}>
-                Ver sacola
-              </Link>
-            </Button>
+              </form>
+            </div>
           </aside>
         </div>
       ) : null}

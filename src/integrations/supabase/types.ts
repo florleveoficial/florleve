@@ -65,6 +65,189 @@ export type Database = {
         }
         Relationships: []
       }
+      categories: {
+        Row: {
+          active: boolean
+          created_at: string
+          description: string | null
+          id: string
+          image_path: string | null
+          name: string
+          slug: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          description?: string | null
+          id?: string
+          image_path?: string | null
+          name: string
+          slug: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          description?: string | null
+          id?: string
+          image_path?: string | null
+          name?: string
+          slug?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      product_images: {
+        Row: {
+          created_at: string
+          id: string
+          is_primary: boolean
+          product_id: string
+          sort_order: number
+          storage_path: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_primary?: boolean
+          product_id: string
+          sort_order?: number
+          storage_path: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_primary?: boolean
+          product_id?: string
+          sort_order?: number
+          storage_path?: string
+          updated_at?: string
+        }
+        Relationships: [{ foreignKeyName: "product_images_product_id_fkey"; columns: ["product_id"]; isOneToOne: false; referencedRelation: "products"; referencedColumns: ["id"] }]
+      }
+      products: {
+        Row: {
+          allow_backorder: boolean
+          category_id: string | null
+          compare_at_price: number | null
+          cost_price: number | null
+          created_at: string
+          description: string | null
+          id: string
+          installments: number | null
+          is_best_seller: boolean | null
+          is_featured: boolean | null
+          is_new: boolean | null
+          is_offer: boolean | null
+          low_stock_threshold: number | null
+          name: string
+          price: number
+          seo_description: string | null
+          seo_title: string | null
+          short_description: string | null
+          sku: string | null
+          slug: string
+          status: string
+          stock: number | null
+          track_inventory: boolean | null
+          updated_at: string
+        }
+        Insert: {
+          allow_backorder?: boolean
+          category_id?: string | null
+          compare_at_price?: number | null
+          cost_price?: number | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          installments?: number | null
+          is_best_seller?: boolean | null
+          is_featured?: boolean | null
+          is_new?: boolean | null
+          is_offer?: boolean | null
+          low_stock_threshold?: number | null
+          name: string
+          price?: number
+          seo_description?: string | null
+          seo_title?: string | null
+          short_description?: string | null
+          sku?: string | null
+          slug: string
+          status?: string
+          stock?: number | null
+          track_inventory?: boolean | null
+          updated_at?: string
+        }
+        Update: {
+          allow_backorder?: boolean
+          category_id?: string | null
+          compare_at_price?: number | null
+          cost_price?: number | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          installments?: number | null
+          is_best_seller?: boolean | null
+          is_featured?: boolean | null
+          is_new?: boolean | null
+          is_offer?: boolean | null
+          low_stock_threshold?: number | null
+          name?: string
+          price?: number
+          seo_description?: string | null
+          seo_title?: string | null
+          short_description?: string | null
+          sku?: string | null
+          slug?: string
+          status?: string
+          stock?: number | null
+          track_inventory?: boolean | null
+          updated_at?: string
+        }
+        Relationships: [{ foreignKeyName: "products_category_id_fkey"; columns: ["category_id"]; isOneToOne: false; referencedRelation: "categories"; referencedColumns: ["id"] }]
+      }
+      product_variants: {
+        Row: {
+          compare_at_price: number | null
+          created_at: string
+          id: string
+          option_values: Json | null
+          price: number | null
+          product_id: string
+          sku: string | null
+          stock: number | null
+          updated_at: string
+        }
+        Insert: {
+          compare_at_price?: number | null
+          created_at?: string
+          id?: string
+          option_values?: Json | null
+          price?: number | null
+          product_id: string
+          sku?: string | null
+          stock?: number | null
+          updated_at?: string
+        }
+        Update: {
+          compare_at_price?: number | null
+          created_at?: string
+          id?: string
+          option_values?: Json | null
+          price?: number | null
+          product_id?: string
+          sku?: string | null
+          stock?: number | null
+          updated_at?: string
+        }
+        Relationships: [{ foreignKeyName: "product_variants_product_id_fkey"; columns: ["product_id"]; isOneToOne: false; referencedRelation: "products"; referencedColumns: ["id"] }]
+      }
       profiles: {
         Row: {
           created_at: string

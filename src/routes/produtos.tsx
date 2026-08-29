@@ -8,10 +8,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { categories, products } from "@/lib/catalog";
+import { getPublicCategories, getPublicProducts } from "@/lib/catalog-db";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/produtos")({
+  loader: async () => {
+    const [categories, products] = await Promise.all([getPublicCategories(), getPublicProducts()]);
+    return { categories, products };
+  },
   head: () => ({
     meta: [
       { title: "Todos os produtos — Flor Leve" },
@@ -31,6 +35,7 @@ export const Route = createFileRoute("/produtos")({
 });
 
 function ProductsPage() {
+  const { categories, products } = Route.useLoaderData();
   const [active, setActive] = useState<string>("todos");
   const [sort, setSort] = useState("relevancia");
 
@@ -40,7 +45,7 @@ function ProductsPage() {
     if (sort === "maior") out.sort((a, b) => b.price - a.price);
     if (sort === "avaliacao") out.sort((a, b) => b.rating - a.rating);
     return out;
-  }, [active, sort]);
+  }, [active, products, sort]);
 
   return (
     <div className="container-page py-10">

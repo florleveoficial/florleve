@@ -9,19 +9,25 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import {
   discountPercent,
   formatPrice,
-  getCategory,
   installment,
-  getProduct,
-  products,
 } from "@/lib/catalog";
+import { getProductBySlug, getPublicCategories, getPublicProducts } from "@/lib/catalog-db";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/produto/$slug")({
-  loader: ({ params }) => {
-    const product = getProduct(params.slug);
+  loader: async ({ params }) => {
+    const [product, categories, products] = await Promise.all([
+      getProductBySlug(params.slug),
+      getPublicCategories(),
+      getPublicProducts(),
+    ]);
     if (!product) throw notFound();
-    return { product };
+    return {
+      product,
+      category: categories.find((item) => item.slug === product.category),
+      related: products.filter((item) => item.category === product.category && item.slug !== product.slug).slice(0, 4),
+    };
   },
   head: ({ loaderData }) => {
     if (!loaderData) {
@@ -59,17 +65,13 @@ function ProductNotFound() {
 }
 
 function ProductPage() {
-  const { product } = Route.useLoaderData();
+  const { product, category, related } = Route.useLoaderData();
   const { addToCart, toggleFavorite, isFavorite } = useStore();
   const [qty, setQty] = useState(1);
   const [activeImage, setActiveImage] = useState(0);
 
   const discount = discountPercent(product.price, product.oldPrice);
   const favorite = isFavorite(product.slug);
-  const category = getCategory(product.category);
-  const related = products
-    .filter((p) => p.category === product.category && p.slug !== product.slug)
-    .slice(0, 4);
 
   return (
     <div className="container-page py-10">

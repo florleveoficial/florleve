@@ -1,15 +1,19 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ImagePlus, Save, Trash2 } from "lucide-react";
+import { ImagePlus, Save, X } from "lucide-react";
 import { toast } from "sonner";
 import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getAdminData, saveAdminData, createId, type AdminProduct } from "@/lib/admin-data";
+import { addProductImage, createProduct, fileToDataUrl, getAdminCategories } from "@/lib/catalog-db";
 
 export const Route = createFileRoute("/admin/produtos/novo")({
   ssr: false,
+  loader: async () => ({
+    categories: await getAdminCategories(),
+  }),
   head: () => ({
     meta: [
       { title: "Novo produto — Flor Leve Admin" },
@@ -19,21 +23,31 @@ export const Route = createFileRoute("/admin/produtos/novo")({
   component: NewProductPage,
 });
 
-function NewProductPage() {
+export function NewProductDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
-  const data = getAdminData();
+  const { categories } = Route.useLoaderData();
   const [saving, setSaving] = useState(false);
+  const [mainImageFile, setMainImageFile] = useState<File | null>(null);
+  const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
   const [form, setForm] = useState({
     name: "",
     sku: "",
-    category: "Cabelo",
+    categoryId: categories[0]?.id ?? "",
     price: "129.90",
     compareAtPrice: "",
     stock: "25",
     lowStockThreshold: "8",
-    status: "Ativo",
+    status: "active",
     image: "/banner-01-home.png",
+    galleryImages: "",
     slug: "",
+    shortDescription: "",
+    description: "",
+    installments: "",
+    isFeatured: false,
+    isOffer: false,
+    isNew: false,
+    isBestSeller: false,
   });
 
   const slugValue = useMemo(() => {
@@ -47,7 +61,14 @@ function NewProductPage() {
       .replace(/\s+/g, "-") || "novo-produto";
   }, [form.name]);
 
-  const handleSave = () => {
+  const handleClose = () => {
+    onClose();
+    if (window.location.pathname === "/admin/produtos/novo") {
+      void navigate({ to: "/admin/produtos" });
+    }
+  };
+
+  const handleSave = async () => {
     if (!form.name.trim()) {
       toast.error("Nome do produto é obrigatório.");
       return;
@@ -58,160 +79,299 @@ function NewProductPage() {
       return;
     }
 
-    const value = Number(form.price);
-    if (!value || value <= 0) {
+    if (!form.categoryId) {
+      toast.error("Crie pelo menos uma categoria antes de cadastrar um produto.");
+      return;
+    }
+
+    const priceValue = Number(form.price);
+    if (!priceValue || Number.isNaN(priceValue) || priceValue <= 0) {
       toast.error("Preço deve ser maior que zero.");
       return;
     }
 
     setSaving(true);
-    const product: AdminProduct = {
-      id: createId("prod"),
-      name: form.name.trim(),
-      slug: form.slug || slugValue,
-      sku: form.sku.trim(),
-      category: form.category,
-      price: value,
-      compareAtPrice: form.compareAtPrice ? Number(form.compareAtPrice) : undefined,
-      stock: Number(form.stock || 0),
-      lowStockThreshold: Number(form.lowStockThreshold || 0),
-      status: form.status as AdminProduct["status"],
-      image: form.image,
-      featured: false,
-      offer: !!form.compareAtPrice,
-      newArrival: false,
-      bestSeller: false,
-      createdAt: new Date().toISOString(),
-    };
 
-    const next = { ...data, products: [product, ...data.products] };
-    saveAdminData(next);
-    setSaving(false);
-    toast.success("Produto cadastrado com sucesso.");
-    void navigate({ to: "/admin/produtos" });
+    try {
+      const savedProduct = await createProduct({
+        name: form.name.trim(),
+        slug: form.slug || slugValue,
+        sku: form.sku.trim(),
+        category_id: form.categoryId,
+        price: priceValue,
+        compare_at_price: form.compareAtPrice ? Number(form.compareAtPrice) : null,
+        stock: Number(form.stock || 0),
+        low_stock_threshold: Number(form.lowStockThreshold || 0),
+        track_inventory: true,
+        allow_backorder: false,
+        status: form.status,
+        short_description: form.shortDescription.trim() || form.name.trim(),
+        description: form.description.trim() || form.shortDescription.trim() || form.name.trim(),
+        is_featured: form.isFeatured,
+        is_offer: form.isOffer,
+        is_new: form.isNew,
+        is_best_seller: form.isBestSeller,
+        installments: form.installments ? Number(form.installments) : null,
+        seo_title: form.name.trim(),
+        seo_description: form.shortDescription.trim() || form.name.trim(),
+      });
+
+      const uploadedMainImage = mainImageFile ? await fileToDataUrl(mainImageFile) : form.image || "/banner-01-home.png";
+      const uploadedGalleryImages = await Promise.all(
+        galleryFiles.map((file) => fileToDataUrl(file)),
+      );
+      const imageUrls = [uploadedMainImage, ...uploadedGalleryImages, ...form.galleryImages.split(",").map((item) => item.trim()).filter(Boolean)].filter(Boolean);
+
+      for (const [index, imageUrl] of imageUrls.entries()) {
+        await addProductImage(savedProduct.id, imageUrl, index === 0);
+      }
+
+      toast.success("Produto cadastrado com sucesso.");
+      handleClose();
+    } catch (error) {
+      console.error("Erro ao cadastrar produto:", error);
+      toast.error("Não foi possível salvar o produto no banco de dados.");
+    } finally {
+      setSaving(false);
+    }
   };
+
+  return (
+    <Dialog open={open} onOpenChange={(isOpen) => {
+      if (!isOpen) {
+        handleClose();
+      }
+    }}>
+      <DialogContent className="max-h-[92vh] w-[min(1180px,calc(100vw-2rem))] max-w-none overflow-y-auto rounded-[28px] border-[#E9E1F1] bg-[#F8F4FB] p-0 shadow-[0_40px_80px_rgba(53,36,76,0.18)]">
+        <div className="flex items-center justify-between border-b border-[#E9E1F1] px-6 py-5">
+          <div>
+            <DialogTitle className="text-2xl font-semibold text-[#1D1921]">Adicionar produto</DialogTitle>
+            <DialogDescription className="mt-1 text-sm text-[#6D7280]">
+              Crie um novo produto para a Flor Leve.
+            </DialogDescription>
+          </div>
+          <button
+            type="button"
+            onClick={handleClose}
+            className="grid size-10 place-items-center rounded-full border border-[#E9E1F1] bg-white text-[#4B4656] transition hover:bg-[#F7F3FB]"
+            aria-label="Fechar"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        <div className="max-h-[calc(92vh-110px)] overflow-y-auto p-6">
+          <div className="grid gap-6 xl:grid-cols-[1.7fr_0.9fr]">
+            <div className="space-y-6">
+              <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
+                <h2 className="text-lg font-semibold text-[#1D1921]">Informações</h2>
+                <div className="mt-5 grid gap-4 md:grid-cols-2">
+                  <div className="md:col-span-2">
+                    <Label htmlFor="name">Nome do produto *</Label>
+                    <Input id="name" value={form.name} onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))} placeholder="Ex: Escova Secadora 5 em 1" className="mt-2" />
+                  </div>
+                  <div>
+                    <Label htmlFor="slug">Slug</Label>
+                    <Input id="slug" value={form.slug || slugValue} onChange={(e) => setForm((prev) => ({ ...prev, slug: e.target.value }))} className="mt-2" />
+                  </div>
+                  <div>
+                    <Label htmlFor="sku">SKU</Label>
+                    <Input id="sku" value={form.sku} onChange={(e) => setForm((prev) => ({ ...prev, sku: e.target.value }))} className="mt-2" />
+                  </div>
+                  <div>
+                    <Label htmlFor="category">Categoria</Label>
+                    <select
+                      id="category"
+                      value={form.categoryId}
+                      onChange={(e) => setForm((prev) => ({ ...prev, categoryId: e.target.value }))}
+                      className="mt-2 h-11 w-full rounded-xl border border-[#E9E1F1] bg-white px-3 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
+                    >
+                      {categories.length === 0 ? (
+                        <option value="">Nenhuma categoria cadastrada</option>
+                      ) : (
+                        categories.map((category) => (
+                          <option key={category.id} value={category.id}>
+                            {category.name}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </div>
+                  <div>
+                    <Label htmlFor="status">Status</Label>
+                    <select
+                      id="status"
+                      value={form.status}
+                      onChange={(e) => setForm((prev) => ({ ...prev, status: e.target.value }))}
+                      className="mt-2 h-11 w-full rounded-xl border border-[#E9E1F1] bg-white px-3 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
+                    >
+                      <option value="active">Ativo</option>
+                      <option value="draft">Rascunho</option>
+                      <option value="inactive">Inativo</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
+                <h2 className="text-lg font-semibold text-[#1D1921]">Imagens do produto</h2>
+                <div className="mt-5 rounded-2xl border border-dashed border-[#D1C2E6] bg-[#FAF8FC] p-6 text-center">
+                  <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#F3E8FF] text-[#6D28D9]">
+                    <ImagePlus className="size-5" />
+                  </div>
+                  <p className="mt-4 text-sm text-[#4B4656]">Imagem principal</p>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0] ?? null;
+                      setMainImageFile(file);
+                      if (file) {
+                        setForm((prev) => ({ ...prev, image: URL.createObjectURL(file) }));
+                      }
+                    }}
+                    className="mt-4 block w-full rounded-xl border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] file:mr-3 file:rounded-full file:border-0 file:bg-[#F3E8FF] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-[#6D28D9]"
+                  />
+
+                  <div className="mt-4">
+                    <Label htmlFor="galleryImages">Imagens extras (URLs separadas por vírgula ou arquivos)</Label>
+                    <input
+                      id="galleryImages"
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(event) => {
+                        const files = Array.from(event.target.files ?? []);
+                        setGalleryFiles(files);
+                        setForm((prev) => ({ ...prev, galleryImages: files.map((file) => file.name).join(', ') }));
+                      }}
+                      className="mt-2 block w-full rounded-xl border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] file:mr-3 file:rounded-full file:border-0 file:bg-[#F3E8FF] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-[#6D28D9]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
+                <h2 className="text-lg font-semibold text-[#1D1921]">Preço e detalhes</h2>
+                <div className="mt-5 grid gap-4 md:grid-cols-2">
+                  <div>
+                    <Label htmlFor="price">Preço de venda *</Label>
+                    <Input id="price" type="number" step="0.01" value={form.price} onChange={(e) => setForm((prev) => ({ ...prev, price: e.target.value }))} className="mt-2" />
+                  </div>
+                  <div>
+                    <Label htmlFor="compareAtPrice">Preço anterior</Label>
+                    <Input id="compareAtPrice" type="number" step="0.01" value={form.compareAtPrice} onChange={(e) => setForm((prev) => ({ ...prev, compareAtPrice: e.target.value }))} className="mt-2" />
+                  </div>
+                  <div>
+                    <Label htmlFor="installments">Parcelas</Label>
+                    <Input id="installments" type="number" min="1" value={form.installments} onChange={(e) => setForm((prev) => ({ ...prev, installments: e.target.value }))} className="mt-2" />
+                  </div>
+                  <div>
+                    <Label htmlFor="seo-title">Título SEO</Label>
+                    <Input id="seo-title" value={form.name || "Flor Leve"} readOnly className="mt-2 bg-[#FAF8FC]" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
+                <h2 className="text-lg font-semibold text-[#1D1921]">Descrição</h2>
+                <div className="mt-5 space-y-4">
+                  <div>
+                    <Label htmlFor="shortDescription">Descrição curta</Label>
+                    <textarea
+                      id="shortDescription"
+                      value={form.shortDescription}
+                      onChange={(e) => setForm((prev) => ({ ...prev, shortDescription: e.target.value }))}
+                      rows={3}
+                      className="mt-2 w-full rounded-xl border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
+                      placeholder="Resumo do produto para a vitrine"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="description">Descrição completa</Label>
+                    <textarea
+                      id="description"
+                      value={form.description}
+                      onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
+                      rows={5}
+                      className="mt-2 w-full rounded-xl border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
+                      placeholder="Detalhes, benefícios, ingredientes, como usar..."
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-6">
+              <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
+                <h2 className="text-lg font-semibold text-[#1D1921]">Estoque</h2>
+                <div className="mt-5 space-y-4">
+                  <div>
+                    <Label htmlFor="stock">Quantidade</Label>
+                    <Input id="stock" type="number" value={form.stock} onChange={(e) => setForm((prev) => ({ ...prev, stock: e.target.value }))} className="mt-2" />
+                  </div>
+                  <div>
+                    <Label htmlFor="lowStockThreshold">Estoque mínimo</Label>
+                    <Input id="lowStockThreshold" type="number" value={form.lowStockThreshold} onChange={(e) => setForm((prev) => ({ ...prev, lowStockThreshold: e.target.value }))} className="mt-2" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
+                <h2 className="text-lg font-semibold text-[#1D1921]">Resumo e organização</h2>
+                <div className="mt-4 space-y-3 text-sm text-[#4B4656]">
+                  <p><span className="font-medium text-[#1D1921]">Categoria:</span> {categories.find((category) => category.id === form.categoryId)?.name ?? "—"}</p>
+                  <p><span className="font-medium text-[#1D1921]">Status:</span> {form.status}</p>
+                  <p><span className="font-medium text-[#1D1921]">Preço:</span> R$ {Number(form.price || 0).toFixed(2)}</p>
+                </div>
+
+                <div className="mt-5 space-y-3 text-sm text-[#4B4656]">
+                  {[
+                    { label: "Destaque", value: form.isFeatured, setter: (value: boolean) => setForm((prev) => ({ ...prev, isFeatured: value })) },
+                    { label: "Oferta", value: form.isOffer, setter: (value: boolean) => setForm((prev) => ({ ...prev, isOffer: value })) },
+                    { label: "Novidade", value: form.isNew, setter: (value: boolean) => setForm((prev) => ({ ...prev, isNew: value })) },
+                    { label: "Mais vendido", value: form.isBestSeller, setter: (value: boolean) => setForm((prev) => ({ ...prev, isBestSeller: value })) },
+                  ].map((item) => (
+                    <label key={item.label} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={item.value}
+                        onChange={(e) => item.setter(e.target.checked)}
+                      />
+                      {item.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-8 flex flex-wrap items-center justify-end gap-3 border-t border-[#E9E1F1] pt-6">
+            <Button variant="outline" className="rounded-full" onClick={handleClose}>
+              Cancelar
+            </Button>
+            <Button className="rounded-full" onClick={handleSave} disabled={saving}>
+              <Save className="size-4" />
+              {saving ? "Salvando..." : "Salvar produto"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NewProductPage() {
+  const navigate = useNavigate();
 
   return (
     <AdminLayout>
       <PageHeader
-        title="Adicionar produto"
-        description="Crie um novo produto para a Flor Leve."
+        title="Produtos"
+        description="Gerencie todos os produtos da Flor Leve."
       />
-
-      <div className="grid gap-6 xl:grid-cols-[1.7fr_0.9fr]">
-        <div className="space-y-6">
-          <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
-            <h2 className="text-lg font-semibold text-[#1D1921]">Informações</h2>
-            <div className="mt-5 grid gap-4 md:grid-cols-2">
-              <div className="md:col-span-2">
-                <Label htmlFor="name">Nome do produto *</Label>
-                <Input id="name" value={form.name} onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))} placeholder="Ex: Escova Secadora 5 em 1" className="mt-2" />
-              </div>
-              <div>
-                <Label htmlFor="slug">Slug</Label>
-                <Input id="slug" value={form.slug || slugValue} onChange={(e) => setForm((prev) => ({ ...prev, slug: e.target.value }))} className="mt-2" />
-              </div>
-              <div>
-                <Label htmlFor="sku">SKU</Label>
-                <Input id="sku" value={form.sku} onChange={(e) => setForm((prev) => ({ ...prev, sku: e.target.value }))} className="mt-2" />
-              </div>
-              <div>
-                <Label htmlFor="category">Categoria</Label>
-                <select id="category" value={form.category} onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))} className="mt-2 h-11 w-full rounded-xl border border-[#E9E1F1] bg-white px-3 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]">
-                  <option>Cabelo</option>
-                  <option>Beleza</option>
-                  <option>Autocuidado</option>
-                  <option>Acessórios</option>
-                  <option>Organização</option>
-                </select>
-              </div>
-              <div>
-                <Label htmlFor="status">Status</Label>
-                <select id="status" value={form.status} onChange={(e) => setForm((prev) => ({ ...prev, status: e.target.value }))} className="mt-2 h-11 w-full rounded-xl border border-[#E9E1F1] bg-white px-3 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]">
-                  <option>Ativo</option>
-                  <option>Rascunho</option>
-                  <option>Inativo</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
-            <h2 className="text-lg font-semibold text-[#1D1921]">Imagens do produto</h2>
-            <div className="mt-5 rounded-2xl border border-dashed border-[#D1C2E6] bg-[#FAF8FC] p-6 text-center">
-              <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#F3E8FF] text-[#6D28D9]">
-                <ImagePlus className="size-5" />
-              </div>
-              <p className="mt-4 text-sm text-[#4B4656]">Arraste imagens aqui</p>
-              <p className="mt-1 text-xs text-[#6D7280]">ou selecionar imagens</p>
-              <Button variant="outline" className="mt-4 rounded-full">Selecionar imagens</Button>
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
-            <h2 className="text-lg font-semibold text-[#1D1921]">Preço</h2>
-            <div className="mt-5 grid gap-4 md:grid-cols-2">
-              <div>
-                <Label htmlFor="price">Preço de venda *</Label>
-                <Input id="price" type="number" step="0.01" value={form.price} onChange={(e) => setForm((prev) => ({ ...prev, price: e.target.value }))} className="mt-2" />
-              </div>
-              <div>
-                <Label htmlFor="compareAtPrice">Preço anterior</Label>
-                <Input id="compareAtPrice" type="number" step="0.01" value={form.compareAtPrice} onChange={(e) => setForm((prev) => ({ ...prev, compareAtPrice: e.target.value }))} className="mt-2" />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-6">
-          <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
-            <h2 className="text-lg font-semibold text-[#1D1921]">Estoque</h2>
-            <div className="mt-5 space-y-4">
-              <div>
-                <Label htmlFor="stock">Quantidade</Label>
-                <Input id="stock" type="number" value={form.stock} onChange={(e) => setForm((prev) => ({ ...prev, stock: e.target.value }))} className="mt-2" />
-              </div>
-              <div>
-                <Label htmlFor="lowStockThreshold">Estoque mínimo</Label>
-                <Input id="lowStockThreshold" type="number" value={form.lowStockThreshold} onChange={(e) => setForm((prev) => ({ ...prev, lowStockThreshold: e.target.value }))} className="mt-2" />
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
-            <h2 className="text-lg font-semibold text-[#1D1921]">Organização</h2>
-            <div className="mt-4 space-y-3 text-sm text-[#4B4656]">
-              <label className="flex items-center gap-2"><input type="checkbox" /> Destaque</label>
-              <label className="flex items-center gap-2"><input type="checkbox" /> Oferta</label>
-              <label className="flex items-center gap-2"><input type="checkbox" /> Novidade</label>
-              <label className="flex items-center gap-2"><input type="checkbox" /> Mais vendido</label>
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
-            <h2 className="text-lg font-semibold text-[#1D1921]">SEO</h2>
-            <div className="mt-4 space-y-3">
-              <div>
-                <Label htmlFor="seo-title">Título SEO</Label>
-                <Input id="seo-title" value={form.name || "Flor Leve"} className="mt-2" />
-              </div>
-              <div>
-                <Label htmlFor="seo-description">Descrição SEO</Label>
-                <Input id="seo-description" value="Produto de beleza e autocuidado Flor Leve" className="mt-2" />
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-8 flex flex-wrap items-center justify-end gap-3 border-t border-[#E9E1F1] pt-6">
-        <Button variant="outline" className="rounded-full">Cancelar</Button>
-        <Button variant="secondary" className="rounded-full">Salvar rascunho</Button>
-        <Button className="rounded-full" onClick={handleSave} disabled={saving}>
-          <Save className="size-4" />
-          {saving ? "Salvando..." : "Salvar produto"}
-        </Button>
-      </div>
+      <NewProductDialog open={true} onClose={() => void navigate({ to: "/admin/produtos" })} />
     </AdminLayout>
   );
 }

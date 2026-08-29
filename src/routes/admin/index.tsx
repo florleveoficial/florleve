@@ -39,7 +39,7 @@ function DashboardPage() {
         title="Visão geral"
         description="Acompanhe o desempenho da sua loja."
         action={
-          <Link to="/admin/produtos/novo" className="inline-flex items-center rounded-full bg-[#6D28D9] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#5B21B6]">
+          <Link to="/admin/produtos" className="inline-flex items-center rounded-full bg-[#6D28D9] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#5B21B6]">
             + Novo produto
           </Link>
         }

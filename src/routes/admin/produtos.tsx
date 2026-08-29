@@ -1,13 +1,18 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Pencil, Plus, Search, Trash2, MoreVertical } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { AdminLayout, PageHeader, StatusBadge } from "@/components/admin/AdminLayout";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getAdminData, formatCurrency, createId, saveAdminData, type AdminProduct } from "@/lib/admin-data";
+import { getAdminProducts } from "@/lib/catalog-db";
+import { formatCurrency } from "@/lib/admin-data";
+import { NewProductDialog } from "@/routes/admin/produtos.novo";
 
 export const Route = createFileRoute("/admin/produtos")({
   ssr: false,
+  loader: async () => {
+    const rows = await getAdminProducts();
+    return rows;
+  },
   head: () => ({
     meta: [
       { title: "Produtos — Flor Leve Admin" },
@@ -18,29 +23,23 @@ export const Route = createFileRoute("/admin/produtos")({
 });
 
 function AdminProductsPage() {
-  const navigate = useNavigate();
-  const data = getAdminData();
+  const data = Route.useLoaderData();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Todos");
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   const filteredProducts = useMemo(() => {
     const term = search.toLowerCase();
-    return data.products.filter((product) => {
-      const matchesTerm =
-        product.name.toLowerCase().includes(term) || product.sku.toLowerCase().includes(term);
-      const matchesStatus = statusFilter === "Todos" || product.status === statusFilter;
+    return data.filter((product) => {
+      const name = String(product.name ?? "").toLowerCase();
+      const sku = String(product.sku ?? "").toLowerCase();
+      const category = String(product.categories?.name ?? "").toLowerCase();
+      const status = product.status === "active" ? "Ativo" : product.status === "draft" ? "Rascunho" : product.status === "inactive" ? "Inativo" : "Esgotado";
+      const matchesTerm = name.includes(term) || sku.includes(term) || category.includes(term);
+      const matchesStatus = statusFilter === "Todos" || status === statusFilter;
       return matchesTerm && matchesStatus;
     });
-  }, [search, statusFilter, data.products]);
-
-  const handleDelete = (productId: string) => {
-    const next = {
-      ...data,
-      products: data.products.filter((product) => product.id !== productId),
-    };
-    saveAdminData(next);
-    navigate({ to: "/admin/produtos" });
-  };
+  }, [data, search, statusFilter]);
 
   return (
     <AdminLayout>
@@ -48,14 +47,18 @@ function AdminProductsPage() {
         title="Produtos"
         description="Gerencie todos os produtos da Flor Leve."
         action={
-          <Button asChild className="rounded-full">
-            <Link to="/admin/produtos/novo" className="flex items-center gap-2">
-              <Plus className="size-4" />
-              Novo produto
-            </Link>
-          </Button>
+          <button
+            type="button"
+            onClick={() => setIsCreateModalOpen(true)}
+            className="inline-flex items-center gap-2 rounded-full bg-[#6D28D9] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#5B21B6]"
+          >
+            <Plus className="size-4" />
+            Novo produto
+          </button>
         }
       />
+
+      <NewProductDialog open={isCreateModalOpen} onClose={() => setIsCreateModalOpen(false)} />
 
       <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -118,25 +121,25 @@ function AdminProductsPage() {
                 <tr key={product.id} className="border-t border-[#F0EAF7] hover:bg-[#FAF8FC]">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      <img src={product.image} alt={product.name} className="size-11 rounded-xl object-cover" />
+                      <img src={product.product_images?.[0]?.storage_path || "/banner-01-home.png"} alt={product.name} className="size-11 rounded-xl object-cover" />
                       <div>
                         <p className="font-medium text-[#1D1921]">{product.name}</p>
                         <p className="text-xs text-[#6D7280]">{product.slug}</p>
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-[#4B4656]">{product.sku}</td>
-                  <td className="px-4 py-3 text-[#4B4656]">{product.category}</td>
-                  <td className="px-4 py-3 font-medium text-[#1D1921]">{formatCurrency(product.price)}</td>
-                  <td className="px-4 py-3 text-[#4B4656]">{product.stock}</td>
-                  <td className="px-4 py-3"><StatusBadge status={product.status} /></td>
-                  <td className="px-4 py-3 text-[#4B4656]">{new Date(product.createdAt).toLocaleDateString("pt-BR")}</td>
+                  <td className="px-4 py-3 text-[#4B4656]">{product.sku ?? "—"}</td>
+                  <td className="px-4 py-3 text-[#4B4656]">{product.categories?.name ?? "Sem categoria"}</td>
+                  <td className="px-4 py-3 font-medium text-[#1D1921]">{formatCurrency(Number(product.price ?? 0))}</td>
+                  <td className="px-4 py-3 text-[#4B4656]">{product.stock ?? 0}</td>
+                  <td className="px-4 py-3"><StatusBadge status={product.status === "active" ? "Ativo" : product.status === "draft" ? "Rascunho" : product.status === "inactive" ? "Inativo" : "Esgotado"} /></td>
+                  <td className="px-4 py-3 text-[#4B4656]">{new Date(product.created_at).toLocaleDateString("pt-BR")}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <Link to="/admin/produtos/$id" params={{ id: product.id }} className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB]">
                         <Pencil className="size-4" />
                       </Link>
-                      <button type="button" className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB]" onClick={() => handleDelete(product.id)}>
+                      <button type="button" className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB]" onClick={() => console.warn("Delete product action is not implemented yet.", product.id)}>
                         <Trash2 className="size-4" />
                       </button>
                     </div>

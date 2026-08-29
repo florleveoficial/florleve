@@ -1,13 +1,17 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ProductCard } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
-import { getCategory, productsByCategory } from "@/lib/catalog";
+import { getProductBySlug, getProductsByCategorySlug, getPublicCategories } from "@/lib/catalog-db";
 
 export const Route = createFileRoute("/categoria/$slug")({
-  loader: ({ params }) => {
-    const category = getCategory(params.slug);
+  loader: async ({ params }) => {
+    const [categories, items] = await Promise.all([
+      getPublicCategories(),
+      getProductsByCategorySlug(params.slug),
+    ]);
+    const category = categories.find((item) => item.slug === params.slug);
     if (!category) throw notFound();
-    return { category, items: productsByCategory(params.slug) };
+    return { category, items };
   },
   head: ({ loaderData }) => {
     if (!loaderData) {
