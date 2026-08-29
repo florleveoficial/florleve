@@ -2,6 +2,14 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
+export const ADMIN_EMAIL = (
+  (import.meta.env.VITE_ADMIN_EMAIL ?? "florleveoficial@gmail.com") as string
+).trim().toLowerCase();
+
+export function isAdminEmail(email?: string | null) {
+  return !!email && email.trim().toLowerCase() === ADMIN_EMAIL;
+}
+
 export type Profile = {
   id: string;
   first_name: string;
@@ -16,6 +24,8 @@ type AuthContextValue = {
   profile: Profile | null;
   loading: boolean;
   displayName: string;
+  isAdmin: boolean;
+  adminEmail: string;
   refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -72,12 +82,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return first || user?.email?.split("@")[0] || "cliente";
   }, [profile, user]);
 
+  const isAdmin = isAdminEmail(user?.email ?? null);
+
   const value: AuthContextValue = {
     user,
     session,
     profile,
     loading,
     displayName,
+    isAdmin,
+    adminEmail: ADMIN_EMAIL,
     refreshProfile: () => loadProfile(userId),
     signOut: async () => {
       await supabase.auth.signOut();

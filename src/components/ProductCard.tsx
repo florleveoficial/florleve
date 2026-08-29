@@ -24,7 +24,7 @@ export function ProductCard({ product }: { product: Product }) {
           <MediaSlot
             ratio={1}
             rounded="none"
-            imageSrc="/banner-01-home.png"
+            imageSrc={product.image ?? "/banner-01-home.png"}
             alt={product.name}
             className="border-0 border-b border-[#F1ECF8] transition-transform duration-300 group-hover:scale-[1.02]"
           />

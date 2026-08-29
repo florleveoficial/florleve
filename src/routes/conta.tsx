@@ -513,7 +513,7 @@ const TABS = [
 ] as const;
 
 function AccountArea() {
-  const { displayName, user, signOut } = useAuth();
+  const { displayName, user, signOut, isAdmin } = useAuth();
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("pedidos");
 
   return (
@@ -545,6 +545,16 @@ function AccountArea() {
       <section className="rounded-3xl border border-border bg-card p-6 sm:p-8">
         <h1 className="font-display text-2xl">Olá, {displayName}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{user?.email}</p>
+        {isAdmin ? (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <div className="inline-flex items-center rounded-full border border-[#C4B5FD] bg-[#F5F3FF] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6D28D9]">
+              Acesso admin
+            </div>
+            <Button asChild size="sm" className="rounded-full">
+              <Link to="/admin">Entrar na área admin</Link>
+            </Button>
+          </div>
+        ) : null}
 
         <div className="mt-8">
           {tab === "pedidos" ? (

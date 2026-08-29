@@ -2,12 +2,14 @@ export type Category = {
   slug: string;
   name: string;
   description: string;
+  image?: string;
 };
 
 export type Product = {
   slug: string;
   name: string;
   category: string;
+  image?: string;
   price: number;
   oldPrice?: number;
   rating: number;
@@ -26,31 +28,37 @@ export const categories: Category[] = [
     slug: "cabelo",
     name: "Cabelo",
     description: "Cuidado diário, hidratação e finalização para todos os tipos de fio.",
+    image: "/cat-cabelo.jpg",
   },
   {
     slug: "beleza",
     name: "Beleza",
     description: "Rosto, corpo e maquiagem leve para realçar o que já é seu.",
+    image: "/cat-beleza.jpg",
   },
   {
     slug: "autocuidado",
     name: "Autocuidado",
     description: "Rituais calmos para transformar a rotina em um momento seu.",
+    image: "/cat-autocuidado.jpg",
   },
   {
     slug: "acessorios",
     name: "Acessórios",
     description: "Peças práticas e bonitas que acompanham o seu dia.",
+    image: "/cat-acessorios.jpg",
   },
   {
     slug: "organizacao",
     name: "Organização",
     description: "Necessaires, potes e apoios para deixar tudo no lugar.",
+    image: "/cat-organizacao1.jpg",
   },
   {
     slug: "maisvendidos",
     name: "Mais Vendidos",
     description: "Os queridinhos que saem da nossa prateleira toda semana.",
+    image: "/cat-maisvendidos.png",
   },
 ];
 
