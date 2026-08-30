@@ -6,13 +6,10 @@ type CategoriesSectionProps = {
   categories: Category[];
 };
 
-export function CategoriesSection({
-  categories,
-}: CategoriesSectionProps) {
+export function CategoriesSection({ categories }: CategoriesSectionProps) {
   return (
     <section className="w-full overflow-hidden py-10 md:py-14">
       <div className="container-page">
-
         {/* Cabeçalho */}
         <div className="mb-6 flex items-end justify-between">
           <div>
@@ -20,9 +17,7 @@ export function CategoriesSection({
               Navegue por
             </span>
 
-            <h2 className="mt-2 text-3xl font-semibold text-[#28232F]">
-              Categorias
-            </h2>
+            <h2 className="mt-2 text-3xl font-semibold text-[#28232F]">Categorias</h2>
           </div>
 
           <Link

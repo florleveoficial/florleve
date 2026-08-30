@@ -34,15 +34,37 @@ function SettingsPage() {
           <div className="space-y-5">
             <div>
               <Label htmlFor="store-name">Nome da loja</Label>
-              <Input id="store-name" value={settings.storeName ?? settings.name} onChange={(e) => { settings.storeName = e.target.value; settings.name = e.target.value; }} className="mt-2" />
+              <Input
+                id="store-name"
+                value={settings.storeName ?? settings.name}
+                onChange={(e) => {
+                  settings.storeName = e.target.value;
+                  settings.name = e.target.value;
+                }}
+                className="mt-2"
+              />
             </div>
             <div>
               <Label htmlFor="store-email">E-mail comercial</Label>
-              <Input id="store-email" value={settings.email} onChange={(e) => { settings.email = e.target.value; }} className="mt-2" />
+              <Input
+                id="store-email"
+                value={settings.email}
+                onChange={(e) => {
+                  settings.email = e.target.value;
+                }}
+                className="mt-2"
+              />
             </div>
             <div>
               <Label htmlFor="store-phone">Telefone</Label>
-              <Input id="store-phone" value={settings.phone} onChange={(e) => { settings.phone = e.target.value; }} className="mt-2" />
+              <Input
+                id="store-phone"
+                value={settings.phone}
+                onChange={(e) => {
+                  settings.phone = e.target.value;
+                }}
+                className="mt-2"
+              />
             </div>
           </div>
         </div>
@@ -51,15 +73,36 @@ function SettingsPage() {
           <div className="space-y-5">
             <div>
               <Label htmlFor="currency">Moeda</Label>
-              <Input id="currency" value={settings.currency} onChange={(e) => { settings.currency = e.target.value; }} className="mt-2" />
+              <Input
+                id="currency"
+                value={settings.currency}
+                onChange={(e) => {
+                  settings.currency = e.target.value;
+                }}
+                className="mt-2"
+              />
             </div>
             <div>
               <Label htmlFor="shipping">Frete grátis acima de</Label>
-              <Input id="shipping" value={settings.freeShippingAbove} onChange={(e) => { settings.freeShippingAbove = Number(e.target.value); }} className="mt-2" />
+              <Input
+                id="shipping"
+                value={settings.freeShippingAbove}
+                onChange={(e) => {
+                  settings.freeShippingAbove = Number(e.target.value);
+                }}
+                className="mt-2"
+              />
             </div>
             <div>
               <Label htmlFor="tax">Imposto</Label>
-              <Input id="tax" value={settings.tax} onChange={(e) => { settings.tax = Number(e.target.value); }} className="mt-2" />
+              <Input
+                id="tax"
+                value={settings.tax}
+                onChange={(e) => {
+                  settings.tax = Number(e.target.value);
+                }}
+                className="mt-2"
+              />
             </div>
           </div>
         </div>

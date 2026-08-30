@@ -9,15 +9,19 @@ export type Product = {
   slug: string;
   name: string;
   category: string;
+  sku?: string | null;
   image?: string | null;
+  galleryImages?: string[];
   price: number;
   oldPrice?: number | null;
   rating: number;
   reviews: number;
   bestSeller?: boolean | null;
   novelty?: boolean | null;
+  featured?: boolean | null;
   shortDescription: string;
   description: string;
+  descriptionImages?: string[];
   details: string[];
   howToUse: string;
   galleryCount: number;
@@ -290,8 +294,8 @@ export function formatPrice(value: number) {
 }
 
 export function installment(value: number) {
-  const parts = 6;
-  return `6x de ${formatPrice(value / parts)} sem juros`;
+  const parts = 12;
+  return `Em até ${parts}x de ${formatPrice(value / parts)}`;
 }
 
 export function discountPercent(price: number, oldPrice?: number) {

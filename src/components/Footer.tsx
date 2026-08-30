@@ -9,7 +9,8 @@ export function Footer() {
         <div className="space-y-4">
           <Logo light />
           <p className="max-w-xs text-sm text-[#D9D3DE]">
-            Flor Leve — beleza, autocuidado e rotina feminina com produtos selecionados para te acompanhar todos os dias.
+            Flor Leve — beleza, autocuidado e rotina feminina com produtos selecionados para te
+            acompanhar todos os dias.
           </p>
         </div>
 
@@ -96,7 +97,10 @@ export function Footer() {
               </Link>
             </li>
             <li>
-              <Link to="/politica-de-privacidade" className="transition-colors hover:text-[#EDE9FE]">
+              <Link
+                to="/politica-de-privacidade"
+                className="transition-colors hover:text-[#EDE9FE]"
+              >
                 Política de Privacidade
               </Link>
             </li>

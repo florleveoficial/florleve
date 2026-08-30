@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ImagePlus, Save } from "lucide-react";
+import { ImagePlus, Save, X } from "lucide-react";
 import { toast } from "sonner";
 import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
+import { DescriptionEditor } from "@/components/DescriptionEditor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { sanitizeRichText } from "@/lib/rich-text";
 import {
   addProductImage,
   createProduct,
@@ -32,19 +34,20 @@ function NewProductPage() {
   const navigate = useNavigate();
   const { categories } = Route.useLoaderData();
   const [saving, setSaving] = useState(false);
-  const [mainImageFile, setMainImageFile] = useState<File | null>(null);
-  const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
+  const [productImages, setProductImages] = useState<File[]>([]);
+  const [descriptionImages, setDescriptionImages] = useState<string[]>([]);
   const [form, setForm] = useState({
     name: "",
     sku: "",
     categoryId: categories[0]?.id ?? "",
     price: "129.90",
     compareAtPrice: "",
+    rating: "5.0",
+    reviews: "",
+    soldCount: "",
     stock: "25",
     lowStockThreshold: "8",
     status: "active",
-    image: "/banner-01-home.png",
-    galleryImages: "",
     slug: "",
     shortDescription: "",
     description: "",
@@ -69,6 +72,28 @@ function NewProductPage() {
         .replace(/\s+/g, "-") || "novo-produto"
     );
   }, [form.name]);
+
+  const addDescriptionImages = (files: FileList | null) => {
+    const selected = Array.from(files ?? []).slice(0, 4 - descriptionImages.length);
+    if (!selected.length) return;
+    void Promise.all(selected.map(fileToDataUrl)).then((urls) => {
+      setDescriptionImages((prev) => [...prev, ...urls].slice(0, 4));
+    });
+  };
+
+  const removeDescriptionImage = (index: number) => {
+    setDescriptionImages((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const addProductImages = (files: FileList | null) => {
+    const selected = Array.from(files ?? []).slice(0, 5 - productImages.length);
+    if (!selected.length) return;
+    setProductImages((prev) => [...prev, ...selected].slice(0, 5));
+  };
+
+  const removeProductImage = (index: number) => {
+    setProductImages((prev) => prev.filter((_, i) => i !== index));
+  };
 
   const goBackToList = () => {
     void navigate({ to: "/admin/produtos" });
@@ -110,6 +135,10 @@ function NewProductPage() {
         finalSlug = candidate;
       }
 
+      const rawDescription =
+        form.description.trim() || form.shortDescription.trim() || form.name.trim();
+      const description = await sanitizeRichText(rawDescription);
+
       const savedProduct = await createProduct({
         name: form.name.trim(),
         slug: finalSlug,
@@ -123,7 +152,8 @@ function NewProductPage() {
         allow_backorder: false,
         status: form.status,
         short_description: form.shortDescription.trim() || form.name.trim(),
-        description: form.description.trim() || form.shortDescription.trim() || form.name.trim(),
+        description,
+        description_images: descriptionImages.slice(0, 4),
         is_featured: form.isFeatured,
         is_offer: form.isOffer,
         is_new: form.isNew,
@@ -131,25 +161,16 @@ function NewProductPage() {
         checkout_url: form.checkoutUrl.trim() || null,
         is_available: form.isAvailable,
         installments: form.installments ? Number(form.installments) : null,
+        rating: form.rating ? Number(form.rating) : 5,
+        reviews: form.reviews ? Number(form.reviews) : 0,
+        sold_count: form.soldCount ? Number(form.soldCount) : null,
         seo_title: form.name.trim(),
         seo_description: form.shortDescription.trim() || form.name.trim(),
       });
 
-      const uploadedMainImage = mainImageFile
-        ? await fileToDataUrl(mainImageFile)
-        : form.image || "/banner-01-home.png";
-      const uploadedGalleryImages = await Promise.all(
-        galleryFiles.map((file) => fileToDataUrl(file)),
-      );
-      const externalGalleryImages = form.galleryImages
-        .split(",")
-        .map((item) => item.trim())
-        .filter((url) => /^(https?:\/\/|\/)/.test(url));
-      const imageUrls = [
-        uploadedMainImage,
-        ...uploadedGalleryImages,
-        ...externalGalleryImages,
-      ].filter(Boolean);
+      const imageUrls = (
+        await Promise.all(productImages.map((file) => fileToDataUrl(file)))
+      ).filter(Boolean);
 
       for (const [index, imageUrl] of imageUrls.entries()) {
         await addProductImage(savedProduct.id, imageUrl, index === 0, index);
@@ -249,39 +270,55 @@ function NewProductPage() {
           </div>
 
           <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
-            <h2 className="text-lg font-semibold text-[#1D1921]">Imagens do produto</h2>
+            <h2 className="text-lg font-semibold text-[#1D1921]">Fotos do produto</h2>
             <div className="mt-5 rounded-2xl border border-dashed border-[#D1C2E6] bg-[#FAF8FC] p-6 text-center">
               <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#F3E8FF] text-[#6D28D9]">
                 <ImagePlus className="size-5" />
               </div>
-              <p className="mt-4 text-sm text-[#4B4656]">Imagem principal</p>
+              <p className="mt-4 text-sm text-[#4B4656]">
+                Envie até 5 fotos do produto ({productImages.length}/5)
+              </p>
               <input
                 type="file"
                 accept="image/*"
-                onChange={(event) => {
-                  const file = event.target.files?.[0] ?? null;
-                  setMainImageFile(file);
-                  if (file) {
-                    setForm((prev) => ({ ...prev, image: URL.createObjectURL(file) }));
-                  }
-                }}
-                className="mt-4 block w-full rounded-xl border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] file:mr-3 file:rounded-full file:border-0 file:bg-[#F3E8FF] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-[#6D28D9]"
+                multiple
+                disabled={productImages.length >= 5}
+                onChange={(event) => addProductImages(event.target.files)}
+                className="mt-4 block w-full rounded-xl border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] file:mr-3 file:rounded-full file:border-0 file:bg-[#F3E8FF] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
               />
-
-              <div className="mt-4 text-left">
-                <Label htmlFor="galleryImages">Imagens extras</Label>
-                <input
-                  id="galleryImages"
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={(event) => {
-                    const files = Array.from(event.target.files ?? []);
-                    setGalleryFiles(files);
-                  }}
-                  className="mt-2 block w-full rounded-xl border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] file:mr-3 file:rounded-full file:border-0 file:bg-[#F3E8FF] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-[#6D28D9]"
-                />
-              </div>
+              <p className="mt-1 text-xs text-[#6D7280]">
+                A primeira foto será a imagem principal da vitrine. As demais aparecem na galeria da
+                página do produto.
+              </p>
+              {productImages.length ? (
+                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
+                  {productImages.map((file, index) => (
+                    <div
+                      key={`${file.name}-${index}`}
+                      className="group relative overflow-hidden rounded-xl border border-[#E9E1F1]"
+                    >
+                      <img
+                        src={URL.createObjectURL(file)}
+                        alt={`Foto do produto ${index + 1}`}
+                        className="aspect-square w-full object-cover"
+                      />
+                      {index === 0 ? (
+                        <span className="absolute left-1 top-1 rounded-full bg-[#6D28D9] px-2 py-0.5 text-[10px] font-semibold text-white">
+                          Principal
+                        </span>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => removeProductImage(index)}
+                        aria-label={`Remover foto ${index + 1}`}
+                        className="absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -320,6 +357,44 @@ function NewProductPage() {
                   onChange={(e) => setForm((prev) => ({ ...prev, installments: e.target.value }))}
                   className="mt-2"
                 />
+              </div>
+              <div>
+                <Label htmlFor="rating">Avaliação (0 a 5)</Label>
+                <Input
+                  id="rating"
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="5"
+                  value={form.rating}
+                  onChange={(e) => setForm((prev) => ({ ...prev, rating: e.target.value }))}
+                  className="mt-2"
+                />
+              </div>
+              <div>
+                <Label htmlFor="reviews">Quantidade de avaliações</Label>
+                <Input
+                  id="reviews"
+                  type="number"
+                  min="0"
+                  value={form.reviews}
+                  onChange={(e) => setForm((prev) => ({ ...prev, reviews: e.target.value }))}
+                  className="mt-2"
+                />
+              </div>
+              <div>
+                <Label htmlFor="soldCount">Quantidade vendida</Label>
+                <Input
+                  id="soldCount"
+                  type="number"
+                  min="0"
+                  value={form.soldCount}
+                  onChange={(e) => setForm((prev) => ({ ...prev, soldCount: e.target.value }))}
+                  className="mt-2"
+                />
+                <p className="mt-1 text-xs text-[#6D7280]">
+                  Aparece como “X vendidos” na página do produto.
+                </p>
               </div>
               <div>
                 <Label htmlFor="seo-title">Título SEO</Label>
@@ -366,15 +441,57 @@ function NewProductPage() {
               </div>
 
               <div>
-                <Label htmlFor="description">Descrição completa</Label>
-                <textarea
-                  id="description"
+                <Label>Descrição completa</Label>
+                <DescriptionEditor
                   value={form.description}
-                  onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
-                  rows={5}
-                  className="mt-2 w-full rounded-xl border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
-                  placeholder="Detalhes, benefícios, ingredientes, como usar..."
+                  onChange={(html) => setForm((prev) => ({ ...prev, description: html }))}
                 />
+                <p className="mt-1 text-xs text-[#6D7280]">
+                  Editor visual com formatação, imagens, GIFs e modo HTML. O conteúdo é salvo com
+                  formatação completa na página do produto.
+                </p>
+              </div>
+
+              <div>
+                <Label htmlFor="descriptionImages">
+                  Imagens da descrição ({descriptionImages.length}/4)
+                </Label>
+                <input
+                  id="descriptionImages"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={descriptionImages.length >= 4}
+                  onChange={(event) => addDescriptionImages(event.target.files)}
+                  className="mt-2 block w-full rounded-xl border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] file:mr-3 file:rounded-full file:border-0 file:bg-[#F3E8FF] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+                />
+                <p className="mt-1 text-xs text-[#6D7280]">
+                  Essas imagens aparecem dentro da descrição do produto. Máximo de 4.
+                </p>
+                {descriptionImages.length ? (
+                  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {descriptionImages.map((image, index) => (
+                      <div
+                        key={image}
+                        className="group relative overflow-hidden rounded-xl border border-[#E9E1F1]"
+                      >
+                        <img
+                          src={image}
+                          alt={`Imagem da descrição ${index + 1}`}
+                          className="aspect-square w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeDescriptionImage(index)}
+                          aria-label={`Remover imagem ${index + 1}`}
+                          className="absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>
@@ -428,7 +545,7 @@ function NewProductPage() {
             <div className="mt-5 space-y-3 text-sm text-[#4B4656]">
               {[
                 {
-                  label: "Destaque",
+                  label: "Produto em alta (página inicial)",
                   value: form.isFeatured,
                   setter: (value: boolean) => setForm((prev) => ({ ...prev, isFeatured: value })),
                 },

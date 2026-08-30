@@ -142,6 +142,7 @@ export type Database = {
           cost_price: number | null;
           created_at: string;
           description: string | null;
+          description_images: Json | null;
           free_shipping: boolean | null;
           id: string;
           installments: number | null;
@@ -153,6 +154,8 @@ export type Database = {
           low_stock_threshold: number | null;
           name: string;
           price: number;
+          rating: number;
+          reviews: number;
           seo_description: string | null;
           seo_title: string | null;
           short_description: string | null;
@@ -173,6 +176,7 @@ export type Database = {
           cost_price?: number | null;
           created_at?: string;
           description?: string | null;
+          description_images?: Json | null;
           free_shipping?: boolean | null;
           id?: string;
           installments?: number | null;
@@ -184,6 +188,8 @@ export type Database = {
           low_stock_threshold?: number | null;
           name: string;
           price?: number;
+          rating?: number;
+          reviews?: number;
           seo_description?: string | null;
           seo_title?: string | null;
           short_description?: string | null;
@@ -204,6 +210,7 @@ export type Database = {
           cost_price?: number | null;
           created_at?: string;
           description?: string | null;
+          description_images?: Json | null;
           free_shipping?: boolean | null;
           id?: string;
           installments?: number | null;
@@ -215,6 +222,8 @@ export type Database = {
           low_stock_threshold?: number | null;
           name?: string;
           price?: number;
+          rating?: number;
+          reviews?: number;
           seo_description?: string | null;
           seo_title?: string | null;
           short_description?: string | null;

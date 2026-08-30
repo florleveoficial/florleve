@@ -5,9 +5,17 @@ export const Route = createFileRoute("/politica-de-privacidade")({
   head: () => ({
     meta: [
       { title: "Política de Privacidade — Flor Leve" },
-      { name: "description", content: "Como a Flor Leve coleta, utiliza e protege seus dados pessoais durante a navegação e as compras." },
+      {
+        name: "description",
+        content:
+          "Como a Flor Leve coleta, utiliza e protege seus dados pessoais durante a navegação e as compras.",
+      },
       { property: "og:title", content: "Política de Privacidade — Flor Leve" },
-      { property: "og:description", content: "Como a Flor Leve coleta, utiliza e protege seus dados pessoais durante a navegação e as compras." },
+      {
+        property: "og:description",
+        content:
+          "Como a Flor Leve coleta, utiliza e protege seus dados pessoais durante a navegação e as compras.",
+      },
     ],
   }),
   component: PrivacidadePage,

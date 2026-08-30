@@ -3,8 +3,10 @@ import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
 export const ADMIN_EMAIL = (
-  (import.meta.env.VITE_ADMIN_EMAIL ?? "florleveoficial@gmail.com") as string
-).trim().toLowerCase();
+  (import.meta.env["VITE_ADMIN_EMAIL"] ?? "florleveoficial@gmail.com") as string
+)
+  .trim()
+  .toLowerCase();
 
 export function isAdminEmail(email?: string | null) {
   return !!email && email.trim().toLowerCase() === ADMIN_EMAIL;
@@ -76,9 +78,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
     const first =
       profile?.first_name ||
-      (typeof meta['first_name'] === "string" ? (meta['first_name'] as string) : "") ||
-      (typeof meta['full_name'] === "string" ? (meta['full_name'] as string).split(" ")[0] : "") ||
-      (typeof meta['name'] === "string" ? (meta['name'] as string).split(" ")[0] : "");
+      (typeof meta["first_name"] === "string" ? (meta["first_name"] as string) : "") ||
+      (typeof meta["full_name"] === "string" ? (meta["full_name"] as string).split(" ")[0] : "") ||
+      (typeof meta["name"] === "string" ? (meta["name"] as string).split(" ")[0] : "");
     return first || user?.email?.split("@")[0] || "cliente";
   }, [profile, user]);
 

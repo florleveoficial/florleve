@@ -3,10 +3,7 @@ import { MediaSlot } from "@/components/MediaSlot";
 import { categoryImageMap, type Category } from "@/lib/catalog";
 
 export function CategoryCard({ category }: { category: Category }) {
-  const imageSrc =
-    category.image ??
-    categoryImageMap[category.slug] ??
-    "/banner-01-home.png";
+  const imageSrc = category.image ?? categoryImageMap[category.slug] ?? "/banner-01-home.png";
 
   return (
     <Link
@@ -27,9 +24,7 @@ export function CategoryCard({ category }: { category: Category }) {
           {category.name}
         </h3>
 
-        <p className="mt-1 line-clamp-2 text-xs text-[#746C7C]">
-          {category.description}
-        </p>
+        <p className="mt-1 line-clamp-2 text-xs text-[#746C7C]">{category.description}</p>
       </div>
     </Link>
   );

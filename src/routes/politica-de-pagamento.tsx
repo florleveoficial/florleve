@@ -5,9 +5,17 @@ export const Route = createFileRoute("/politica-de-pagamento")({
   head: () => ({
     meta: [
       { title: "Política de Pagamento — Flor Leve" },
-      { name: "description", content: "Formas de pagamento da Flor Leve: Pix, cartão de crédito e boleto, com segurança e parcelamento no checkout." },
+      {
+        name: "description",
+        content:
+          "Formas de pagamento da Flor Leve: Pix, cartão de crédito e boleto, com segurança e parcelamento no checkout.",
+      },
       { property: "og:title", content: "Política de Pagamento — Flor Leve" },
-      { property: "og:description", content: "Formas de pagamento da Flor Leve: Pix, cartão de crédito e boleto, com segurança e parcelamento no checkout." },
+      {
+        property: "og:description",
+        content:
+          "Formas de pagamento da Flor Leve: Pix, cartão de crédito e boleto, com segurança e parcelamento no checkout.",
+      },
     ],
   }),
   component: PagamentoPage,

@@ -1,5 +1,4 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { products, type Product } from "./catalog";
 
 export type CartLine = { slug: string; qty: number };
 
@@ -13,8 +12,6 @@ type StoreValue = {
   toggleFavorite: (slug: string) => void;
   isFavorite: (slug: string) => boolean;
   cartCount: number;
-  cartItems: { product: Product; qty: number }[];
-  subtotal: number;
 };
 
 const StoreContext = createContext<StoreValue | null>(null);
@@ -52,19 +49,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [favorites, hydrated]);
 
   const value = useMemo<StoreValue>(() => {
-    const cartItems = cart
-      .map((line) => {
-        const product = products.find((p) => p.slug === line.slug);
-        return product ? { product, qty: line.qty } : null;
-      })
-      .filter((v): v is { product: Product; qty: number } => v !== null);
-
     return {
       cart,
       favorites,
-      cartItems,
       cartCount: cart.reduce((sum, l) => sum + l.qty, 0),
-      subtotal: cartItems.reduce((sum, i) => sum + i.product.price * i.qty, 0),
       addToCart: (slug, qty = 1) =>
         setCart((prev) => {
           const found = prev.find((l) => l.slug === slug);

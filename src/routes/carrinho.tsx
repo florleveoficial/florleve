@@ -3,7 +3,8 @@ import { Minus, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { MediaSlot } from "@/components/MediaSlot";
 import { Button } from "@/components/ui/button";
-import { formatPrice, installment } from "@/lib/catalog";
+import { formatPrice, installment, type Product } from "@/lib/catalog";
+import { getPublicProducts } from "@/lib/catalog-db";
 import { useStore } from "@/lib/store";
 
 export const Route = createFileRoute("/carrinho")({
@@ -19,21 +20,48 @@ export const Route = createFileRoute("/carrinho")({
       { name: "robots", content: "noindex" },
     ],
   }),
+  loader: async () => {
+    const [products] = await Promise.all([getPublicProducts()]);
+    return { products };
+  },
   component: CartPage,
 });
 
 const FREE_SHIPPING = 199;
 
+type ResolvedItem = { product: Product; qty: number };
+
 function CartPage() {
-  const { cartItems, subtotal, setQty, removeFromCart, clearCart } = useStore();
+  const loader = Route.useLoaderData();
+  const { cart, setQty, removeFromCart, clearCart } = useStore();
+
+  const items: ResolvedItem[] = cart
+    .map((line) => {
+      const product = loader.products.find((p) => p.slug === line.slug);
+      return product ? { product, qty: line.qty } : null;
+    })
+    .filter((v): v is ResolvedItem => v !== null);
+
+  const subtotal = items.reduce((sum, i) => sum + i.product.price * i.qty, 0);
   const shipping = subtotal >= FREE_SHIPPING || subtotal === 0 ? 0 : 24.9;
   const total = subtotal + shipping;
+
+  const firstCheckoutUrl = items[0]?.product.checkoutUrl ?? null;
+
+  function handleCheckout() {
+    if (!firstCheckoutUrl) {
+      toast.error("Este produto ainda não possui link de checkout configurado.");
+      return;
+    }
+    window.open(firstCheckoutUrl, "_blank", "noopener,noreferrer");
+    toast.success("Enviando para o checkout...");
+  }
 
   return (
     <div className="container-page py-10">
       <h1 className="text-4xl">Sua sacola</h1>
 
-      {cartItems.length === 0 ? (
+      {items.length === 0 ? (
         <div className="mt-10 rounded-2xl border border-border bg-card p-14 text-center">
           <p className="text-lg font-medium">Sua sacola está vazia</p>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -46,14 +74,18 @@ function CartPage() {
       ) : (
         <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_22rem]">
           <ul className="space-y-4">
-            {cartItems.map(({ product, qty }) => (
+            {items.map(({ product, qty }) => (
               <li
                 key={product.slug}
                 className="flex gap-4 rounded-2xl border border-border bg-card p-4 shadow-soft"
               >
-                {/* Empty reserved area for the product photo */}
                 <div className="w-24 shrink-0 sm:w-28">
-                  <MediaSlot ratio={1} rounded="lg" />
+                  <MediaSlot
+                    ratio={1}
+                    rounded="lg"
+                    imageSrc={product.image ?? "/banner-01-home.png"}
+                    alt={product.name}
+                  />
                 </div>
 
                 <div className="flex flex-1 flex-col">
@@ -64,9 +96,7 @@ function CartPage() {
                   >
                     {product.name}
                   </Link>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {installment(product.price)}
-                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">{installment(product.price)}</p>
 
                   <div className="mt-auto flex flex-wrap items-center gap-3 pt-3">
                     <div className="flex items-center rounded-full border border-border">
@@ -145,10 +175,16 @@ function CartPage() {
             <Button
               className="mt-6 w-full"
               size="lg"
-              onClick={() => toast.success("Checkout será conectado em breve")}
+              disabled={!firstCheckoutUrl}
+              onClick={handleCheckout}
             >
               Finalizar compra
             </Button>
+            {!firstCheckoutUrl ? (
+              <p className="mt-2 text-center text-xs text-muted-foreground">
+                Cadastre o link de checkout (Kaiross) nos produtos para finalizar.
+              </p>
+            ) : null}
             <Button asChild variant="outline" className="mt-3 w-full">
               <Link to="/produtos">Continuar comprando</Link>
             </Button>

@@ -5,9 +5,17 @@ export const Route = createFileRoute("/politica-de-entrega")({
   head: () => ({
     meta: [
       { title: "Política de Entrega — Flor Leve" },
-      { name: "description", content: "Como funciona a entrega dos pedidos Flor Leve: prazos, rastreamento, frete, tentativas de entrega e endereço." },
+      {
+        name: "description",
+        content:
+          "Como funciona a entrega dos pedidos Flor Leve: prazos, rastreamento, frete, tentativas de entrega e endereço.",
+      },
       { property: "og:title", content: "Política de Entrega — Flor Leve" },
-      { property: "og:description", content: "Como funciona a entrega dos pedidos Flor Leve: prazos, rastreamento, frete, tentativas de entrega e endereço." },
+      {
+        property: "og:description",
+        content:
+          "Como funciona a entrega dos pedidos Flor Leve: prazos, rastreamento, frete, tentativas de entrega e endereço.",
+      },
     ],
   }),
   component: EntregaPage,

@@ -16,7 +16,8 @@ export const Route = createFileRoute("/conta")({
       { title: "Minha conta — Flor Leve" },
       {
         name: "description",
-        content: "Entre na sua conta Flor Leve ou crie seu cadastro para acompanhar pedidos, dados e endereços.",
+        content:
+          "Entre na sua conta Flor Leve ou crie seu cadastro para acompanhar pedidos, dados e endereços.",
       },
       { property: "og:title", content: "Minha conta — Flor Leve" },
       {
@@ -111,7 +112,8 @@ function AuthPanel() {
       <div className="mx-auto max-w-md rounded-3xl border border-border bg-card p-8 text-center">
         <h1 className="font-display text-2xl">Confirme seu e-mail</h1>
         <p className="mt-3 text-sm text-muted-foreground">
-          Enviamos um link de confirmação para <strong>{pending}</strong>. Clique nele para ativar sua conta Flor Leve.
+          Enviamos um link de confirmação para <strong>{pending}</strong>. Clique nele para ativar
+          sua conta Flor Leve.
         </p>
         <Button variant="outline" className="mt-6 rounded-full" onClick={() => setPending(null)}>
           Voltar
@@ -200,7 +202,11 @@ function AuthPanel() {
           <GoogleButton />
           <p className="mt-6 text-center text-sm text-muted-foreground">
             Ainda não tem conta?{" "}
-            <button type="button" className="font-medium text-primary hover:underline" onClick={() => setMode("signup")}>
+            <button
+              type="button"
+              className="font-medium text-primary hover:underline"
+              onClick={() => setMode("signup")}
+            >
               Criar conta
             </button>
           </p>
@@ -213,11 +219,21 @@ function AuthPanel() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="first-name">Nome</Label>
-                <Input id="first-name" required value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+                <Input
+                  id="first-name"
+                  required
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="last-name">Sobrenome</Label>
-                <Input id="last-name" required value={lastName} onChange={(e) => setLastName(e.target.value)} />
+                <Input
+                  id="last-name"
+                  required
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                />
               </div>
             </div>
             <div className="space-y-2">
@@ -265,7 +281,11 @@ function AuthPanel() {
           <GoogleButton />
           <p className="mt-6 text-center text-sm text-muted-foreground">
             Já tem conta?{" "}
-            <button type="button" className="font-medium text-primary hover:underline" onClick={() => setMode("login")}>
+            <button
+              type="button"
+              className="font-medium text-primary hover:underline"
+              onClick={() => setMode("login")}
+            >
               Entrar
             </button>
           </p>
@@ -368,7 +388,11 @@ function AddressesSection({ userId }: { userId: string }) {
                 <br />
                 {a.district} · {a.city}/{a.state} · CEP {a.zip_code}
               </p>
-              <button type="button" className="mt-3 text-xs text-primary hover:underline" onClick={() => remove(a.id)}>
+              <button
+                type="button"
+                className="mt-3 text-xs text-primary hover:underline"
+                onClick={() => remove(a.id)}
+              >
                 Remover
               </button>
             </li>
@@ -378,7 +402,10 @@ function AddressesSection({ userId }: { userId: string }) {
         <p className="text-sm text-muted-foreground">Você ainda não cadastrou endereços.</p>
       )}
 
-      <form onSubmit={add} className="grid gap-4 rounded-2xl border border-border p-4 sm:grid-cols-2">
+      <form
+        onSubmit={add}
+        className="grid gap-4 rounded-2xl border border-border p-4 sm:grid-cols-2"
+      >
         {field("label", "Apelido do endereço")}
         {field("recipient", "Destinatário")}
         {field("zip_code", "CEP")}
@@ -415,9 +442,13 @@ function DataSection() {
     e.preventDefault();
     if (!user) return;
     setBusy(true);
-    const { error } = await supabase
-      .from("profiles")
-      .upsert({ id: user.id, first_name: firstName, last_name: lastName, phone, email: user.email ?? null });
+    const { error } = await supabase.from("profiles").upsert({
+      id: user.id,
+      first_name: firstName,
+      last_name: lastName,
+      phone,
+      email: user.email ?? null,
+    });
     setBusy(false);
     if (error) {
       toast.error("Não foi possível salvar seus dados.");
@@ -471,7 +502,10 @@ function PasswordSection() {
       return;
     }
     setBusy(true);
-    const { error } = await supabase.auth.updateUser({ password: next, current_password: current } as never);
+    const { error } = await supabase.auth.updateUser({
+      password: next,
+      current_password: current,
+    } as never);
     setBusy(false);
     if (error) {
       toast.error(error.message);
@@ -487,15 +521,30 @@ function PasswordSection() {
     <form onSubmit={submit} className="grid max-w-md gap-4">
       <div className="space-y-2">
         <Label htmlFor="cur-pass">Senha atual</Label>
-        <Input id="cur-pass" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+        <Input
+          id="cur-pass"
+          type="password"
+          value={current}
+          onChange={(e) => setCurrent(e.target.value)}
+        />
       </div>
       <div className="space-y-2">
         <Label htmlFor="new-pass">Nova senha</Label>
-        <Input id="new-pass" type="password" value={next} onChange={(e) => setNext(e.target.value)} />
+        <Input
+          id="new-pass"
+          type="password"
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+        />
       </div>
       <div className="space-y-2">
         <Label htmlFor="new-pass2">Confirmar nova senha</Label>
-        <Input id="new-pass2" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        <Input
+          id="new-pass2"
+          type="password"
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+        />
       </div>
       <Button type="submit" className="rounded-full" disabled={busy}>
         Alterar senha
@@ -561,7 +610,8 @@ function AccountArea() {
             <div className="space-y-3">
               <h2 className="font-display text-lg">Meus pedidos</h2>
               <p className="text-sm text-muted-foreground">
-                Você ainda não tem pedidos por aqui. Assim que finalizar uma compra, ela aparece nesta lista.
+                Você ainda não tem pedidos por aqui. Assim que finalizar uma compra, ela aparece
+                nesta lista.
               </p>
               <Button asChild className="rounded-full">
                 <Link to="/produtos">Ver produtos</Link>

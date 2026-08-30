@@ -40,13 +40,7 @@ const navItems = [
   { label: "Configurações", href: "/admin/configuracoes", icon: Settings },
 ] as const;
 
-function SidebarItem({
-  item,
-  active,
-}: {
-  item: (typeof navItems)[number];
-  active: boolean;
-}) {
+function SidebarItem({ item, active }: { item: (typeof navItems)[number]; active: boolean }) {
   const Icon = item.icon;
 
   return (
@@ -86,7 +80,9 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                   <Crown className="size-4" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7D728A]">Flor Leve</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7D728A]">
+                    Flor Leve
+                  </p>
                   <p className="text-sm font-semibold text-[#1D1921]">Admin</p>
                 </div>
               </div>
@@ -105,7 +101,9 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                 <SidebarItem
                   key={item.href}
                   item={item}
-                  active={location.pathname === item.href || location.pathname.startsWith(`${item.href}/`)}
+                  active={
+                    location.pathname === item.href || location.pathname.startsWith(`${item.href}/`)
+                  }
                 />
               ))}
             </nav>
@@ -254,5 +252,11 @@ export function StatusBadge({ status }: { status: string }) {
 
   const cls = palette[status.toLowerCase()] ?? "bg-[#F3E8FF] text-[#6D28D9] border-[#E9D5FF]";
 
-  return <span className={cn("inline-flex rounded-full border px-2.5 py-1 text-[11px] font-medium", cls)}>{status}</span>;
+  return (
+    <span
+      className={cn("inline-flex rounded-full border px-2.5 py-1 text-[11px] font-medium", cls)}
+    >
+      {status}
+    </span>
+  );
 }

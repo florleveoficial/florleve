@@ -52,7 +52,10 @@ export function LegalPage({
               )}
               {section.link && (
                 <p className="text-sm leading-relaxed text-muted-foreground md:text-base">
-                  <Link to={section.link.to} className="font-medium text-primary underline-offset-4 hover:underline">
+                  <Link
+                    to={section.link.to}
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
                     {section.link.label}
                   </Link>
                 </p>

@@ -137,19 +137,18 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-      <StoreProvider>
-        <div className="flex min-h-screen flex-col">
-          {isAdmin ? null : <Header />}
-          <main className={isAdmin ? "min-h-screen" : "flex-1"}>
-            {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-            <Outlet />
-          </main>
-          {isAdmin ? null : <Footer />}
-        </div>
-        <Toaster position="top-center" />
-      </StoreProvider>
+        <StoreProvider>
+          <div className="flex min-h-screen flex-col">
+            {isAdmin ? null : <Header />}
+            <main className={isAdmin ? "min-h-screen" : "flex-1"}>
+              {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+              <Outlet />
+            </main>
+            {isAdmin ? null : <Footer />}
+          </div>
+          <Toaster position="top-center" />
+        </StoreProvider>
       </AuthProvider>
     </QueryClientProvider>
   );
 }
-

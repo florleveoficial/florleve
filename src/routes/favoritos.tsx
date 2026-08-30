@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ProductCard } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
-import { products } from "@/lib/catalog";
+import { getPublicProducts } from "@/lib/catalog-db";
 import { useStore } from "@/lib/store";
 
 export const Route = createFileRoute("/favoritos")({
@@ -17,12 +17,17 @@ export const Route = createFileRoute("/favoritos")({
       { name: "robots", content: "noindex" },
     ],
   }),
+  loader: async () => {
+    const [products] = await Promise.all([getPublicProducts()]);
+    return { products };
+  },
   component: FavoritesPage,
 });
 
 function FavoritesPage() {
+  const loader = Route.useLoaderData();
   const { favorites } = useStore();
-  const items = products.filter((p) => favorites.includes(p.slug));
+  const items = loader.products.filter((p) => favorites.includes(p.slug));
 
   return (
     <div className="container-page py-10">

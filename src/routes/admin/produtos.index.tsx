@@ -32,7 +32,14 @@ function AdminProductsPage() {
       const name = String(product.name ?? "").toLowerCase();
       const sku = String(product.sku ?? "").toLowerCase();
       const category = String(product.categories?.name ?? "").toLowerCase();
-      const status = product.status === "active" ? "Ativo" : product.status === "draft" ? "Rascunho" : product.status === "inactive" ? "Inativo" : "Esgotado";
+      const status =
+        product.status === "active"
+          ? "Ativo"
+          : product.status === "draft"
+            ? "Rascunho"
+            : product.status === "inactive"
+              ? "Inativo"
+              : "Esgotado";
       const matchesTerm = name.includes(term) || sku.includes(term) || category.includes(term);
       const matchesStatus = statusFilter === "Todos" || status === statusFilter;
       return matchesTerm && matchesStatus;
@@ -89,11 +96,13 @@ function AdminProductsPage() {
           <table className="min-w-full text-left text-sm">
             <thead className="bg-[#F9F6FB] text-[#5D5868]">
               <tr>
-                {["Produto", "SKU", "Categoria", "Preço", "Estoque", "Status", "Data", "Ações"].map((header) => (
-                  <th key={header} className="px-4 py-3 font-medium">
-                    {header}
-                  </th>
-                ))}
+                {["Produto", "SKU", "Categoria", "Preço", "Estoque", "Status", "Data", "Ações"].map(
+                  (header) => (
+                    <th key={header} className="px-4 py-3 font-medium">
+                      {header}
+                    </th>
+                  ),
+                )}
               </tr>
             </thead>
             <tbody>
@@ -113,8 +122,12 @@ function AdminProductsPage() {
                     </div>
                   </td>
                   <td className="px-4 py-3 text-[#4B4656]">{product.sku ?? "—"}</td>
-                  <td className="px-4 py-3 text-[#4B4656]">{product.categories?.name ?? "Sem categoria"}</td>
-                  <td className="px-4 py-3 font-medium text-[#1D1921]">{formatCurrency(Number(product.price ?? 0))}</td>
+                  <td className="px-4 py-3 text-[#4B4656]">
+                    {product.categories?.name ?? "Sem categoria"}
+                  </td>
+                  <td className="px-4 py-3 font-medium text-[#1D1921]">
+                    {formatCurrency(Number(product.price ?? 0))}
+                  </td>
                   <td className="px-4 py-3 text-[#4B4656]">{product.stock ?? 0}</td>
                   <td className="px-4 py-3">
                     <StatusBadge
@@ -129,7 +142,9 @@ function AdminProductsPage() {
                       }
                     />
                   </td>
-                  <td className="px-4 py-3 text-[#4B4656]">{new Date(product.created_at).toLocaleDateString("pt-BR")}</td>
+                  <td className="px-4 py-3 text-[#4B4656]">
+                    {new Date(product.created_at).toLocaleDateString("pt-BR")}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <Link
@@ -142,7 +157,9 @@ function AdminProductsPage() {
                       <button
                         type="button"
                         className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB]"
-                        onClick={() => console.warn("Delete product action is not implemented yet.", product.id)}
+                        onClick={() =>
+                          console.warn("Delete product action is not implemented yet.", product.id)
+                        }
                       >
                         <Trash2 className="size-4" />
                       </button>

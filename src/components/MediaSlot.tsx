@@ -26,7 +26,7 @@ export function MediaSlot({
   ratio = 1,
   className,
   rounded = "xl",
-  imageSrc = 'loja-banner.png',
+  imageSrc = "loja-banner.png",
   alt = "Imagem de destaque",
 }: MediaSlotProps) {
   return (
@@ -40,6 +40,7 @@ export function MediaSlot({
           src={imageSrc}
           alt={alt}
           loading="lazy"
+          decoding="async"
           className="h-full w-full object-cover transition-transform duration-300"
         />
       ) : null}

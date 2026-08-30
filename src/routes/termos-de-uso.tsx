@@ -5,9 +5,17 @@ export const Route = createFileRoute("/termos-de-uso")({
   head: () => ({
     meta: [
       { title: "Termos de Uso — Flor Leve" },
-      { name: "description", content: "Condições de utilização do site Flor Leve: navegação, cadastro, compras, produtos e atendimento." },
+      {
+        name: "description",
+        content:
+          "Condições de utilização do site Flor Leve: navegação, cadastro, compras, produtos e atendimento.",
+      },
       { property: "og:title", content: "Termos de Uso — Flor Leve" },
-      { property: "og:description", content: "Condições de utilização do site Flor Leve: navegação, cadastro, compras, produtos e atendimento." },
+      {
+        property: "og:description",
+        content:
+          "Condições de utilização do site Flor Leve: navegação, cadastro, compras, produtos e atendimento.",
+      },
     ],
   }),
   component: TermosPage,

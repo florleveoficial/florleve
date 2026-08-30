@@ -4,16 +4,22 @@ import { CategoriesSection } from "@/components/CategoriesSection";
 import { MediaSlot } from "@/components/MediaSlot";
 import { ProductCard } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
-import { getBestSellers, getPublicCategories, getPublicProducts } from "@/lib/catalog-db";
+import {
+  getBestSellers,
+  getFeaturedProducts,
+  getPublicCategories,
+  getPublicProducts,
+} from "@/lib/catalog-db";
 
 export const Route = createFileRoute("/")({
   loader: async () => {
-    const [bestSellers, categories, products] = await Promise.all([
+    const [bestSellers, categories, products, featured] = await Promise.all([
       getBestSellers(),
       getPublicCategories(),
       getPublicProducts(),
+      getFeaturedProducts(),
     ]);
-    return { bestSellers, categories, products };
+    return { bestSellers, categories, products, featured };
   },
   head: () => ({
     meta: [
@@ -41,7 +47,7 @@ const perks = [
 ];
 
 function Home() {
-  const { bestSellers, categories, products } = Route.useLoaderData();
+  const { bestSellers, categories, products, featured } = Route.useLoaderData();
   const novelties = products.filter((p) => p.novelty);
 
   return (
@@ -187,6 +193,22 @@ function Home() {
           <MediaSlot ratio={16 / 10} rounded="2xl" />
         </div>
       </section>
+
+      {featured.length ? (
+        <section className="border-t border-[#E5E1E8] bg-[#FFFDFC] py-16">
+          <div className="container-page">
+            <div className="mb-8">
+              <p className="eyebrow">Quem está bombando</p>
+              <h2 className="mt-2 text-3xl text-[#28232E] sm:text-4xl">Produtos em alta</h2>
+            </div>
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              {featured.map((p) => (
+                <ProductCard key={p.slug} product={p} />
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

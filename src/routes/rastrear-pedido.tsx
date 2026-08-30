@@ -7,7 +7,10 @@ export const Route = createFileRoute("/rastrear-pedido")({
       { title: "Rastrear Pedido — Flor Leve" },
       { name: "description", content: "Acompanhe o status e a entrega do seu pedido Flor Leve." },
       { property: "og:title", content: "Rastrear Pedido — Flor Leve" },
-      { property: "og:description", content: "Acompanhe o status e a entrega do seu pedido Flor Leve." },
+      {
+        property: "og:description",
+        content: "Acompanhe o status e a entrega do seu pedido Flor Leve.",
+      },
     ],
   }),
   component: RastrearPage,

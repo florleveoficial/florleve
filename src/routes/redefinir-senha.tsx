@@ -13,7 +13,10 @@ export const Route = createFileRoute("/redefinir-senha")({
       { title: "Redefinir senha — Flor Leve" },
       { name: "description", content: "Crie uma nova senha para a sua conta Flor Leve." },
       { property: "og:title", content: "Redefinir senha — Flor Leve" },
-      { property: "og:description", content: "Defina uma nova senha de acesso à sua conta Flor Leve." },
+      {
+        property: "og:description",
+        content: "Defina uma nova senha de acesso à sua conta Flor Leve.",
+      },
       { name: "robots", content: "noindex" },
     ],
   }),

@@ -18,11 +18,17 @@ function BannersPage() {
 
   return (
     <AdminLayout>
-      <PageHeader title="Banners" description="Controle os banners principais e de campanhas da loja." />
+      <PageHeader
+        title="Banners"
+        description="Controle os banners principais e de campanhas da loja."
+      />
 
       <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
         {data.banners.map((banner) => (
-          <div key={banner.id} className="overflow-hidden rounded-3xl border border-[#E9E1F1] bg-white shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
+          <div
+            key={banner.id}
+            className="overflow-hidden rounded-3xl border border-[#E9E1F1] bg-white shadow-[0_10px_24px_rgba(34,24,46,0.03)]"
+          >
             <img src={banner.image} alt={banner.name} className="h-40 w-full object-cover" />
             <div className="p-5">
               <div className="flex items-center justify-between gap-3">

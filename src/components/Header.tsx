@@ -1,14 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-  Heart,
-  Menu,
-  Search,
-  ShoppingBag,
-  Truck,
-  User,
-  X,
-} from "lucide-react";
+import { Heart, Menu, Search, ShoppingBag, Truck, User, X } from "lucide-react";
 
 import { Logo } from "@/components/Logo";
 import { Input } from "@/components/ui/input";
@@ -63,15 +55,11 @@ export function Header() {
           HEADER
       ====================================================== */}
       <header className="sticky top-0 z-40 border-b border-[#E5E1E8] bg-[rgba(255,253,252,0.96)] backdrop-blur-md">
-        
         {/* BARRA FRETE */}
         <div className="bg-primary text-white">
           <div className="container-page flex items-center justify-center gap-3 py-2 text-[10px] font-medium sm:text-[11px]">
             {benefitItems.map(({ icon: Icon, label }) => (
-              <div
-                key={label}
-                className="flex items-center gap-1.5"
-              >
+              <div key={label} className="flex items-center gap-1.5">
                 <Icon className="size-3.5" />
 
                 <span>{label}</span>
@@ -82,7 +70,6 @@ export function Header() {
 
         {/* HEADER PRINCIPAL */}
         <div className="container-page flex items-center gap-4 py-4">
-          
           {/* BOTÃO MOBILE */}
           <button
             type="button"
@@ -109,11 +96,7 @@ export function Header() {
           <Logo className="mr-auto lg:mr-0" />
 
           {/* BUSCA DESKTOP */}
-          <form
-            onSubmit={submit}
-            className="ml-auto hidden max-w-md flex-1 lg:block"
-            role="search"
-          >
+          <form onSubmit={submit} className="ml-auto hidden max-w-md flex-1 lg:block" role="search">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#746C7C]" />
 
@@ -129,7 +112,6 @@ export function Header() {
 
           {/* ÍCONES */}
           <div className="ml-auto flex items-center gap-1 lg:ml-0">
-            
             <Link
               to="/favoritos"
               aria-label="Favoritos"
@@ -152,11 +134,7 @@ export function Header() {
 
             <Link
               to="/conta"
-              aria-label={
-                user
-                  ? "Minha conta"
-                  : "Entrar ou criar conta"
-              }
+              aria-label={user ? "Minha conta" : "Entrar ou criar conta"}
               className="relative grid size-10 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF]"
             >
               <User className="size-5" />
@@ -176,14 +154,12 @@ export function Header() {
           className="hidden border-t border-[#E5E1E8] bg-[#FFFDFC] lg:block"
         >
           <ul className="container-page flex items-center gap-7 py-3 text-sm text-[#28232E]">
-            
             <li>
               <Link
                 to="/"
                 className="font-medium transition-colors hover:text-primary"
                 activeProps={{
-                  className:
-                    "text-primary font-semibold",
+                  className: "text-primary font-semibold",
                 }}
               >
                 Início
@@ -195,8 +171,7 @@ export function Header() {
                 to="/produtos"
                 className="font-medium transition-colors hover:text-primary"
                 activeProps={{
-                  className:
-                    "text-primary font-semibold",
+                  className: "text-primary font-semibold",
                 }}
               >
                 Produtos
@@ -216,10 +191,7 @@ export function Header() {
             </li>
 
             <li>
-              <Link
-                to="/produtos"
-                className="font-medium transition-colors hover:text-primary"
-              >
+              <Link to="/produtos" className="font-medium transition-colors hover:text-primary">
                 Ofertas
               </Link>
             </li>
@@ -251,19 +223,13 @@ export function Header() {
             ))}
 
             <li className="ml-auto">
-              <Link
-                to="/sobre"
-                className="transition-colors hover:text-primary"
-              >
+              <Link to="/sobre" className="transition-colors hover:text-primary">
                 Sobre nós
               </Link>
             </li>
 
             <li>
-              <Link
-                to="/contato"
-                className="transition-colors hover:text-primary"
-              >
+              <Link to="/contato" className="transition-colors hover:text-primary">
                 Contato
               </Link>
             </li>
@@ -308,7 +274,6 @@ export function Header() {
           >
             {/* CABEÇALHO MOBILE */}
             <div className="shrink-0 bg-[#F5E9F5] px-4 pb-4 pt-3">
-              
               <div className="flex items-center justify-between gap-3">
                 <Logo className="origin-left scale-[0.85]" />
 
@@ -327,10 +292,7 @@ export function Header() {
                     shadow-sm
                   "
                 >
-                  <X
-                    className="size-5"
-                    strokeWidth={2.4}
-                  />
+                  <X className="size-5" strokeWidth={2.4} />
                 </button>
               </div>
 
@@ -356,9 +318,7 @@ export function Header() {
 
                 <input
                   value={term}
-                  onChange={(e) =>
-                    setTerm(e.target.value)
-                  }
+                  onChange={(e) => setTerm(e.target.value)}
                   placeholder="Buscar produtos..."
                   aria-label="Buscar produtos"
                   className="
@@ -377,9 +337,7 @@ export function Header() {
                 PARTE QUE ROLA
             =============================================== */}
             <div className="flex-1 overflow-y-auto overscroll-contain">
-              
               <nav className="px-5 py-5">
-                
                 {/* MENU */}
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9B8EA0]">
                   Menu
@@ -388,13 +346,10 @@ export function Header() {
                 <div className="flex flex-col">
                   <Link
                     to="/"
-                    onClick={() =>
-                      setOpen(false)
-                    }
+                    onClick={() => setOpen(false)}
                     className="border-b border-[#F1ECF3] py-4 text-[15px] font-medium text-[#28232E]"
                     activeProps={{
-                      className:
-                        "text-primary font-semibold",
+                      className: "text-primary font-semibold",
                     }}
                   >
                     Início
@@ -402,9 +357,7 @@ export function Header() {
 
                   <Link
                     to="/produtos"
-                    onClick={() =>
-                      setOpen(false)
-                    }
+                    onClick={() => setOpen(false)}
                     className="border-b border-[#F1ECF3] py-4 text-[15px] font-medium text-[#28232E]"
                   >
                     Produtos
@@ -415,9 +368,7 @@ export function Header() {
                     params={{
                       slug: "mais-vendidos",
                     }}
-                    onClick={() =>
-                      setOpen(false)
-                    }
+                    onClick={() => setOpen(false)}
                     className="border-b border-[#F1ECF3] py-4 text-[15px] font-medium text-[#28232E]"
                   >
                     Mais Vendidos
@@ -425,9 +376,7 @@ export function Header() {
 
                   <Link
                     to="/produtos"
-                    onClick={() =>
-                      setOpen(false)
-                    }
+                    onClick={() => setOpen(false)}
                     className="border-b border-[#F1ECF3] py-4 text-[15px] font-medium text-[#28232E]"
                   >
                     Ofertas
@@ -438,9 +387,7 @@ export function Header() {
                     params={{
                       slug: "mais-vendidos",
                     }}
-                    onClick={() =>
-                      setOpen(false)
-                    }
+                    onClick={() => setOpen(false)}
                     className="border-b border-[#F1ECF3] py-4 text-[15px] font-medium text-[#28232E]"
                   >
                     Novidades
@@ -453,21 +400,15 @@ export function Header() {
                 </p>
 
                 <div className="flex flex-col">
-                  {categories.map(
-                    (category) => (
-                      <Link
-                        key={
-                          category.slug
-                        }
-                        to="/categoria/$slug"
-                        params={{
-                          slug:
-                            category.slug,
-                        }}
-                        onClick={() =>
-                          setOpen(false)
-                        }
-                        className="
+                  {categories.map((category) => (
+                    <Link
+                      key={category.slug}
+                      to="/categoria/$slug"
+                      params={{
+                        slug: category.slug,
+                      }}
+                      onClick={() => setOpen(false)}
+                      className="
                           flex
                           items-center
                           justify-between
@@ -479,17 +420,12 @@ export function Header() {
                           transition-colors
                           hover:text-primary
                         "
-                      >
-                        <span>
-                          {category.name}
-                        </span>
+                    >
+                      <span>{category.name}</span>
 
-                        <span className="text-xl text-[#B7AABC]">
-                          ›
-                        </span>
-                      </Link>
-                    ),
-                  )}
+                      <span className="text-xl text-[#B7AABC]">›</span>
+                    </Link>
+                  ))}
                 </div>
 
                 {/* FLOR LEVE */}
@@ -500,9 +436,7 @@ export function Header() {
                 <div className="flex flex-col">
                   <Link
                     to="/sobre"
-                    onClick={() =>
-                      setOpen(false)
-                    }
+                    onClick={() => setOpen(false)}
                     className="border-b border-[#F1ECF3] py-4 text-[15px] text-[#28232E]"
                   >
                     Sobre nós
@@ -510,9 +444,7 @@ export function Header() {
 
                   <Link
                     to="/contato"
-                    onClick={() =>
-                      setOpen(false)
-                    }
+                    onClick={() => setOpen(false)}
                     className="border-b border-[#F1ECF3] py-4 text-[15px] text-[#28232E]"
                   >
                     Contato
@@ -521,7 +453,6 @@ export function Header() {
               </nav>
 
               {/* RODAPÉ MENU */}
-            
             </div>
           </aside>
         </div>

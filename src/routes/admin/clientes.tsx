@@ -25,16 +25,23 @@ function ClientsPage() {
       <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
         <div className="relative max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7D728A]" />
-          <Input placeholder="Buscar cliente ou e-mail..." className="rounded-full border-[#E9E1F1] pl-10" />
+          <Input
+            placeholder="Buscar cliente ou e-mail..."
+            className="rounded-full border-[#E9E1F1] pl-10"
+          />
         </div>
 
         <div className="mt-6 overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-[#F9F6FB] text-[#5D5868]">
               <tr>
-                {['Cliente', 'E-mail', 'Telefone', 'Pedidos', 'Total gasto', 'Status'].map((header) => (
-                  <th key={header} className="px-4 py-3 font-medium">{header}</th>
-                ))}
+                {["Cliente", "E-mail", "Telefone", "Pedidos", "Total gasto", "Status"].map(
+                  (header) => (
+                    <th key={header} className="px-4 py-3 font-medium">
+                      {header}
+                    </th>
+                  ),
+                )}
               </tr>
             </thead>
             <tbody>
@@ -44,8 +51,12 @@ function ClientsPage() {
                   <td className="px-4 py-3 text-[#4B4656]">{client.email}</td>
                   <td className="px-4 py-3 text-[#4B4656]">{client.phone}</td>
                   <td className="px-4 py-3 text-[#4B4656]">{client.orders}</td>
-                  <td className="px-4 py-3 font-medium text-[#1D1921]">{formatCurrency(client.spend)}</td>
-                  <td className="px-4 py-3"><StatusBadge status={client.status} /></td>
+                  <td className="px-4 py-3 font-medium text-[#1D1921]">
+                    {formatCurrency(client.spend)}
+                  </td>
+                  <td className="px-4 py-3">
+                    <StatusBadge status={client.status} />
+                  </td>
                 </tr>
               ))}
             </tbody>

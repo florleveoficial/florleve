@@ -9,9 +9,12 @@ export type ProductRow = {
   sku: string | null;
   short_description: string | null;
   description: string | null;
+  description_images: unknown;
   price: number;
   compare_at_price: number | null;
   cost_price: number | null;
+  rating: number;
+  reviews: number;
   category_id: string | null;
   stock: number | null;
   low_stock_threshold: number | null;
@@ -49,26 +52,40 @@ export type ProductRow = {
 
 function toPublicProduct(row: ProductRow): Product {
   const categorySlug = row.categories?.slug ?? "geral";
+  const sortedImages = [...(row.product_images ?? [])]
+    .slice()
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map((img) => img.storage_path)
+    .filter((path): path is string => Boolean(path));
+  const fallbackImage = "/banner-01-home.png";
   const primaryImage =
     row.product_images?.find((img) => img.is_primary)?.storage_path ||
-    row.product_images?.[0]?.storage_path ||
-    "/banner-01-home.png";
+    sortedImages[0] ||
+    fallbackImage;
+  const galleryImages = sortedImages.length ? sortedImages : [primaryImage];
 
   const product: Product = {
     slug: row.slug,
     name: row.name,
     category: categorySlug,
+    sku: row.sku,
     image: primaryImage ?? null,
+    galleryImages,
     price: Number(row.price ?? 0),
-    rating: 4.8,
-    reviews: 0,
+    rating: Number(row.rating ?? 5),
+    reviews: Number(row.reviews ?? 0),
     bestSeller: !!row.is_best_seller,
     novelty: !!row.is_new,
+    featured: !!row.is_featured,
     checkoutUrl: row.checkout_url,
     isAvailable: row.is_available ?? true,
     soldCount: row.sold_count ?? 0,
     shortDescription: row.short_description ?? "",
     description: row.description ?? "",
+    descriptionImages: (Array.isArray(row.description_images)
+      ? row.description_images.filter((item): item is string => typeof item === "string")
+      : []
+    ).slice(0, 4),
     details: [],
     howToUse: "",
     galleryCount: Math.max(1, (row.product_images ?? []).length || 1),
@@ -79,7 +96,7 @@ function toPublicProduct(row: ProductRow): Product {
 }
 
 function toPublicCategory(row: {
-  id: string;
+  id?: string;
   name: string;
   slug: string;
   description: string | null;
@@ -94,6 +111,60 @@ function toPublicCategory(row: {
   };
 
   return category;
+}
+
+const PRODUCT_COLUMNS =
+  "id, name, slug, sku, short_description, price, compare_at_price, cost_price, rating, reviews, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, status, created_at, updated_at, categories!category_id(id, name, slug, image_path, active)";
+
+const ADMIN_PRODUCT_COLUMNS =
+  "id, name, slug, sku, short_description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, status, rating, reviews, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, created_at, updated_at, categories!category_id(name, slug)";
+
+type ProductImageRecord = {
+  id: string;
+  storage_path: string;
+  is_primary: boolean;
+  sort_order: number;
+};
+
+const imageCache = new Map<string, { expires: number; data: ProductImageRecord[] }>();
+const IMAGE_CACHE_TTL = 60_000;
+
+async function fetchProductImages(
+  productId: string,
+  primaryOnly = false,
+): Promise<ProductImageRecord[]> {
+  const key = `${productId}::${primaryOnly ? "p" : "f"}`;
+  const cached = imageCache.get(key);
+  if (cached && cached.expires > Date.now()) return cached.data;
+
+  try {
+    let query = supabase
+      .from("product_images")
+      .select("id, storage_path, is_primary, sort_order")
+      .eq("product_id", productId)
+      .order("is_primary", { ascending: false })
+      .order("sort_order", { ascending: true });
+
+    if (primaryOnly) query = query.limit(1);
+
+    const { data, error } = await query;
+
+    if (error) {
+      console.warn("Product images query failed:", error.message);
+      return [];
+    }
+
+    const rows = (data ?? []) as ProductImageRecord[];
+    imageCache.set(key, { expires: Date.now() + IMAGE_CACHE_TTL, data: rows });
+    return rows;
+  } catch {
+    return [];
+  }
+}
+
+async function withPublicProductImages(rows: ProductRow[]): Promise<Product[]> {
+  const images = await Promise.all(rows.map((row) => fetchProductImages(row.id, true)));
+  return rows.map((row, i) => toPublicProduct({ ...row, product_images: images[i]! }));
 }
 
 export async function getPublicCategories(): Promise<Category[]> {
@@ -120,9 +191,7 @@ export async function getPublicProducts(): Promise<Product[]> {
   try {
     const { data, error } = await supabase
       .from("products")
-      .select(
-        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
-      )
+      .select(PRODUCT_COLUMNS)
       .eq("status", "active")
       .order("created_at", { ascending: false });
 
@@ -131,7 +200,7 @@ export async function getPublicProducts(): Promise<Product[]> {
       return [];
     }
 
-    return (data ?? []).map(toPublicProduct);
+    return await withPublicProductImages((data ?? []) as ProductRow[]);
   } catch (error) {
     console.warn("Catalog products unavailable:", error);
     return [];
@@ -142,9 +211,7 @@ export async function getBestSellers(): Promise<Product[]> {
   try {
     const { data, error } = await supabase
       .from("products")
-      .select(
-        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
-      )
+      .select(PRODUCT_COLUMNS)
       .eq("status", "active")
       .eq("is_best_seller", true)
       .order("created_at", { ascending: false });
@@ -154,9 +221,30 @@ export async function getBestSellers(): Promise<Product[]> {
       return [];
     }
 
-    return (data ?? []).map(toPublicProduct);
+    return await withPublicProductImages((data ?? []) as ProductRow[]);
   } catch (error) {
     console.warn("Best sellers unavailable:", error);
+    return [];
+  }
+}
+
+export async function getFeaturedProducts(): Promise<Product[]> {
+  try {
+    const { data, error } = await supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS)
+      .eq("status", "active")
+      .eq("is_featured", true)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.warn("Featured products query failed:", error.message);
+      return [];
+    }
+
+    return await withPublicProductImages((data ?? []) as ProductRow[]);
+  } catch (error) {
+    console.warn("Featured products unavailable:", error);
     return [];
   }
 }
@@ -166,7 +254,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
+        "id, name, slug, sku, short_description, description, description_images, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, rating, reviews, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
       )
       .eq("slug", slug)
       .eq("status", "active")
@@ -202,9 +290,7 @@ export async function getProductsByCategorySlug(slug: string): Promise<Product[]
 
     const { data, error } = await supabase
       .from("products")
-      .select(
-        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
-      )
+      .select(PRODUCT_COLUMNS)
       .eq("category_id", category.id)
       .eq("status", "active")
       .order("created_at", { ascending: false });
@@ -214,7 +300,7 @@ export async function getProductsByCategorySlug(slug: string): Promise<Product[]
       return [];
     }
 
-    return (data ?? []).map(toPublicProduct);
+    return await withPublicProductImages((data ?? []) as ProductRow[]);
   } catch (error) {
     console.warn("Products by category unavailable:", error);
     return [];
@@ -228,9 +314,7 @@ export async function searchCatalogProducts(term: string): Promise<Product[]> {
   try {
     const { data, error } = await supabase
       .from("products")
-      .select(
-        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
-      )
+      .select(PRODUCT_COLUMNS)
       .eq("status", "active")
       .or(`name.ilike.%${q}%,sku.ilike.%${q}%,description.ilike.%${q}%`);
 
@@ -239,7 +323,7 @@ export async function searchCatalogProducts(term: string): Promise<Product[]> {
       return [];
     }
 
-    return (data ?? []).map(toPublicProduct);
+    return await withPublicProductImages((data ?? []) as ProductRow[]);
   } catch (error) {
     console.warn("Search catalog unavailable:", error);
     return [];
@@ -250,9 +334,7 @@ export async function getAdminProducts() {
   try {
     const { data, error } = await supabase
       .from("products")
-      .select(
-        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(name, slug), product_images!product_id(storage_path, is_primary)",
-      )
+      .select(ADMIN_PRODUCT_COLUMNS)
       .order("created_at", { ascending: false });
 
     if (error) {
@@ -260,7 +342,9 @@ export async function getAdminProducts() {
       return [];
     }
 
-    return data ?? [];
+    const rows = (data ?? []) as ProductRow[];
+    const images = await Promise.all(rows.map((row) => fetchProductImages(row.id, true)));
+    return rows.map((row, i) => ({ ...row, product_images: images[i] }));
   } catch (error) {
     console.warn("Admin products unavailable:", error);
     return [];
@@ -291,7 +375,7 @@ export async function getAdminProductById(productId: string) {
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
+        "id, name, slug, sku, short_description, description, description_images, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, rating, reviews, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
       )
       .eq("id", productId)
       .maybeSingle();
@@ -381,9 +465,13 @@ export async function createProduct(payload: {
   sku: string;
   short_description?: string | null;
   description?: string | null;
+  description_images?: string[] | null;
   price: number;
   compare_at_price?: number | null;
   cost_price?: number | null;
+  rating?: number;
+  reviews?: number;
+  sold_count?: number | null;
   category_id: string;
   stock?: number;
   low_stock_threshold?: number;
@@ -408,9 +496,13 @@ export async function createProduct(payload: {
       sku: payload.sku,
       short_description: payload.short_description ?? "",
       description: payload.description ?? "",
+      description_images: payload.description_images ?? [],
       price: payload.price,
       compare_at_price: payload.compare_at_price ?? null,
       cost_price: payload.cost_price ?? null,
+      rating: payload.rating ?? 5,
+      reviews: payload.reviews ?? 0,
+      sold_count: payload.sold_count ?? null,
       category_id: payload.category_id,
       stock: payload.stock ?? 0,
       low_stock_threshold: payload.low_stock_threshold ?? 5,
@@ -435,12 +527,63 @@ export async function createProduct(payload: {
   return data;
 }
 
+const MAX_IMAGE_DIMENSION = 1000;
+const IMAGE_QUALITY = 0.8;
+
 export function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onload = async () => {
+      const raw = String(reader.result ?? "");
+      if (!raw.startsWith("data:image/")) {
+        resolve(raw);
+        return;
+      }
+      try {
+        resolve(await compressImageDataUrl(raw));
+      } catch {
+        resolve(raw);
+      }
+    };
     reader.onerror = () => reject(new Error("Não foi possível ler a imagem."));
     reader.readAsDataURL(file);
+  });
+}
+
+async function compressImageDataUrl(dataUrl: string): Promise<string> {
+  if (dataUrl.startsWith("data:image/gif") || dataUrl.startsWith("data:image/svg")) {
+    return dataUrl;
+  }
+
+  const image = await loadImage(dataUrl);
+  const scale = Math.min(
+    1,
+    MAX_IMAGE_DIMENSION / Math.max(image.naturalWidth, image.naturalHeight),
+  );
+  const width = Math.max(1, Math.round(image.naturalWidth * scale));
+  const height = Math.max(1, Math.round(image.naturalHeight * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Canvas não disponível.");
+  context.drawImage(image, 0, 0, width, height);
+
+  const webp = canvas.toDataURL("image/webp", IMAGE_QUALITY);
+  const compressed = webp.startsWith("data:image/webp")
+    ? webp
+    : canvas.toDataURL("image/jpeg", IMAGE_QUALITY);
+
+  return compressed.length < dataUrl.length ? compressed : dataUrl;
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("Imagem inválida."));
+    image.src = src;
   });
 }
 
@@ -463,15 +606,31 @@ export async function addProductImage(
   return data;
 }
 
+export async function updateProductImage(productImageId: string, storagePath: string) {
+  const { data, error } = await supabase
+    .from("product_images")
+    .update({ storage_path: storagePath, is_primary: true })
+    .eq("id", productImageId)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
 type ProductUpdateInput = Partial<{
   name: string;
   slug: string;
   sku: string | null;
   short_description: string | null;
   description: string | null;
+  description_images?: string[] | null;
   price: number;
   compare_at_price: number | null;
   cost_price: number | null;
+  rating: number;
+  reviews: number;
+  sold_count: number | null;
   category_id: string | null;
   stock: number | null;
   low_stock_threshold: number | null;

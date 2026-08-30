@@ -58,7 +58,13 @@ function ContactPage() {
           </div>
           <div className="space-y-2">
             <Label htmlFor="mensagem">Mensagem</Label>
-            <Textarea id="mensagem" name="mensagem" required rows={6} placeholder="Escreva aqui..." />
+            <Textarea
+              id="mensagem"
+              name="mensagem"
+              required
+              rows={6}
+              placeholder="Escreva aqui..."
+            />
           </div>
           <Button type="submit" size="lg">
             Enviar mensagem

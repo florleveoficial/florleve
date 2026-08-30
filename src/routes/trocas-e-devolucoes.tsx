@@ -5,9 +5,17 @@ export const Route = createFileRoute("/trocas-e-devolucoes")({
   head: () => ({
     meta: [
       { title: "Trocas e Devoluções — Flor Leve" },
-      { name: "description", content: "Saiba como solicitar trocas, devoluções e reembolsos na Flor Leve, incluindo direito de arrependimento e produtos com defeito." },
+      {
+        name: "description",
+        content:
+          "Saiba como solicitar trocas, devoluções e reembolsos na Flor Leve, incluindo direito de arrependimento e produtos com defeito.",
+      },
       { property: "og:title", content: "Trocas e Devoluções — Flor Leve" },
-      { property: "og:description", content: "Saiba como solicitar trocas, devoluções e reembolsos na Flor Leve, incluindo direito de arrependimento e produtos com defeito." },
+      {
+        property: "og:description",
+        content:
+          "Saiba como solicitar trocas, devoluções e reembolsos na Flor Leve, incluindo direito de arrependimento e produtos com defeito.",
+      },
     ],
   }),
   component: TrocasPage,
@@ -30,7 +38,9 @@ function TrocasPage() {
         },
         {
           title: "2. Condições do produto",
-          paragraphs: ["Para facilitar a análise da solicitação, recomendamos que o produto seja mantido:"],
+          paragraphs: [
+            "Para facilitar a análise da solicitação, recomendamos que o produto seja mantido:",
+          ],
           list: [
             "Sem sinais de uso indevido",
             "Com seus acessórios, quando aplicável",
@@ -39,7 +49,9 @@ function TrocasPage() {
         },
         {
           title: "3. Produto com defeito",
-          paragraphs: ["Caso o produto apresente defeito, entre em contato com nosso atendimento informando:"],
+          paragraphs: [
+            "Caso o produto apresente defeito, entre em contato com nosso atendimento informando:",
+          ],
           list: [
             "Número do pedido",
             "Nome do produto",

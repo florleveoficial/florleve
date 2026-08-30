@@ -28,8 +28,7 @@ export const Route = createFileRoute("/sobre")({
       { property: "og:title", content: "Sobre nós — Flor Leve" },
       {
         property: "og:description",
-        content:
-          "Conheça a história, os valores e o propósito por trás da Flor Leve.",
+        content: "Conheça a história, os valores e o propósito por trás da Flor Leve.",
       },
     ],
   }),
@@ -117,7 +116,8 @@ function AboutPage() {
           </p>
           <h1 className="mt-3 text-4xl font-semibold sm:text-5xl">Sobre Nós</h1>
           <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#746C7C] sm:text-base">
-            Beleza, autocuidado e praticidade em uma experiência feita para deixar sua rotina mais leve.
+            Beleza, autocuidado e praticidade em uma experiência feita para deixar sua rotina mais
+            leve.
           </p>
         </div>
       </section>
@@ -138,10 +138,13 @@ function AboutPage() {
               Beleza que combina com você.
             </h2>
             <p className="mt-6 text-sm leading-7 text-[#746C7C] sm:text-base">
-              A Flor Leve nasceu para tornar a rotina de autocuidado mais simples, bonita e prática. Reunimos produtos de cabelo, beleza, autocuidado, acessórios e organização pensados para acompanhar diferentes momentos do seu dia.
+              A Flor Leve nasceu para tornar a rotina de autocuidado mais simples, bonita e prática.
+              Reunimos produtos de cabelo, beleza, autocuidado, acessórios e organização pensados
+              para acompanhar diferentes momentos do seu dia.
             </p>
             <p className="mt-4 text-sm leading-7 text-[#746C7C] sm:text-base">
-              Nossa proposta é oferecer uma seleção útil e atual, com uma experiência de compra leve, segura e agradável — da descoberta do produto até a chegada do pedido.
+              Nossa proposta é oferecer uma seleção útil e atual, com uma experiência de compra
+              leve, segura e agradável — da descoberta do produto até a chegada do pedido.
             </p>
 
             <Button asChild className="mt-7 rounded-full px-6">
@@ -162,10 +165,12 @@ function AboutPage() {
             </p>
             <h2 className="mt-3 text-3xl font-semibold sm:text-4xl">Nossa História</h2>
             <p className="mt-6 max-w-xl text-sm leading-7 text-[#746C7C] sm:text-base">
-              Criamos a Flor Leve com o objetivo de reunir, em um só lugar, produtos que ajudem a tornar a rotina de beleza mais prática e prazerosa.
+              Criamos a Flor Leve com o objetivo de reunir, em um só lugar, produtos que ajudem a
+              tornar a rotina de beleza mais prática e prazerosa.
             </p>
             <p className="mt-4 max-w-xl text-sm leading-7 text-[#746C7C] sm:text-base">
-              Nossa curadoria acompanha tendências, necessidades do dia a dia e soluções que entreguem praticidade sem deixar de lado estilo, autoestima e bem-estar.
+              Nossa curadoria acompanha tendências, necessidades do dia a dia e soluções que
+              entreguem praticidade sem deixar de lado estilo, autoestima e bem-estar.
             </p>
           </div>
 
@@ -191,10 +196,12 @@ function AboutPage() {
             </p>
             <h2 className="mt-3 text-3xl font-semibold sm:text-4xl">Nossa Filosofia</h2>
             <p className="mt-6 text-sm leading-7 text-[#746C7C] sm:text-base">
-              Para nós, beleza não precisa ser complicada. A melhor rotina é aquela que faz você se sentir bem, respeita seu tempo e combina com o seu jeito.
+              Para nós, beleza não precisa ser complicada. A melhor rotina é aquela que faz você se
+              sentir bem, respeita seu tempo e combina com o seu jeito.
             </p>
             <p className="mt-4 text-sm leading-7 text-[#746C7C] sm:text-base">
-              Por isso, buscamos produtos que tragam praticidade, confiança e uma experiência agradável para diferentes estilos e momentos.
+              Por isso, buscamos produtos que tragam praticidade, confiança e uma experiência
+              agradável para diferentes estilos e momentos.
             </p>
           </div>
         </div>
@@ -233,7 +240,8 @@ function AboutPage() {
           </p>
           <h2 className="mt-3 text-3xl font-semibold sm:text-4xl">Nossos Produtos</h2>
           <p className="mt-4 text-sm leading-7 text-[#746C7C] sm:text-base">
-            Selecionamos produtos para cabelo, beleza, autocuidado, acessórios e organização pensando em uma rotina mais prática, bonita e funcional.
+            Selecionamos produtos para cabelo, beleza, autocuidado, acessórios e organização
+            pensando em uma rotina mais prática, bonita e funcional.
           </p>
         </div>
 
@@ -254,7 +262,8 @@ function AboutPage() {
               Escolhas mais leves para o dia a dia
             </h2>
             <p className="mt-4 text-sm leading-7 text-[#746C7C] sm:text-base">
-              Queremos construir uma experiência de compra baseada em confiança, praticidade e cuidado em cada etapa.
+              Queremos construir uma experiência de compra baseada em confiança, praticidade e
+              cuidado em cada etapa.
             </p>
           </div>
 
@@ -275,20 +284,28 @@ function AboutPage() {
       <section className="bg-[#F8F3FF] py-12 sm:py-16 lg:py-20">
         <div className="container-page grid items-center gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7C3AED]">Por que escolher</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7C3AED]">
+              Por que escolher
+            </p>
             <h2 className="mt-3 text-3xl font-semibold sm:text-4xl">
               Por que escolher a <span className="text-[#7C3AED]">Flor Leve?</span>
             </h2>
             <p className="mt-6 max-w-xl text-sm leading-7 text-[#746C7C] sm:text-base">
-              Porque nossa proposta é facilitar sua escolha. Reunimos produtos selecionados, uma navegação simples e uma experiência pensada para quem quer comprar com mais praticidade e confiança.
+              Porque nossa proposta é facilitar sua escolha. Reunimos produtos selecionados, uma
+              navegação simples e uma experiência pensada para quem quer comprar com mais
+              praticidade e confiança.
             </p>
           </div>
 
           <div className="overflow-hidden rounded-[1.5rem] border border-[#EDE9FE] bg-white shadow-[0_14px_35px_rgba(109,40,217,0.08)]">
             <div className="grid grid-cols-[1fr_90px_90px] bg-[#EEE7FF] text-sm font-semibold sm:grid-cols-[1fr_120px_120px]">
               <div className="px-4 py-4 text-[#5B21B6]">Benefícios</div>
-              <div className="grid place-items-center border-l border-white/70 px-2 py-4 text-[#5B21B6]">Flor Leve</div>
-              <div className="grid place-items-center border-l border-white/70 px-2 py-4 text-[#746C7C]">Outros</div>
+              <div className="grid place-items-center border-l border-white/70 px-2 py-4 text-[#5B21B6]">
+                Flor Leve
+              </div>
+              <div className="grid place-items-center border-l border-white/70 px-2 py-4 text-[#746C7C]">
+                Outros
+              </div>
             </div>
 
             {comparisons.map((item) => (
@@ -312,13 +329,17 @@ function AboutPage() {
       <section className="container-page py-12 sm:py-16 lg:py-20">
         <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-16">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7C3AED]">Próximos passos</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7C3AED]">
+              Próximos passos
+            </p>
             <h2 className="mt-3 text-3xl font-semibold sm:text-4xl">Nossa Visão para o Futuro</h2>
             <p className="mt-6 text-sm leading-7 text-[#746C7C] sm:text-base">
-              Queremos continuar ampliando nossa seleção, acompanhando novidades e criando uma loja cada vez mais simples de navegar, comprar e confiar.
+              Queremos continuar ampliando nossa seleção, acompanhando novidades e criando uma loja
+              cada vez mais simples de navegar, comprar e confiar.
             </p>
             <p className="mt-4 text-sm leading-7 text-[#746C7C] sm:text-base">
-              Nosso objetivo é crescer sem perder aquilo que dá sentido à Flor Leve: uma experiência acolhedora, bonita, prática e próxima.
+              Nosso objetivo é crescer sem perder aquilo que dá sentido à Flor Leve: uma experiência
+              acolhedora, bonita, prática e próxima.
             </p>
           </div>
 
@@ -336,7 +357,9 @@ function AboutPage() {
             <span className="mx-auto grid size-12 place-items-center rounded-full bg-white text-[#7C3AED] shadow-sm">
               <Mail className="size-5" />
             </span>
-            <h2 className="mt-5 text-3xl font-semibold sm:text-4xl">Fique por Dentro das Novidades</h2>
+            <h2 className="mt-5 text-3xl font-semibold sm:text-4xl">
+              Fique por Dentro das Novidades
+            </h2>
             <p className="mt-4 text-sm leading-7 text-[#746C7C] sm:text-base">
               Receba novidades, lançamentos, ofertas e conteúdos da Flor Leve.
             </p>
@@ -351,27 +374,43 @@ function AboutPage() {
                 aria-label="Seu melhor e-mail"
                 className="h-12 min-w-0 flex-1 rounded-full border border-[#DDD6FE] bg-white px-5 text-sm outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/10"
               />
-              <Button type="submit" className="h-12 rounded-full px-7">Cadastrar</Button>
+              <Button type="submit" className="h-12 rounded-full px-7">
+                Cadastrar
+              </Button>
             </form>
           </div>
         </div>
       </section>
 
       <section className="container-page py-12 text-center sm:py-16">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7C3AED]">Acompanhe a gente</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7C3AED]">
+          Acompanhe a gente
+        </p>
         <h2 className="mt-3 text-3xl font-semibold sm:text-4xl">Siga-nos nas Redes Sociais</h2>
         <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#746C7C]">
           Fique por dentro das novidades, inspirações e lançamentos da Flor Leve.
         </p>
 
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <a href="#" aria-label="Instagram" className="grid size-14 place-items-center rounded-2xl border border-[#EDE9FE] bg-[#F8F3FF] text-[#7C3AED] transition hover:-translate-y-1 hover:bg-[#EEE7FF]">
+          <a
+            href="#"
+            aria-label="Instagram"
+            className="grid size-14 place-items-center rounded-2xl border border-[#EDE9FE] bg-[#F8F3FF] text-[#7C3AED] transition hover:-translate-y-1 hover:bg-[#EEE7FF]"
+          >
             <Instagram className="size-6" />
           </a>
-          <a href="#" aria-label="YouTube" className="grid size-14 place-items-center rounded-2xl border border-[#EDE9FE] bg-[#F8F3FF] text-[#7C3AED] transition hover:-translate-y-1 hover:bg-[#EEE7FF]">
+          <a
+            href="#"
+            aria-label="YouTube"
+            className="grid size-14 place-items-center rounded-2xl border border-[#EDE9FE] bg-[#F8F3FF] text-[#7C3AED] transition hover:-translate-y-1 hover:bg-[#EEE7FF]"
+          >
             <Youtube className="size-6" />
           </a>
-          <a href="#" aria-label="Facebook" className="grid size-14 place-items-center rounded-2xl border border-[#EDE9FE] bg-[#F8F3FF] text-[#7C3AED] transition hover:-translate-y-1 hover:bg-[#EEE7FF]">
+          <a
+            href="#"
+            aria-label="Facebook"
+            className="grid size-14 place-items-center rounded-2xl border border-[#EDE9FE] bg-[#F8F3FF] text-[#7C3AED] transition hover:-translate-y-1 hover:bg-[#EEE7FF]"
+          >
             <Facebook className="size-6" />
           </a>
         </div>
@@ -386,7 +425,10 @@ function AboutPage() {
           <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-white/70">
             Encontre produtos selecionados para beleza, autocuidado e praticidade.
           </p>
-          <Button asChild className="mt-6 rounded-full bg-[#7C3AED] px-7 text-white hover:bg-[#6D28D9]">
+          <Button
+            asChild
+            className="mt-6 rounded-full bg-[#7C3AED] px-7 text-white hover:bg-[#6D28D9]"
+          >
             <Link to="/produtos">Ver produtos</Link>
           </Button>
         </div>

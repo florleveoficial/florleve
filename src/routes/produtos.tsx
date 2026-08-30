@@ -40,7 +40,7 @@ function ProductsPage() {
   const [sort, setSort] = useState("relevancia");
 
   const list = useMemo(() => {
-    let out = active === "todos" ? [...products] : products.filter((p) => p.category === active);
+    const out = active === "todos" ? [...products] : products.filter((p) => p.category === active);
     if (sort === "menor") out.sort((a, b) => a.price - b.price);
     if (sort === "maior") out.sort((a, b) => b.price - a.price);
     if (sort === "avaliacao") out.sort((a, b) => b.rating - a.rating);
@@ -66,23 +66,24 @@ function ProductsPage() {
 
       <div className="mb-8 flex flex-wrap items-center gap-3">
         <div className="flex flex-wrap gap-2">
-          {[{ slug: "todos", name: "Todos" }, ...categories.filter((c) => c.slug !== "mais-vendidos")].map(
-            (c) => (
-              <button
-                key={c.slug}
-                type="button"
-                onClick={() => setActive(c.slug)}
-                className={cn(
-                  "rounded-full border border-border px-4 py-2 text-sm transition-colors",
-                  active === c.slug
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "bg-card hover:bg-accent",
-                )}
-              >
-                {c.name}
-              </button>
-            ),
-          )}
+          {[
+            { slug: "todos", name: "Todos" },
+            ...categories.filter((c) => c.slug !== "mais-vendidos"),
+          ].map((c) => (
+            <button
+              key={c.slug}
+              type="button"
+              onClick={() => setActive(c.slug)}
+              className={cn(
+                "rounded-full border border-border px-4 py-2 text-sm transition-colors",
+                active === c.slug
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "bg-card hover:bg-accent",
+              )}
+            >
+              {c.name}
+            </button>
+          ))}
         </div>
 
         <div className="ml-auto w-52">
