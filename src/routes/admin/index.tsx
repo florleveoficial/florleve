@@ -1,23 +1,22 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowUpRight,
-  BarChart3,
   Boxes,
-  DollarSign,
   Package,
   PackageCheck,
   ShieldAlert,
-  ShoppingCart,
   Sparkles,
   Star,
-  TrendingUp,
-  Users,
 } from "lucide-react";
 import { AdminLayout, PageHeader, StatCard } from "@/components/admin/AdminLayout";
-import { getAdminData } from "@/lib/admin-data";
+import { getAdminCategories, getAdminProducts } from "@/lib/catalog-db";
 
 export const Route = createFileRoute("/admin/")({
   ssr: false,
+  loader: async () => {
+    const [products, categories] = await Promise.all([getAdminProducts(), getAdminCategories()]);
+    return { products, categories };
+  },
   head: () => ({
     meta: [
       { title: "Dashboard — Flor Leve Admin" },
@@ -28,52 +27,118 @@ export const Route = createFileRoute("/admin/")({
 });
 
 function DashboardPage() {
-  const data = getAdminData();
-  const totalSales = data.orders.reduce((acc, order) => acc + order.total, 0);
-  const lowStock = data.products.filter((product) => product.stock <= product.lowStockThreshold && product.stock > 0).length;
-  const soldOut = data.products.filter((product) => product.stock === 0).length;
+  const { products, categories } = Route.useLoaderData();
+
+  const activeProducts = products.filter((p) => p.status === "active");
+  const bestSellers = activeProducts.filter((p) => p.is_best_seller);
+  const lowStock = products.filter(
+    (product) =>
+      product.stock != null &&
+      product.stock <= (product.low_stock_threshold ?? 0) &&
+      product.stock > 0,
+  );
+  const soldOut = products.filter((product) => (product.stock ?? 0) === 0);
+  const unavailable = products.filter((p) => p.is_available === false || p.status === "inactive");
 
   return (
     <AdminLayout>
       <PageHeader
         title="Visão geral"
-        description="Acompanhe o desempenho da sua loja."
+        description="Acompanhe seu catálogo e seus produtos."
         action={
-          <Link to="/admin/produtos" className="inline-flex items-center rounded-full bg-[#6D28D9] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#5B21B6]">
+          <Link
+            to="/admin/produtos"
+            className="inline-flex items-center rounded-full bg-[#6D28D9] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#5B21B6]"
+          >
             + Novo produto
           </Link>
         }
       />
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-        <StatCard title="Vendas hoje" value="R$ 0,00" hint="Sem pedidos hoje" icon={DollarSign} />
-        <StatCard title="Vendas no mês" value={new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(totalSales)} hint="Últimos 30 dias" icon={TrendingUp} />
-        <StatCard title="Pedidos" value={String(data.orders.length)} hint="Total em análise" icon={ShoppingCart} />
-        <StatCard title="Clientes" value={String(data.clients.length)} hint="Cadastros ativos" icon={Users} />
-        <StatCard title="Produtos" value={String(data.products.length)} hint="Produtos cadastrados" icon={Package} />
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          title="Produtos ativos"
+          value={String(activeProducts.length)}
+          hint="Disponíveis na loja"
+          icon={Package}
+        />
+        <StatCard
+          title="Categorias"
+          value={String(categories.length)}
+          hint="Cadastradas"
+          icon={Boxes}
+        />
+        <StatCard
+          title="Mais vendidos"
+          value={String(bestSellers.length)}
+          hint="Destacados na vitrine"
+          icon={Sparkles}
+        />
+        <StatCard
+          title="Total de produtos"
+          value={String(products.length)}
+          hint="Cadastrados (inclui inativos)"
+          icon={Star}
+        />
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1.6fr_1fr]">
+      <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_1fr]">
         <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
           <div className="mb-5 flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-[#1D1921]">Resumo de vendas</h2>
-              <p className="text-sm text-[#6D7280]">Comparativo recente da loja</p>
+              <h3 className="text-lg font-semibold text-[#1D1921]">Produtos mais vendidos</h3>
+              <p className="text-sm text-[#6D7280]">Marcados como mais vendidos no catálogo</p>
             </div>
-            <div className="flex items-center gap-2 rounded-full bg-[#F3E8FF] px-2.5 py-1 text-xs font-semibold text-[#6D28D9]">
-              <BarChart3 className="size-3.5" />
-              7 dias
-            </div>
+            <Link
+              to="/admin/produtos"
+              className="inline-flex items-center gap-1 text-sm font-medium text-[#6D28D9] hover:underline"
+            >
+              Ver todos <ArrowUpRight className="size-4" />
+            </Link>
           </div>
 
-          <div className="flex h-64 items-end gap-3 rounded-2xl bg-[#FAF8FC] p-4">
-            {[42, 58, 48, 75, 62, 93, 86].map((value, index) => (
-              <div key={index} className="flex flex-1 flex-col items-center gap-2">
-                <div className="w-full rounded-t-2xl bg-[#D8B4FE]" style={{ height: `${value}%` }} />
-                <span className="text-[10px] text-[#6D7280]">{["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"][index]}</span>
-              </div>
-            ))}
-          </div>
+          {bestSellers.length ? (
+            <div className="space-y-3">
+              {bestSellers.slice(0, 5).map((product) => (
+                <div
+                  key={product.id}
+                  className="flex items-center gap-3 rounded-2xl border border-[#F0EAF7] bg-[#FAF8FC] p-3"
+                >
+                  <img
+                    src={
+                      product.product_images?.find((img) => img.is_primary)?.storage_path ||
+                      product.product_images?.[0]?.storage_path ||
+                      "/banner-01-home.png"
+                    }
+                    alt={product.name}
+                    className="size-12 rounded-xl object-cover"
+                  />
+                  <div className="flex-1">
+                    <p className="font-medium text-[#1D1921]">{product.name}</p>
+                    <p className="text-xs text-[#6D7280]">
+                      {product.categories?.name ?? "Sem categoria"}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-medium text-[#1D1921]">
+                      {new Intl.NumberFormat("pt-BR", {
+                        style: "currency",
+                        currency: "BRL",
+                      }).format(Number(product.price ?? 0))}
+                    </p>
+                    <p className="text-[11px] text-[#6D7280]">
+                      {product.checkout_url ? "Checkout vinculado" : "Sem link de checkout"}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-2xl border border-[#F0EAF7] bg-[#FAF8FC] p-6 text-sm text-[#6D7280]">
+              Nenhum produto marcado como mais vendido ainda. Edite um produto e marque a opção
+              “Mais vendido”.
+            </p>
+          )}
         </div>
 
         <div className="space-y-6">
@@ -87,7 +152,7 @@ function DashboardPage() {
                 <p className="text-xs text-[#6D7280]">Produtos em alerta</p>
               </div>
             </div>
-            <p className="mt-5 text-3xl font-semibold text-[#1D1921]">{lowStock}</p>
+            <p className="mt-5 text-3xl font-semibold text-[#1D1921]">{lowStock.length}</p>
             <p className="mt-2 text-xs text-[#6D7280]">Ajuste esses itens em breve</p>
           </div>
 
@@ -97,63 +162,34 @@ function DashboardPage() {
                 <PackageCheck className="size-4" />
               </div>
               <div>
-                <h3 className="font-semibold text-[#1D1921]">Produtos esgotados</h3>
-                <p className="text-xs text-[#6D7280]">Sem estoque</p>
+                <h3 className="font-semibold text-[#1D1921]">Produtos esgotados/indisponíveis</h3>
+                <p className="text-xs text-[#6D7280]">Sem estoque ou fora do ar</p>
               </div>
             </div>
-            <p className="mt-5 text-3xl font-semibold text-[#1D1921]">{soldOut}</p>
-            <p className="mt-2 text-xs text-[#6D7280]">Reabasteça os itens marcados</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
-        <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h3 className="text-lg font-semibold text-[#1D1921]">Pedidos recentes</h3>
-              <p className="text-sm text-[#6D7280]">Últimas movimentações</p>
-            </div>
-            <Link to="/admin/pedidos" className="inline-flex items-center gap-1 text-sm font-medium text-[#6D28D9] hover:underline">
-              Ver todos os pedidos <ArrowUpRight className="size-4" />
-            </Link>
+            <p className="mt-5 text-3xl font-semibold text-[#1D1921]">
+              {new Set([...soldOut.map((p) => p.id), ...unavailable.map((p) => p.id)]).size}
+            </p>
+            <p className="mt-2 text-xs text-[#6D7280]">Reabasteça ou vincule o checkout</p>
           </div>
 
-          <div className="space-y-3">
-            {data.orders.slice(0, 5).map((order) => (
-              <div key={order.id} className="flex items-center justify-between rounded-2xl border border-[#F0EAF7] bg-[#FAF8FC] p-3">
-                <div>
-                  <p className="font-medium text-[#1D1921]">{order.id}</p>
-                  <p className="text-xs text-[#6D7280]">{order.customer}</p>
-                </div>
-                <div className="text-right">
-                  <p className="font-medium text-[#1D1921]">{new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(order.total)}</p>
-                  <p className="text-[11px] text-[#6D7280]">{order.status}</p>
-                </div>
+          <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
+            <div className="flex items-center gap-3">
+              <div className="grid size-10 place-items-center rounded-2xl bg-[#F3E8FF] text-[#6D28D9]">
+                <Package className="size-4" />
               </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h3 className="text-lg font-semibold text-[#1D1921]">Produtos mais vendidos</h3>
-              <p className="text-sm text-[#6D7280]">Melhores desempenho</p>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            {data.products.slice(0, 3).map((product) => (
-              <div key={product.id} className="flex items-center gap-3 rounded-2xl border border-[#F0EAF7] bg-[#FAF8FC] p-3">
-                <img src={product.image} alt={product.name} className="size-12 rounded-xl object-cover" />
-                <div className="flex-1">
-                  <p className="font-medium text-[#1D1921]">{product.name}</p>
-                  <p className="text-xs text-[#6D7280]">{product.stock} vendidos</p>
-                </div>
-                <p className="text-sm font-semibold text-[#1D1921]">{new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(product.price * 12)}</p>
+              <div>
+                <h3 className="font-semibold text-[#1D1921]">Sem link de checkout</h3>
+                <p className="text-xs text-[#6D7280]">
+                  Produtos que ainda precisam do link Kaiross
+                </p>
               </div>
-            ))}
+            </div>
+            <p className="mt-5 text-3xl font-semibold text-[#1D1921]">
+              {activeProducts.filter((p) => !p.checkout_url).length}
+            </p>
+            <p className="mt-2 text-xs text-[#6D7280]">
+              Vincule o link para o botão comprar funcionar
+            </p>
           </div>
         </div>
       </div>

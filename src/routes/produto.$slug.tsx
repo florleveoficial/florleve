@@ -5,12 +5,13 @@ import { toast } from "sonner";
 import { MediaSlot } from "@/components/MediaSlot";
 import { ProductCard } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import {
-  discountPercent,
-  formatPrice,
-  installment,
-} from "@/lib/catalog";
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { discountPercent, formatPrice, installment } from "@/lib/catalog";
 import { getProductBySlug, getPublicCategories, getPublicProducts } from "@/lib/catalog-db";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -26,13 +27,18 @@ export const Route = createFileRoute("/produto/$slug")({
     return {
       product,
       category: categories.find((item) => item.slug === product.category),
-      related: products.filter((item) => item.category === product.category && item.slug !== product.slug).slice(0, 4),
+      related: products
+        .filter((item) => item.category === product.category && item.slug !== product.slug)
+        .slice(0, 4),
     };
   },
   head: ({ loaderData }) => {
     if (!loaderData) {
       return {
-        meta: [{ title: "Produto não encontrado — Flor Leve" }, { name: "robots", content: "noindex" }],
+        meta: [
+          { title: "Produto não encontrado — Flor Leve" },
+          { name: "robots", content: "noindex" },
+        ],
       };
     }
     const title = `${loaderData.product.name} — Flor Leve`;
@@ -54,9 +60,7 @@ function ProductNotFound() {
   return (
     <div className="container-page py-24 text-center">
       <h1 className="text-3xl">Produto não encontrado</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Este produto pode ter saído do catálogo.
-      </p>
+      <p className="mt-2 text-sm text-muted-foreground">Este produto pode ter saído do catálogo.</p>
       <Button asChild className="mt-6">
         <Link to="/produtos">Ver todos os produtos</Link>
       </Button>
@@ -190,13 +194,20 @@ function ProductPage() {
             <Button
               size="lg"
               className="flex-1 min-w-[12rem]"
-              onClick={() => {
-                addToCart(product.slug, qty);
-                toast.success("Produto adicionado à sacola");
-              }}
+              disabled={product.isAvailable === false}
+              onClick={
+                product.checkoutUrl
+                  ? () => {
+                      window.open(product.checkoutUrl as string, "_blank", "noopener,noreferrer");
+                    }
+                  : () => {
+                      addToCart(product.slug, qty);
+                      toast.success("Produto adicionado à sacola");
+                    }
+              }
             >
               <ShoppingBag className="size-4" />
-              Comprar
+              {product.isAvailable === false ? "Indisponível" : "Comprar"}
             </Button>
 
             <Button

@@ -231,3 +231,12 @@
 @utility focus-ring-soft {
   box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.12);
 }
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

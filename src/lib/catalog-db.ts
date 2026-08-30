@@ -16,26 +16,43 @@ export type ProductRow = {
   stock: number | null;
   low_stock_threshold: number | null;
   track_inventory: boolean | null;
-  allow_backorder: boolean | null;
+  allow_backorder: boolean;
   status: string;
   is_featured: boolean | null;
   is_offer: boolean | null;
   is_new: boolean | null;
   is_best_seller: boolean | null;
+  checkout_url: string | null;
+  is_available: boolean | null;
+  sold_count: number | null;
+  free_shipping: boolean | null;
+  video_url: string | null;
   installments: number | null;
   seo_title: string | null;
   seo_description: string | null;
   created_at: string;
   updated_at: string;
-  categories?: { id: string; name: string; slug: string; image_path: string | null; active: boolean } | null;
-  product_images?: Array<{ id: string; storage_path: string; is_primary: boolean; sort_order: number }>; 
+  categories?: {
+    id: string;
+    name: string;
+    slug: string;
+    image_path: string | null;
+    active: boolean;
+  } | null;
+  product_images?: Array<{
+    id: string;
+    storage_path: string;
+    is_primary: boolean;
+    sort_order: number;
+  }>;
 };
 
 function toPublicProduct(row: ProductRow): Product {
   const categorySlug = row.categories?.slug ?? "geral";
-  const primaryImage = row.product_images?.find((img) => img.is_primary)?.storage_path
-    || row.product_images?.[0]?.storage_path
-    || "/banner-01-home.png";
+  const primaryImage =
+    row.product_images?.find((img) => img.is_primary)?.storage_path ||
+    row.product_images?.[0]?.storage_path ||
+    "/banner-01-home.png";
 
   const product: Product = {
     slug: row.slug,
@@ -47,6 +64,9 @@ function toPublicProduct(row: ProductRow): Product {
     reviews: 0,
     bestSeller: !!row.is_best_seller,
     novelty: !!row.is_new,
+    checkoutUrl: row.checkout_url,
+    isAvailable: row.is_available ?? true,
+    soldCount: row.sold_count ?? 0,
     shortDescription: row.short_description ?? "",
     description: row.description ?? "",
     details: [],
@@ -101,7 +121,7 @@ export async function getPublicProducts(): Promise<Product[]> {
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)"
+        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
       )
       .eq("status", "active")
       .order("created_at", { ascending: false });
@@ -118,12 +138,35 @@ export async function getPublicProducts(): Promise<Product[]> {
   }
 }
 
+export async function getBestSellers(): Promise<Product[]> {
+  try {
+    const { data, error } = await supabase
+      .from("products")
+      .select(
+        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
+      )
+      .eq("status", "active")
+      .eq("is_best_seller", true)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.warn("Best sellers query failed:", error.message);
+      return [];
+    }
+
+    return (data ?? []).map(toPublicProduct);
+  } catch (error) {
+    console.warn("Best sellers unavailable:", error);
+    return [];
+  }
+}
+
 export async function getProductBySlug(slug: string): Promise<Product | null> {
   try {
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)"
+        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
       )
       .eq("slug", slug)
       .eq("status", "active")
@@ -160,7 +203,7 @@ export async function getProductsByCategorySlug(slug: string): Promise<Product[]
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)"
+        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
       )
       .eq("category_id", category.id)
       .eq("status", "active")
@@ -186,7 +229,7 @@ export async function searchCatalogProducts(term: string): Promise<Product[]> {
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)"
+        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
       )
       .eq("status", "active")
       .or(`name.ilike.%${q}%,sku.ilike.%${q}%,description.ilike.%${q}%`);
@@ -208,7 +251,7 @@ export async function getAdminProducts() {
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(name, slug), product_images!product_id(storage_path, is_primary)"
+        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(name, slug), product_images!product_id(storage_path, is_primary)",
       )
       .order("created_at", { ascending: false });
 
@@ -226,7 +269,10 @@ export async function getAdminProducts() {
 
 export async function getAdminCategories() {
   try {
-    const { data, error } = await supabase.from("categories").select("*").order("sort_order", { ascending: true });
+    const { data, error } = await supabase
+      .from("categories")
+      .select("*")
+      .order("sort_order", { ascending: true });
 
     if (error) {
       console.warn("Admin categories query failed:", error.message);
@@ -245,7 +291,7 @@ export async function getAdminProductById(productId: string) {
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)"
+        "id, name, slug, sku, short_description, description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
       )
       .eq("id", productId)
       .maybeSingle();
@@ -287,14 +333,17 @@ export async function createProductCategory(payload: {
   return data;
 }
 
-export async function updateProductCategory(categoryId: string, updates: Partial<{
-  name: string;
-  slug: string;
-  description: string | null;
-  image_path: string | null;
-  active: boolean;
-  sort_order: number;
-}>) {
+export async function updateProductCategory(
+  categoryId: string,
+  updates: Partial<{
+    name: string;
+    slug: string;
+    description: string | null;
+    image_path: string | null;
+    active: boolean;
+    sort_order: number;
+  }>,
+) {
   const { data, error } = await supabase
     .from("categories")
     .update(updates)
@@ -304,6 +353,26 @@ export async function updateProductCategory(categoryId: string, updates: Partial
 
   if (error) throw error;
   return data;
+}
+
+export async function isProductSlugTaken(slug: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase
+      .from("products")
+      .select("id")
+      .eq("slug", slug)
+      .maybeSingle();
+
+    if (error) {
+      console.warn("Slug check failed:", error.message);
+      return false;
+    }
+
+    return !!data;
+  } catch (error) {
+    console.warn("Slug check unavailable:", error);
+    return false;
+  }
 }
 
 export async function createProduct(payload: {
@@ -325,6 +394,8 @@ export async function createProduct(payload: {
   is_offer?: boolean;
   is_new?: boolean;
   is_best_seller?: boolean;
+  checkout_url?: string | null;
+  is_available?: boolean;
   installments?: number | null;
   seo_title?: string | null;
   seo_description?: string | null;
@@ -350,9 +421,12 @@ export async function createProduct(payload: {
       is_offer: payload.is_offer ?? false,
       is_new: payload.is_new ?? false,
       is_best_seller: payload.is_best_seller ?? false,
+      checkout_url: payload.checkout_url ?? null,
+      is_available: payload.is_available ?? true,
       installments: payload.installments ?? null,
       seo_title: payload.seo_title ?? payload.name,
-      seo_description: payload.seo_description ?? payload.short_description ?? payload.description ?? "",
+      seo_description:
+        payload.seo_description ?? payload.short_description ?? payload.description ?? "",
     })
     .select()
     .single();
@@ -370,19 +444,20 @@ export function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
-export async function addProductImage(productId: string, storagePath: string, isPrimary = false) {
+export async function addProductImage(
+  productId: string,
+  storagePath: string,
+  isPrimary = false,
+  sortOrder = 0,
+) {
   const payload: Database["public"]["Tables"]["product_images"]["Insert"] = {
     product_id: productId,
     storage_path: storagePath,
     is_primary: isPrimary,
-    sort_order: 0,
+    sort_order: sortOrder,
   };
 
-  const { data, error } = await supabase
-    .from("product_images")
-    .insert(payload)
-    .select()
-    .single();
+  const { data, error } = await supabase.from("product_images").insert(payload).select().single();
 
   if (error) throw error;
   return data;
@@ -401,12 +476,14 @@ type ProductUpdateInput = Partial<{
   stock: number | null;
   low_stock_threshold: number | null;
   track_inventory: boolean | null;
-  allow_backorder: boolean | null;
+  allow_backorder: boolean;
   status: string;
   is_featured: boolean | null;
   is_offer: boolean | null;
   is_new: boolean | null;
   is_best_seller: boolean | null;
+  checkout_url: string | null;
+  is_available: boolean | null;
   installments: number | null;
   seo_title: string | null;
   seo_description: string | null;
@@ -424,7 +501,11 @@ export async function updateProduct(productId: string, updates: ProductUpdateInp
   return data;
 }
 
-export async function updateProductStock(productId: string, stock: number, lowStockThreshold?: number | null) {
+export async function updateProductStock(
+  productId: string,
+  stock: number,
+  lowStockThreshold?: number | null,
+) {
   return updateProduct(productId, {
     stock,
     low_stock_threshold: lowStockThreshold ?? 0,

@@ -21,6 +21,9 @@ export type Product = {
   details: string[];
   howToUse: string;
   galleryCount: number;
+  checkoutUrl?: string | null;
+  isAvailable?: boolean | null;
+  soldCount?: number | null;
 };
 
 export const categories: Category[] = [

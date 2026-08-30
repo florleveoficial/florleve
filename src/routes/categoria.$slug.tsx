@@ -1,22 +1,36 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ProductCard } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
-import { getProductBySlug, getProductsByCategorySlug, getPublicCategories } from "@/lib/catalog-db";
+import { getBestSellers, getProductsByCategorySlug, getPublicCategories } from "@/lib/catalog-db";
+import type { Product } from "@/lib/catalog";
 
 export const Route = createFileRoute("/categoria/$slug")({
   loader: async ({ params }) => {
-    const [categories, items] = await Promise.all([
-      getPublicCategories(),
-      getProductsByCategorySlug(params.slug),
-    ]);
-    const category = categories.find((item) => item.slug === params.slug);
-    if (!category) throw notFound();
+    const categories = await getPublicCategories();
+    let category = categories.find((item) => item.slug === params.slug);
+    let items: Product[] = [];
+
+    if (params.slug === "mais-vendidos") {
+      category = {
+        slug: "mais-vendidos",
+        name: "Mais vendidos",
+        description: "Os queridinhos da nossa loja.",
+        image: null,
+      };
+      items = await getBestSellers();
+    } else {
+      items = await getProductsByCategorySlug(params.slug);
+      if (!category) throw notFound();
+    }
     return { category, items };
   },
   head: ({ loaderData }) => {
     if (!loaderData) {
       return {
-        meta: [{ title: "Categoria não encontrada — Flor Leve" }, { name: "robots", content: "noindex" }],
+        meta: [
+          { title: "Categoria não encontrada — Flor Leve" },
+          { name: "robots", content: "noindex" },
+        ],
       };
     }
     const title = `${loaderData.category.name} — Flor Leve`;
