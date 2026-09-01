@@ -1,20 +1,34 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ImagePlus, Save, X } from "lucide-react";
+import { Save, X } from "lucide-react";
 import { toast } from "sonner";
 import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
+import MediaGallery, { makeMediaUid, type MediaItem } from "@/components/admin/MediaGallery";
+import VariantsSection from "@/components/admin/VariantsSection";
+import { SeoSection } from "@/components/admin/SeoSection";
 import { DescriptionEditor } from "@/components/DescriptionEditor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { sanitizeRichText } from "@/lib/rich-text";
+import { generateSeoDescription, generateSeoTitle } from "@/lib/seo";
+import { getErrorMessage, logUnknownError } from "@/lib/utils";
+import {
+  clearProductVariants,
+  loadProductVariants,
+  saveProductVariants,
+  validateVariants,
+  type VariantSectionData,
+} from "@/lib/product-variants-db";
 import {
   addProductImage,
+  deleteProductImage,
   fileToDataUrl,
   getAdminCategories,
   getAdminProductById,
+  getAdminProductImages,
+  saveProductImageOrder,
   updateProduct,
-  updateProductImage,
 } from "@/lib/catalog-db";
 
 export const Route = createFileRoute("/admin/produtos/$id")({
@@ -24,7 +38,10 @@ export const Route = createFileRoute("/admin/produtos/$id")({
       getAdminProductById(params.id),
       getAdminCategories(),
     ]);
-    return { product, categories };
+    const variants = product
+      ? await loadProductVariants(product.id)
+      : { options: [], variants: [] };
+    return { product, categories, variants };
   },
   head: () => ({
     meta: [
@@ -37,13 +54,61 @@ export const Route = createFileRoute("/admin/produtos/$id")({
 
 function EditProductPage() {
   const navigate = useNavigate();
-  const { product, categories } = Route.useLoaderData();
+  const { product, categories, variants } = Route.useLoaderData();
   const [saving, setSaving] = useState(false);
-  const primaryImage =
-    product?.product_images?.find((img) => img.is_primary) ?? product?.product_images?.[0] ?? null;
-  const [mainImageFile, setMainImageFile] = useState<File | null>(null);
-  const [mainImageSrc, setMainImageSrc] = useState<string | null>(
-    primaryImage?.storage_path ?? null,
+  const [variantsData, setVariantsData] = useState<VariantSectionData>(() => ({
+    enabled: !!product?.has_variants,
+    options: variants.options.map((option) => ({
+      id: option.id,
+      name: option.name,
+      position: 0,
+      values: option.values.map((value) => value.value),
+    })),
+    variants: variants.variants.map((variant) => ({
+      id: variant.id,
+      title: variant.title,
+      optionValues: variant.optionValues,
+      sku: variant.sku ?? "",
+      barcode: variant.barcode ?? "",
+      price: variant.price,
+      compareAtPrice: variant.compareAtPrice,
+      cost: variant.cost,
+      stock: variant.stock,
+      imageUrl: variant.imageUrl ?? "",
+      weight: variant.weight,
+      length: variant.length,
+      width: variant.width,
+      height: variant.height,
+      isActive: variant.isActive,
+      position: variant.position,
+    })),
+  }));
+  const initialMedia = useMemo<MediaItem[]>(
+    () =>
+      (product?.product_images ?? [])
+        .slice()
+        .sort((a, b) => a.sort_order - b.sort_order)
+        .map((image) => ({
+          id: image.id,
+          uid: makeMediaUid(),
+          url: image.storage_path,
+          isPrimary:
+            !!image.is_primary ||
+            image.id === product?.product_images?.find((i) => i.is_primary)?.id,
+          sortOrder: image.sort_order,
+        })),
+    [product],
+  );
+  const [mediaImages, setMediaImages] = useState<MediaItem[]>(initialMedia);
+  const galleryUrls = useMemo(
+    () =>
+      mediaImages
+        .filter((item) => !item.loading && !item.url.startsWith("blob:"))
+        .map((item) => item.url),
+    [mediaImages],
+  );
+  const [initialMediaIds, setInitialMediaIds] = useState<Set<string>>(
+    () => new Set(initialMedia.map((image) => image.id).filter((id): id is string => id != null)),
   );
   const [form, setForm] = useState({
     name: product?.name ?? "",
@@ -58,6 +123,10 @@ function EditProductPage() {
     status: product?.status ?? "active",
     short_description: product?.short_description ?? "",
     description: product?.description ?? "",
+    seo_title: product?.seo_title ?? "",
+    seo_description: product?.seo_description ?? "",
+    seo_title_touched: Boolean(product?.seo_title?.trim()),
+    seo_description_touched: Boolean(product?.seo_description?.trim()),
     checkout_url: product?.checkout_url ?? "",
     is_available: product?.is_available ?? true,
     is_featured: product?.is_featured ?? false,
@@ -69,6 +138,7 @@ function EditProductPage() {
         )
       : [],
   );
+  const [processingDescriptionImages, setProcessingDescriptionImages] = useState(false);
 
   if (!product) {
     return (
@@ -84,8 +154,16 @@ function EditProductPage() {
   const addDescriptionImages = async (files: FileList | null) => {
     const selected = Array.from(files ?? []).slice(0, 4 - descriptionImages.length);
     if (!selected.length) return;
-    const urls = await Promise.all(selected.map(fileToDataUrl));
-    setDescriptionImages((prev) => [...prev, ...urls].slice(0, 4));
+    setProcessingDescriptionImages(true);
+    try {
+      const urls = await Promise.all(selected.map(fileToDataUrl));
+      setDescriptionImages((prev) => [...prev, ...urls].slice(0, 4));
+    } catch (error) {
+      logUnknownError("product-description-images", error);
+      toast.error("Não foi possível processar as imagens da descrição.");
+    } finally {
+      setProcessingDescriptionImages(false);
+    }
   };
 
   const removeDescriptionImage = (index: number) => {
@@ -93,6 +171,16 @@ function EditProductPage() {
   };
 
   const handleSave = async () => {
+    if (processingDescriptionImages) {
+      toast.error("Aguarde o processamento das imagens da descrição antes de salvar.");
+      return;
+    }
+
+    if (mediaImages.some((item) => item.loading || item.url.startsWith("blob:"))) {
+      toast.error("Aguarde o processamento das imagens antes de salvar.");
+      return;
+    }
+
     if (!form.name.trim()) {
       toast.error("Nome do produto é obrigatório.");
       return;
@@ -103,45 +191,105 @@ function EditProductPage() {
       return;
     }
 
+    const variantsError = validateVariants(variantsData);
+    if (variantsError) {
+      toast.error(variantsError);
+      return;
+    }
+
     setSaving(true);
     try {
       const rawDescription =
         form.description.trim() || form.short_description.trim() || form.name.trim();
       const description = await sanitizeRichText(rawDescription);
 
-      await updateProduct(product.id, {
-        name: form.name.trim(),
-        sku: form.sku.trim(),
-        price: Number(form.price || 0),
-        rating: form.rating ? Number(form.rating) : 5,
-        reviews: form.reviews ? Number(form.reviews) : 0,
-        sold_count: form.sold_count ? Number(form.sold_count) : null,
-        stock: Number(form.stock || 0),
-        low_stock_threshold: Number(form.low_stock_threshold || 0),
-        category_id: form.category_id,
-        status: form.status,
-        short_description: form.short_description.trim() || form.name.trim(),
-        description,
-        description_images: descriptionImages.slice(0, 4),
-        checkout_url: form.checkout_url.trim() || null,
-        is_available: form.is_available,
-        is_featured: form.is_featured,
-      });
+      try {
+        await updateProduct(product.id, {
+          name: form.name.trim(),
+          sku: form.sku.trim(),
+          price: Number(form.price || 0),
+          rating: form.rating ? Number(form.rating) : 5,
+          reviews: form.reviews ? Number(form.reviews) : 0,
+          sold_count: form.sold_count ? Number(form.sold_count) : 0,
+          stock: Number(form.stock || 0),
+          low_stock_threshold: Number(form.low_stock_threshold || 0),
+          category_id: form.category_id,
+          status: form.status,
+          short_description: form.short_description.trim() || form.name.trim(),
+          description,
+          description_images: descriptionImages.slice(0, 4),
+          seo_title:
+            (form.seo_title_touched ? form.seo_title.trim() : generateSeoTitle(form.name)) || null,
+          seo_description:
+            (form.seo_description_touched
+              ? form.seo_description.trim()
+              : generateSeoDescription(form.name, form.description)) || null,
+          checkout_url: form.checkout_url.trim() || null,
+          is_available: form.is_available,
+          is_featured: form.is_featured,
+          has_variants: variantsData.enabled,
+        });
+      } catch (error) {
+        throw new Error(`Erro ao salvar os dados do produto: ${getErrorMessage(error)}`);
+      }
 
-      if (mainImageFile) {
-        const imageUrl = await fileToDataUrl(mainImageFile);
-        if (primaryImage?.id) {
-          await updateProductImage(primaryImage.id, imageUrl);
+      try {
+        if (variantsData.enabled) {
+          await saveProductVariants(product.id, variantsData.options, variantsData.variants);
         } else {
-          await addProductImage(product.id, imageUrl, true, 0);
+          await clearProductVariants(product.id);
         }
+      } catch (error) {
+        logUnknownError("update-product-variants", error);
+        throw error;
+      }
+
+      try {
+        const removedIds = [...initialMediaIds].filter(
+          (id) => !mediaImages.some((image) => image.id === id),
+        );
+        for (const id of removedIds) {
+          await deleteProductImage(id);
+        }
+
+        const nextMedia = mediaImages.map((image, index) => ({
+          ...image,
+          sortOrder: index,
+        }));
+        const persistedImages = await getAdminProductImages(product.id);
+        const persistedCounts = new Map<string, number>();
+        persistedImages.forEach((image) =>
+          persistedCounts.set(
+            image.storage_path,
+            (persistedCounts.get(image.storage_path) ?? 0) + 1,
+          ),
+        );
+        const desiredCounts = new Map<string, number>();
+        for (const image of nextMedia) {
+          const dataUrl = image.file ? await fileToDataUrl(image.file) : image.url;
+          const occurrence = (desiredCounts.get(dataUrl) ?? 0) + 1;
+          desiredCounts.set(dataUrl, occurrence);
+          if (image.id || occurrence <= (persistedCounts.get(dataUrl) ?? 0)) continue;
+          await addProductImage(product.id, dataUrl, image.sortOrder === 0, image.sortOrder);
+        }
+
+        const dbImages = await getAdminProductImages(product.id);
+        const orderedIds = nextMedia
+          .map((image) => image.id ?? dbImages.find((row) => row.storage_path === image.url)?.id)
+          .filter((id): id is string => id != null);
+        if (orderedIds.length) {
+          await saveProductImageOrder(product.id, orderedIds, orderedIds[0]);
+        }
+      } catch (error) {
+        logUnknownError("update-product-images", error);
+        throw new Error(`Erro ao salvar as mídias: ${getErrorMessage(error)}`);
       }
 
       toast.success("Produto atualizado com sucesso.");
       void navigate({ to: "/admin/produtos" });
     } catch (error) {
-      console.error("Erro ao atualizar produto:", error);
-      toast.error("Não foi possível atualizar o produto.");
+      logUnknownError("update-product", error);
+      toast.error(getErrorMessage(error));
     } finally {
       setSaving(false);
     }
@@ -152,32 +300,10 @@ function EditProductPage() {
       <PageHeader title="Editar produto" description="Atualize as informações deste produto." />
 
       <div className="rounded-3xl border border-[#E9E1F1] bg-white p-6">
-        <div className="mb-6 grid gap-4 md:grid-cols-[12rem_1fr]">
-          <div className="overflow-hidden rounded-2xl border border-[#E9E1F1]">
-            <img
-              src={mainImageSrc ?? "/banner-01-home.png"}
-              alt="Imagem principal do produto"
-              className="aspect-square h-full w-full object-cover"
-            />
-          </div>
-          <div className="self-center">
-            <Label htmlFor="mainImage">Imagem principal</Label>
-            <p className="mt-1 text-xs text-[#6D7280]">
-              Envie uma foto para aparecer na vitrine e na página do produto.
-            </p>
-            <input
-              id="mainImage"
-              type="file"
-              accept="image/*"
-              onChange={(event) => {
-                const file = event.target.files?.[0] ?? null;
-                setMainImageFile(file);
-                if (file) {
-                  setMainImageSrc(URL.createObjectURL(file));
-                }
-              }}
-              className="mt-3 block w-full rounded-xl border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] file:mr-3 file:rounded-full file:border-0 file:bg-[#F3E8FF] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-[#6D28D9]"
-            />
+        <div className="mb-6">
+          <h2 className="text-lg font-semibold text-[#1D1921]">Fotos do produto</h2>
+          <div className="mt-4">
+            <MediaGallery items={mediaImages} onChange={setMediaImages} />
           </div>
         </div>
 
@@ -297,15 +423,6 @@ function EditProductPage() {
             </select>
           </div>
           <div className="md:col-span-2">
-            <Label htmlFor="short-description">Descrição curta</Label>
-            <Input
-              id="short-description"
-              value={form.short_description}
-              onChange={(e) => setForm((prev) => ({ ...prev, short_description: e.target.value }))}
-              className="mt-2"
-            />
-          </div>
-          <div className="md:col-span-2">
             <Label>Descrição</Label>
             <DescriptionEditor
               value={form.description}
@@ -321,7 +438,7 @@ function EditProductPage() {
               type="file"
               accept="image/*"
               multiple
-              disabled={descriptionImages.length >= 4}
+              disabled={descriptionImages.length >= 4 || processingDescriptionImages}
               onChange={(event) => void addDescriptionImages(event.target.files)}
               className="mt-2 block w-full rounded-xl border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] file:mr-3 file:rounded-full file:border-0 file:bg-[#F3E8FF] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
             />
@@ -386,6 +503,49 @@ function EditProductPage() {
               Produto em alta (aparece na página inicial)
             </label>
           </div>
+        </div>
+
+        <div className="mt-6 rounded-3xl border border-[#E9E1F1] bg-gradient-to-br from-white to-[#FAF7FF] p-5">
+          <h2 className="text-lg font-semibold text-[#1D1921]">Variantes</h2>
+          <div className="mt-5">
+            <VariantsSection
+              initialEnabled={!!product.has_variants}
+              initialOptions={variantsData.options}
+              initialVariants={variantsData.variants}
+              productName={product.name}
+              productPrice={Number(form.price || 0)}
+              gallery={galleryUrls}
+              onData={setVariantsData}
+            />
+          </div>
+        </div>
+
+        <div className="mt-6">
+          <SeoSection
+            name={form.name}
+            description={form.description}
+            slug={product.slug}
+            seoTitle={form.seo_title}
+            seoDescription={form.seo_description}
+            titleTouched={form.seo_title_touched}
+            descriptionTouched={form.seo_description_touched}
+            onTitleChange={(value) =>
+              setForm((prev) => ({ ...prev, seo_title: value, seo_title_touched: true }))
+            }
+            onDescriptionChange={(value) =>
+              setForm((prev) => ({
+                ...prev,
+                seo_description: value,
+                seo_description_touched: true,
+              }))
+            }
+            onRestoreTitle={() =>
+              setForm((prev) => ({ ...prev, seo_title: "", seo_title_touched: false }))
+            }
+            onRestoreDescription={() =>
+              setForm((prev) => ({ ...prev, seo_description: "", seo_description_touched: false }))
+            }
+          />
         </div>
 
         <div className="mt-6 flex justify-end gap-3">

@@ -48,8 +48,8 @@ function FavoritesPage() {
         </div>
       ) : (
         <div className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {items.map((p) => (
-            <ProductCard key={p.slug} product={p} />
+          {items.map((p, index) => (
+            <ProductCard key={p.slug} product={p} priority={index === 0} />
           ))}
         </div>
       )}

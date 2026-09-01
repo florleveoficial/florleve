@@ -1,6 +1,61 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import type { Category, Product } from "@/lib/catalog";
+import { loadProductVariants } from "@/lib/product-variants-db";
+import { assertPersistableImageUrl, logUnknownError } from "@/lib/utils";
+
+const PRODUCT_IMAGES_BUCKET =
+  (import.meta.env["VITE_PRODUCT_IMAGES_BUCKET"] as string | undefined) ||
+  (import.meta.env["PRODUCT_IMAGES_BUCKET"] as string | undefined) ||
+  "";
+
+/**
+ * Converte o valor salvo em product_images.storage_path em uma URL utilizável
+ * pela tag <img>.
+ *
+ * - data:*        -> já é o conteúdo da imagem (base64) — usado como está.
+ * - http(s)://    -> URL externa completa — usada como está.
+ * - blob:         -> URL temporária do navegador (não deve ser persistida).
+ *                    Não pode ser recuperada depois da sessão — retorna vazia
+ *                    para não renderizar imagem quebrada.
+ * - caminho puro  -> apenas convertido para URL pública se existir bucket
+ *                    configurado (VITE_PRODUCT_IMAGES_BUCKET). Sem bucket,
+ *                    não há storage para consultar.
+ */
+export function resolveProductImageUrl(value: string | null | undefined): string {
+  if (!value) return "";
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+
+  if (trimmed.startsWith("data:")) {
+    return trimmed;
+  }
+
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    return trimmed;
+  }
+
+  if (trimmed.startsWith("/")) {
+    return trimmed;
+  }
+
+  if (trimmed.startsWith("blob:")) {
+    console.warn("[product-images] blob URL não pode ser exibida na página pública:", trimmed);
+    return "";
+  }
+
+  if (PRODUCT_IMAGES_BUCKET) {
+    try {
+      return supabase.storage.from(PRODUCT_IMAGES_BUCKET).getPublicUrl(trimmed).data.publicUrl;
+    } catch (error) {
+      console.warn("[product-images] falha ao gerar URL pública:", error);
+      return trimmed;
+    }
+  }
+
+  console.warn("[product-images] storage_path sem URL pública válida:", trimmed);
+  return "";
+}
 
 export type ProductRow = {
   id: string;
@@ -25,6 +80,7 @@ export type ProductRow = {
   is_offer: boolean | null;
   is_new: boolean | null;
   is_best_seller: boolean | null;
+  has_variants: boolean | null;
   checkout_url: string | null;
   is_available: boolean | null;
   sold_count: number | null;
@@ -56,20 +112,21 @@ function toPublicProduct(row: ProductRow): Product {
     .slice()
     .sort((a, b) => a.sort_order - b.sort_order)
     .map((img) => img.storage_path)
+    .map(resolveProductImageUrl)
     .filter((path): path is string => Boolean(path));
-  const fallbackImage = "/banner-01-home.png";
   const primaryImage =
-    row.product_images?.find((img) => img.is_primary)?.storage_path ||
+    resolveProductImageUrl(row.product_images?.find((img) => img.is_primary)?.storage_path) ||
     sortedImages[0] ||
-    fallbackImage;
-  const galleryImages = sortedImages.length ? sortedImages : [primaryImage];
+    null;
+  const galleryImages = sortedImages.length ? sortedImages : primaryImage ? [primaryImage] : [];
 
   const product: Product = {
+    id: row.id,
     slug: row.slug,
     name: row.name,
     category: categorySlug,
     sku: row.sku,
-    image: primaryImage ?? null,
+    image: primaryImage,
     galleryImages,
     price: Number(row.price ?? 0),
     rating: Number(row.rating ?? 5),
@@ -77,13 +134,18 @@ function toPublicProduct(row: ProductRow): Product {
     bestSeller: !!row.is_best_seller,
     novelty: !!row.is_new,
     featured: !!row.is_featured,
-    checkoutUrl: row.checkout_url,
+    hasVariants: !!row.has_variants,
     isAvailable: row.is_available ?? true,
     soldCount: row.sold_count ?? 0,
     shortDescription: row.short_description ?? "",
     description: row.description ?? "",
+    seoTitle: row.seo_title ?? null,
+    seoDescription: row.seo_description ?? null,
     descriptionImages: (Array.isArray(row.description_images)
-      ? row.description_images.filter((item): item is string => typeof item === "string")
+      ? row.description_images
+          .filter((item): item is string => typeof item === "string")
+          .map(resolveProductImageUrl)
+          .filter(Boolean)
       : []
     ).slice(0, 4),
     details: [],
@@ -107,17 +169,17 @@ function toPublicCategory(row: {
     slug: row.slug,
     name: row.name,
     description: row.description ?? "",
-    image: row.image_path ?? null,
+    image: resolveProductImageUrl(row.image_path) || null,
   };
 
   return category;
 }
 
 const PRODUCT_COLUMNS =
-  "id, name, slug, sku, short_description, price, compare_at_price, cost_price, rating, reviews, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, status, created_at, updated_at, categories!category_id(id, name, slug, image_path, active)";
+  "id, name, slug, sku, short_description, price, compare_at_price, cost_price, rating, reviews, is_featured, is_offer, is_new, is_best_seller, has_variants, checkout_url, is_available, sold_count, free_shipping, status, created_at, updated_at, categories!category_id(id, name, slug, image_path, active)";
 
 const ADMIN_PRODUCT_COLUMNS =
-  "id, name, slug, sku, short_description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, status, rating, reviews, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, created_at, updated_at, categories!category_id(name, slug)";
+  "id, name, slug, sku, short_description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, status, rating, reviews, is_featured, is_offer, is_new, is_best_seller, has_variants, checkout_url, is_available, sold_count, free_shipping, created_at, updated_at, categories!category_id(name, slug)";
 
 type ProductImageRecord = {
   id: string;
@@ -128,6 +190,15 @@ type ProductImageRecord = {
 
 const imageCache = new Map<string, { expires: number; data: ProductImageRecord[] }>();
 const IMAGE_CACHE_TTL = 60_000;
+
+function invalidateProductImageCache(productId?: string) {
+  if (!productId) {
+    imageCache.clear();
+    return;
+  }
+  imageCache.delete(`${productId}::p`);
+  imageCache.delete(`${productId}::f`);
+}
 
 async function fetchProductImages(
   productId: string,
@@ -228,6 +299,48 @@ export async function getBestSellers(): Promise<Product[]> {
   }
 }
 
+export async function getNovelties(): Promise<Product[]> {
+  try {
+    const { data, error } = await supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS)
+      .eq("status", "active")
+      .eq("is_new", true)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.warn("Novelties query failed:", error.message);
+      return [];
+    }
+
+    return await withPublicProductImages((data ?? []) as ProductRow[]);
+  } catch (error) {
+    console.warn("Novelties unavailable:", error);
+    return [];
+  }
+}
+
+export async function getOffers(): Promise<Product[]> {
+  try {
+    const { data, error } = await supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS)
+      .eq("status", "active")
+      .eq("is_offer", true)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.warn("Offers query failed:", error.message);
+      return [];
+    }
+
+    return await withPublicProductImages((data ?? []) as ProductRow[]);
+  } catch (error) {
+    console.warn("Offers unavailable:", error);
+    return [];
+  }
+}
+
 export async function getFeaturedProducts(): Promise<Product[]> {
   try {
     const { data, error } = await supabase
@@ -254,7 +367,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, name, slug, sku, short_description, description, description_images, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, rating, reviews, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
+        "id, name, slug, sku, short_description, description, description_images, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, rating, reviews, is_featured, is_offer, is_new, is_best_seller, has_variants, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
       )
       .eq("slug", slug)
       .eq("status", "active")
@@ -265,7 +378,13 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
       return null;
     }
 
-    return data ? toPublicProduct(data as ProductRow) : null;
+    const product = data ? toPublicProduct(data as ProductRow) : null;
+
+    if (product && data?.has_variants) {
+      product.variants = await loadProductVariants(data.id);
+    }
+
+    return product;
   } catch (error) {
     console.warn("Product lookup unavailable:", error);
     return null;
@@ -309,7 +428,7 @@ export async function getProductsByCategorySlug(slug: string): Promise<Product[]
 
 export async function searchCatalogProducts(term: string): Promise<Product[]> {
   const q = term.trim();
-  if (!q) return getPublicProducts();
+  if (!q) return [];
 
   try {
     const { data, error } = await supabase
@@ -335,7 +454,7 @@ export async function getAdminProducts() {
     const { data, error } = await supabase
       .from("products")
       .select(ADMIN_PRODUCT_COLUMNS)
-      .order("created_at", { ascending: false });
+      .order("updated_at", { ascending: false });
 
     if (error) {
       console.warn("Admin products query failed:", error.message);
@@ -370,12 +489,16 @@ export async function getAdminCategories() {
   }
 }
 
+export async function getAdminProductImages(productId: string): Promise<ProductImageRecord[]> {
+  return fetchProductImages(productId);
+}
+
 export async function getAdminProductById(productId: string) {
   try {
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, name, slug, sku, short_description, description, description_images, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, rating, reviews, is_featured, is_offer, is_new, is_best_seller, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
+        "id, name, slug, sku, short_description, description, description_images, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, rating, reviews, is_featured, is_offer, is_new, is_best_seller, has_variants, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
       )
       .eq("id", productId)
       .maybeSingle();
@@ -406,7 +529,7 @@ export async function createProductCategory(payload: {
       name: payload.name,
       slug: payload.slug,
       description: payload.description ?? "",
-      image_path: payload.image_path ?? null,
+      image_path: payload.image_path ? assertPersistableImageUrl(payload.image_path) : null,
       active: payload.active ?? true,
       sort_order: payload.sort_order ?? 0,
     })
@@ -428,15 +551,76 @@ export async function updateProductCategory(
     sort_order: number;
   }>,
 ) {
+  const normalizedUpdates = {
+    ...updates,
+    ...(updates.image_path !== undefined
+      ? {
+          image_path: updates.image_path ? assertPersistableImageUrl(updates.image_path) : null,
+        }
+      : {}),
+  };
   const { data, error } = await supabase
     .from("categories")
-    .update(updates)
+    .update(normalizedUpdates)
     .eq("id", categoryId)
     .select()
     .single();
 
   if (error) throw error;
   return data;
+}
+
+/**
+ * Normaliza o sort_order de todas as categorias para 0..n-1, sem buracos
+ * nem posições duplicadas. Reutiliza a coluna public.categories.sort_order.
+ */
+export async function normalizeCategoriesOrder(): Promise<void> {
+  const { data, error } = await supabase
+    .from("categories")
+    .select("id, sort_order")
+    .order("sort_order", { ascending: true });
+
+  if (error) throw error;
+
+  const rows = data ?? [];
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i]!.sort_order !== i) {
+      const { error: updateError } = await supabase
+        .from("categories")
+        .update({ sort_order: i })
+        .eq("id", rows[i]!.id);
+      if (updateError) throw updateError;
+    }
+  }
+}
+
+/**
+ * Move uma categoria para a posição alvo (0-based), deslocando as demais.
+ * Reorganiza toda a sequência com posições únicas e contínuas.
+ */
+export async function reorderCategory(categoryId: string, toIndex: number): Promise<void> {
+  const { data, error } = await supabase
+    .from("categories")
+    .select("id, sort_order")
+    .order("sort_order", { ascending: true });
+
+  if (error) throw error;
+
+  const ids = (data ?? []).map((row) => row.id);
+  const fromIndex = ids.indexOf(categoryId);
+  if (fromIndex === -1) return;
+
+  const clamped = Math.max(0, Math.min(Math.round(toIndex), ids.length - 1));
+  ids.splice(fromIndex, 1);
+  ids.splice(clamped, 0, categoryId);
+
+  for (let i = 0; i < ids.length; i++) {
+    const { error: updateError } = await supabase
+      .from("categories")
+      .update({ sort_order: i })
+      .eq("id", ids[i]!);
+    if (updateError) throw updateError;
+  }
 }
 
 export async function isProductSlugTaken(slug: string): Promise<boolean> {
@@ -482,6 +666,7 @@ export async function createProduct(payload: {
   is_offer?: boolean;
   is_new?: boolean;
   is_best_seller?: boolean;
+  has_variants?: boolean;
   checkout_url?: string | null;
   is_available?: boolean;
   installments?: number | null;
@@ -496,13 +681,13 @@ export async function createProduct(payload: {
       sku: payload.sku,
       short_description: payload.short_description ?? "",
       description: payload.description ?? "",
-      description_images: payload.description_images ?? [],
+      description_images: (payload.description_images ?? []).map(assertPersistableImageUrl),
       price: payload.price,
       compare_at_price: payload.compare_at_price ?? null,
       cost_price: payload.cost_price ?? null,
       rating: payload.rating ?? 5,
       reviews: payload.reviews ?? 0,
-      sold_count: payload.sold_count ?? null,
+      sold_count: payload.sold_count ?? 0,
       category_id: payload.category_id,
       stock: payload.stock ?? 0,
       low_stock_threshold: payload.low_stock_threshold ?? 5,
@@ -513,6 +698,7 @@ export async function createProduct(payload: {
       is_offer: payload.is_offer ?? false,
       is_new: payload.is_new ?? false,
       is_best_seller: payload.is_best_seller ?? false,
+      has_variants: payload.has_variants ?? false,
       checkout_url: payload.checkout_url ?? null,
       is_available: payload.is_available ?? true,
       installments: payload.installments ?? null,
@@ -523,12 +709,15 @@ export async function createProduct(payload: {
     .select()
     .single();
 
-  if (error) throw error;
+  if (error) {
+    logUnknownError("create-product-insert", error);
+    throw error;
+  }
   return data;
 }
 
-const MAX_IMAGE_DIMENSION = 1000;
-const IMAGE_QUALITY = 0.8;
+const MAX_IMAGE_DIMENSION = 1800;
+const IMAGE_QUALITY = 0.92;
 
 export function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -540,7 +729,7 @@ export function fileToDataUrl(file: File): Promise<string> {
         return;
       }
       try {
-        resolve(await compressImageDataUrl(raw));
+        resolve(await compressImageDataUrl(raw, file.type.toLowerCase()));
       } catch {
         resolve(raw);
       }
@@ -550,12 +739,22 @@ export function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
-async function compressImageDataUrl(dataUrl: string): Promise<string> {
-  if (dataUrl.startsWith("data:image/gif") || dataUrl.startsWith("data:image/svg")) {
+async function compressImageDataUrl(dataUrl: string, mimeType: string): Promise<string> {
+  if (
+    mimeType === "image/gif" ||
+    mimeType === "image/svg+xml" ||
+    mimeType === "image/webp" ||
+    mimeType === "image/avif" ||
+    dataUrl.startsWith("data:image/gif") ||
+    dataUrl.includes(";base64,R0lGOD")
+  ) {
     return dataUrl;
   }
 
   const image = await loadImage(dataUrl);
+  const largestSide = Math.max(image.naturalWidth, image.naturalHeight);
+  if (largestSide <= MAX_IMAGE_DIMENSION) return dataUrl;
+
   const scale = Math.min(
     1,
     MAX_IMAGE_DIMENSION / Math.max(image.naturalWidth, image.naturalHeight),
@@ -568,14 +767,27 @@ async function compressImageDataUrl(dataUrl: string): Promise<string> {
   canvas.height = height;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas não disponível.");
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
   context.drawImage(image, 0, 0, width, height);
 
-  const webp = canvas.toDataURL("image/webp", IMAGE_QUALITY);
-  const compressed = webp.startsWith("data:image/webp")
-    ? webp
-    : canvas.toDataURL("image/jpeg", IMAGE_QUALITY);
+  if (mimeType === "image/png" && canvasHasTransparency(context, width, height)) {
+    return canvas.toDataURL("image/png");
+  }
 
-  return compressed.length < dataUrl.length ? compressed : dataUrl;
+  return canvas.toDataURL(mimeType === "image/png" ? "image/webp" : "image/jpeg", IMAGE_QUALITY);
+}
+
+function canvasHasTransparency(
+  context: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+): boolean {
+  const pixels = context.getImageData(0, 0, width, height).data;
+  for (let index = 3; index < pixels.length; index += 4) {
+    if (pixels[index] !== 255) return true;
+  }
+  return false;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -595,27 +807,69 @@ export async function addProductImage(
 ) {
   const payload: Database["public"]["Tables"]["product_images"]["Insert"] = {
     product_id: productId,
-    storage_path: storagePath,
+    storage_path: assertPersistableImageUrl(storagePath),
     is_primary: isPrimary,
     sort_order: sortOrder,
   };
 
   const { data, error } = await supabase.from("product_images").insert(payload).select().single();
 
-  if (error) throw error;
+  if (error) {
+    logUnknownError("add-product-image", error);
+    throw error;
+  }
+  invalidateProductImageCache(productId);
   return data;
 }
 
 export async function updateProductImage(productImageId: string, storagePath: string) {
   const { data, error } = await supabase
     .from("product_images")
-    .update({ storage_path: storagePath, is_primary: true })
+    .update({ storage_path: assertPersistableImageUrl(storagePath), is_primary: true })
     .eq("id", productImageId)
     .select()
     .single();
 
-  if (error) throw error;
+  if (error) {
+    logUnknownError("update-product-image", error);
+    throw error;
+  }
+  invalidateProductImageCache();
   return data;
+}
+
+export async function deleteProductImage(productImageId: string) {
+  const { error } = await supabase.from("product_images").delete().eq("id", productImageId);
+  if (error) {
+    logUnknownError("delete-product-image", error);
+    throw error;
+  }
+  invalidateProductImageCache();
+}
+
+export async function saveProductImageOrder(
+  productId: string,
+  orderedIds: string[],
+  primaryId?: string,
+) {
+  const updates = orderedIds.map((id, index) =>
+    supabase
+      .from("product_images")
+      .update({
+        sort_order: index,
+        is_primary: primaryId ? id === primaryId : index === 0,
+      })
+      .eq("id", id)
+      .eq("product_id", productId),
+  );
+  const results = await Promise.all(updates);
+  for (const result of results) {
+    if (result.error) {
+      logUnknownError("save-product-image-order", result.error);
+      throw result.error;
+    }
+  }
+  invalidateProductImageCache(productId);
 }
 
 type ProductUpdateInput = Partial<{
@@ -630,7 +884,7 @@ type ProductUpdateInput = Partial<{
   cost_price: number | null;
   rating: number;
   reviews: number;
-  sold_count: number | null;
+  sold_count: number;
   category_id: string | null;
   stock: number | null;
   low_stock_threshold: number | null;
@@ -641,6 +895,7 @@ type ProductUpdateInput = Partial<{
   is_offer: boolean | null;
   is_new: boolean | null;
   is_best_seller: boolean | null;
+  has_variants: boolean;
   checkout_url: string | null;
   is_available: boolean | null;
   installments: number | null;
@@ -649,14 +904,25 @@ type ProductUpdateInput = Partial<{
 }>;
 
 export async function updateProduct(productId: string, updates: ProductUpdateInput) {
+  const normalizedUpdates = {
+    ...updates,
+    ...(updates.description_images !== undefined
+      ? {
+          description_images: (updates.description_images ?? []).map(assertPersistableImageUrl),
+        }
+      : {}),
+  };
   const { data, error } = await supabase
     .from("products")
-    .update(updates)
+    .update(normalizedUpdates)
     .eq("id", productId)
     .select()
     .single();
 
-  if (error) throw error;
+  if (error) {
+    logUnknownError("update-product-update", error);
+    throw error;
+  }
   return data;
 }
 
@@ -686,6 +952,23 @@ export async function deleteOrDeactivateProduct(productId: string) {
   const { error } = await supabase.from("products").delete().eq("id", productId);
   if (error) throw error;
   return true;
+}
+
+/**
+ * Exclui permanentemente um produto do Supabase.
+ *
+ * As tabelas relacionadas product_images e product_variants possuem FK
+ * `ON DELETE CASCADE` apontando para products(id), então o DELETE no produto
+ * remove automaticamente imagens e variantes. Nenhum storage é usado no
+ * projeto (as imagens são data URLs armazenadas em product_images.storage_path;
+ * não existem buckets Supabase), portanto não há arquivo físico a remover.
+ */
+export async function deleteProduct(productId: string): Promise<void> {
+  const { error } = await supabase.from("products").delete().eq("id", productId);
+  if (error) {
+    logUnknownError("delete-product", error);
+    throw error;
+  }
 }
 
 export async function deleteOrDeactivateCategory(categoryId: string) {

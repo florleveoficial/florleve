@@ -1,7 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 
-export function Logo({ className, light = false }: { className?: string; light?: boolean }) {
+export function Logo({
+  className,
+  light = false,
+  loading = "eager",
+}: {
+  className?: string;
+  light?: boolean;
+  loading?: "eager" | "lazy";
+}) {
   return (
     <Link
       to="/"
@@ -11,6 +19,10 @@ export function Logo({ className, light = false }: { className?: string; light?:
       <img
         src="/florleve.png"
         alt="Flor Leve"
+        width={130}
+        height={48}
+        loading={loading}
+        decoding="async"
         className={cn("h-12 w-[130px] object-contain", light && "brightness-0 invert")}
       />
     </Link>

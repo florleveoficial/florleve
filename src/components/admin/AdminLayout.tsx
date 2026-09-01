@@ -2,21 +2,15 @@ import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
   BarChart3,
-  Bell,
-  Boxes,
-  ChevronRight,
   Crown,
-  CreditCard,
   FolderTree,
   LayoutDashboard,
   Menu,
   Package,
   PackageCheck,
-  Search,
   Settings,
   ShieldCheck,
   ShoppingBag,
-  Sparkles,
   Star,
   Store,
   Tag,
@@ -26,30 +20,57 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 
-const navItems = [
-  { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
-  { label: "Produtos", href: "/admin/produtos", icon: Package },
-  { label: "Categorias", href: "/admin/categorias", icon: FolderTree },
-  { label: "Coleções", href: "/admin/colecoes", icon: Boxes },
-  { label: "Estoque", href: "/admin/estoque", icon: PackageCheck },
-  { label: "Pedidos", href: "/admin/pedidos", icon: ShoppingBag },
-  { label: "Cupons", href: "/admin/cupons", icon: Tag },
-  { label: "Clientes", href: "/admin/clientes", icon: Users },
-  { label: "Avaliações", href: "/admin/avaliacoes", icon: Star },
-  { label: "Banners", href: "/admin/banners", icon: Sparkles },
-  { label: "Configurações", href: "/admin/configuracoes", icon: Settings },
-] as const;
+type NavItem = {
+  label: string;
+  href: string;
+  icon: typeof LayoutDashboard;
+};
 
-function SidebarItem({ item, active }: { item: (typeof navItems)[number]; active: boolean }) {
+type NavGroup = {
+  label?: string;
+  items: NavItem[];
+};
+
+const navGroups: NavGroup[] = [
+  {
+    items: [{ label: "Dashboard", href: "/admin", icon: LayoutDashboard }],
+  },
+  {
+    label: "Gestão",
+    items: [
+      { label: "Produtos", href: "/admin/produtos", icon: Package },
+      { label: "Categorias", href: "/admin/categorias", icon: FolderTree },
+      { label: "Estoque", href: "/admin/estoque", icon: PackageCheck },
+    ],
+  },
+  {
+    label: "Vendas",
+    items: [
+      { label: "Pedidos", href: "/admin/pedidos", icon: ShoppingBag },
+      { label: "Clientes", href: "/admin/clientes", icon: Users },
+      { label: "Cupons", href: "/admin/cupons", icon: Tag },
+    ],
+  },
+  {
+    label: "Conteúdo",
+    items: [{ label: "Avaliações", href: "/admin/avaliacoes", icon: Star }],
+  },
+  {
+    label: "Sistema",
+    items: [{ label: "Configurações", href: "/admin/configuracoes", icon: Settings }],
+  },
+];
+
+function SidebarItem({ item, active }: { item: NavItem; active: boolean }) {
   const Icon = item.icon;
 
   return (
     <Link
       to={item.href}
       className={cn(
-        "group flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-colors",
+        "group flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors",
         active
-          ? "bg-[#F3E8FF] text-[#6D28D9] shadow-[0_4px_14px_rgba(109,40,217,0.06)]"
+          ? "bg-[#F3E8FF] text-[#6D28D9]"
           : "text-[#4B4656] hover:bg-[#F7F3FB] hover:text-[#2B1F36]",
       )}
     >
@@ -96,15 +117,27 @@ export function AdminLayout({ children }: { children: ReactNode }) {
               </button>
             </div>
 
-            <nav className="space-y-1.5">
-              {navItems.map((item) => (
-                <SidebarItem
-                  key={item.href}
-                  item={item}
-                  active={
-                    location.pathname === item.href || location.pathname.startsWith(`${item.href}/`)
-                  }
-                />
+            <nav className="space-y-5">
+              {navGroups.map((group) => (
+                <div key={group.label ?? "top"}>
+                  {group.label ? (
+                    <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#B0A6BC]">
+                      {group.label}
+                    </p>
+                  ) : null}
+                  <div className="space-y-0.5">
+                    {group.items.map((item) => (
+                      <SidebarItem
+                        key={item.href}
+                        item={item}
+                        active={
+                          location.pathname === item.href ||
+                          location.pathname.startsWith(`${item.href}/`)
+                        }
+                      />
+                    ))}
+                  </div>
+                </div>
               ))}
             </nav>
 
@@ -130,11 +163,11 @@ export function AdminLayout({ children }: { children: ReactNode }) {
 
         <div className="flex-1">
           <header className="sticky top-0 z-20 border-b border-[#E9E1F1] bg-white/90 backdrop-blur-md">
-            <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6">
+            <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
               <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  className="grid size-10 place-items-center rounded-xl border border-[#E9E1F1] text-[#4B4656] lg:hidden"
+                  className="grid size-9 place-items-center rounded-lg border border-[#E9E1F1] text-[#4B4656] lg:hidden"
                   aria-label="Abrir menu"
                   onClick={() => setSidebarOpen(true)}
                 >
@@ -148,36 +181,14 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                 </div>
               </div>
 
-              <div className="hidden flex-1 items-center justify-center px-4 lg:flex">
-                <div className="relative w-full max-w-md">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7D728A]" />
-                  <input
-                    aria-label="Buscar no painel"
-                    placeholder="Buscar no painel..."
-                    className="w-full rounded-full border border-[#E9E1F1] bg-[#FAF8FC] py-2.5 pl-10 pr-4 text-sm text-[#1D1921] outline-none transition focus:border-[#C5B0FD]"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 sm:gap-3">
-                <button
-                  type="button"
-                  className="relative grid size-10 place-items-center rounded-full border border-[#E9E1F1] bg-white text-[#4B4656]"
-                  aria-label="Notificações"
-                >
-                  <Bell className="size-4" />
-                  <span className="absolute right-2 top-2 size-2 rounded-full bg-[#6D28D9]" />
-                </button>
-
-                <div className="flex items-center gap-3 rounded-full border border-[#E9E1F1] bg-white px-2 py-1.5 shadow-sm">
-                  <div className="grid size-9 place-items-center rounded-full bg-[#F3E8FF] text-[11px] font-semibold text-[#6D28D9]">
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 rounded-full border border-[#E9E1F1] bg-white px-2 py-1">
+                  <div className="grid size-8 place-items-center rounded-full bg-[#F3E8FF] text-[11px] font-semibold text-[#6D28D9]">
                     {displayName.slice(0, 2).toUpperCase()}
                   </div>
-                  <div className="hidden text-left sm:block">
-                    <p className="text-xs text-[#7D728A]">Admin</p>
-                    <p className="text-sm font-medium text-[#1D1921]">{displayName}</p>
-                  </div>
-                  <ChevronRight className="hidden size-4 text-[#7D728A] sm:block" />
+                  <span className="hidden pr-1 text-sm font-medium text-[#1D1921] sm:block">
+                    {displayName}
+                  </span>
                 </div>
               </div>
             </div>
@@ -200,10 +211,10 @@ export function PageHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
       <div>
-        <h1 className="font-display text-3xl text-[#1D1921]">{title}</h1>
-        <p className="mt-2 text-sm text-[#6D7280]">{description}</p>
+        <h1 className="text-2xl font-semibold text-[#1D1921]">{title}</h1>
+        <p className="mt-1 text-sm text-[#6D7280]">{description}</p>
       </div>
       {action ? <div>{action}</div> : null}
     </div>
@@ -222,15 +233,40 @@ export function StatCard({
   icon: typeof BarChart3;
 }) {
   return (
-    <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
-      <div className="flex items-center justify-between text-[#4B4656]">
-        <span className="text-sm">{title}</span>
-        <div className="grid size-10 place-items-center rounded-2xl bg-[#F3E8FF] text-[#6D28D9]">
+    <div className="rounded-xl border border-[#ECE7F2] bg-white p-4">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-medium text-[#6D7280]">{title}</span>
+        <div className="grid size-9 place-items-center rounded-lg bg-[#F6F1FB] text-[#6D28D9]">
           <Icon className="size-4" />
         </div>
       </div>
-      <p className="mt-5 text-3xl font-semibold text-[#1D1921]">{value}</p>
-      <p className="mt-2 text-xs text-[#6D7280]">{hint}</p>
+      <p className="mt-3 text-2xl font-semibold text-[#1D1921]">{value}</p>
+      <p className="mt-1 text-xs text-[#8A8299]">{hint}</p>
+    </div>
+  );
+}
+
+export function EmptyState({
+  icon: Icon,
+  title,
+  description,
+  action,
+}: {
+  icon: typeof BarChart3;
+  title: string;
+  description: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-[#E3DCEB] bg-white px-6 py-14 text-center">
+      <div className="grid size-12 place-items-center rounded-full bg-[#F6F1FB] text-[#8A6FC9]">
+        <Icon className="size-5" />
+      </div>
+      <div>
+        <p className="font-medium text-[#1D1921]">{title}</p>
+        <p className="mt-1 max-w-md text-sm text-[#8A8299]">{description}</p>
+      </div>
+      {action ? <div className="mt-1">{action}</div> : null}
     </div>
   );
 }
@@ -241,6 +277,10 @@ export function StatusBadge({ status }: { status: string }) {
     rascunho: "bg-[#F3F4F6] text-[#4B5563] border-[#E5E7EB]",
     inativo: "bg-[#FEE2E2] text-[#B91C1C] border-[#FECACA]",
     esgotado: "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]",
+    "em estoque": "bg-[#ECFDF5] text-[#047857] border-[#BBF7D0]",
+    disponível: "bg-[#ECFDF5] text-[#047857] border-[#BBF7D0]",
+    "estoque baixo": "bg-[#FFFBEB] text-[#A16207] border-[#FDE68A]",
+    baixo: "bg-[#FFFBEB] text-[#A16207] border-[#FDE68A]",
     pago: "bg-[#ECFDF5] text-[#047857] border-[#BBF7D0]",
     pendente: "bg-[#FFF7ED] text-[#C2410C] border-[#FED7AA]",
     enviado: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]",

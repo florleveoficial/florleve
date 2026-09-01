@@ -1,118 +1,274 @@
+import { useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Save } from "lucide-react";
+import { ImagePlus, Save } from "lucide-react";
+import { toast } from "sonner";
 import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getAdminData, saveAdminData } from "@/lib/admin-data";
+import { fileToDataUrl } from "@/lib/catalog-db";
+import {
+  DEFAULT_SETTINGS,
+  getStoreSettings,
+  saveStoreSettings,
+  type StoreSettings,
+} from "@/lib/settings-db";
+import { getErrorMessage, logUnknownError } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/configuracoes")({
   ssr: false,
+  loader: async () => getStoreSettings(),
   head: () => ({
     meta: [
       { title: "Configurações — Flor Leve Admin" },
-      { name: "description", content: "Configuração geral da loja." },
+      { name: "description", content: "Configurações gerais da loja Flor Leve." },
     ],
   }),
   component: SettingsPage,
 });
 
-function SettingsPage() {
-  const data = getAdminData();
-  const settings = data.settings;
+function Field({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <div>
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="mt-2"
+        placeholder={placeholder}
+      />
+    </div>
+  );
+}
 
-  const handleSave = () => {
-    saveAdminData({ ...data, settings });
+function SettingsPage() {
+  const initial = Route.useLoaderData();
+  const [form, setForm] = useState<StoreSettings>(initial);
+  const [saving, setSaving] = useState(false);
+  const [processingImages, setProcessingImages] = useState(0);
+  const logoRef = useRef<HTMLInputElement>(null);
+  const faviconRef = useRef<HTMLInputElement>(null);
+
+  const set = (patch: Partial<StoreSettings>) => setForm((prev) => ({ ...prev, ...patch }));
+
+  const handleLogoFile = async (file: File) => {
+    setProcessingImages((count) => count + 1);
+    try {
+      set({ logo: await fileToDataUrl(file) });
+    } catch (error) {
+      logUnknownError("settings-logo", error);
+      toast.error("Não foi possível carregar o logo.");
+    } finally {
+      setProcessingImages((count) => Math.max(0, count - 1));
+    }
+  };
+
+  const handleFaviconFile = async (file: File) => {
+    setProcessingImages((count) => count + 1);
+    try {
+      set({ favicon: await fileToDataUrl(file) });
+    } catch (error) {
+      logUnknownError("settings-favicon", error);
+      toast.error("Não foi possível carregar o favicon.");
+    } finally {
+      setProcessingImages((count) => Math.max(0, count - 1));
+    }
+  };
+
+  const handleSave = async () => {
+    if (processingImages > 0) {
+      toast.error("Aguarde o processamento das imagens antes de salvar.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await saveStoreSettings({
+        logo: form.logo ?? "",
+        favicon: form.favicon ?? "",
+        storeName: form.storeName ?? DEFAULT_SETTINGS.storeName,
+        whatsapp: form.whatsapp ?? "",
+        email: form.email ?? "",
+        instagram: form.instagram ?? "",
+        tiktok: form.tiktok ?? "",
+        facebook: form.facebook ?? "",
+        aboutText: form.aboutText ?? "",
+      });
+      toast.success("Configurações salvas com sucesso.");
+    } catch (error) {
+      logUnknownError("settings-save", error);
+      toast.error(getErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <AdminLayout>
       <PageHeader title="Configurações" description="Ajuste as configurações gerais da sua loja." />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-3xl border border-[#E9E1F1] bg-white p-6">
+      <div className="space-y-6">
+        <section className="rounded-xl border border-[#ECE7F2] bg-white p-5">
+          <h2 className="mb-4 text-base font-semibold text-[#1D1921]">Loja</h2>
           <div className="space-y-5">
-            <div>
-              <Label htmlFor="store-name">Nome da loja</Label>
-              <Input
-                id="store-name"
-                value={settings.storeName ?? settings.name}
-                onChange={(e) => {
-                  settings.storeName = e.target.value;
-                  settings.name = e.target.value;
-                }}
-                className="mt-2"
-              />
+            <Field
+              id="store-name"
+              label="Nome da loja"
+              value={form.storeName ?? ""}
+              onChange={(v) => set({ storeName: v })}
+            />
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <Label>Logo</Label>
+                <div className="mt-2 flex items-center gap-3">
+                  {form.logo ? (
+                    <img
+                      src={form.logo}
+                      alt="Logo"
+                      className="h-12 w-12 rounded-lg border border-[#F0EAF7] object-contain"
+                    />
+                  ) : (
+                    <div className="grid h-12 w-12 place-items-center rounded-lg border border-dashed border-[#E3DCEB] bg-[#FAF8FC] text-[#C4B8D6]">
+                      <ImagePlus className="size-5" />
+                    </div>
+                  )}
+                  <input
+                    ref={logoRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/svg+xml"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleLogoFile(file);
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="rounded-full"
+                    onClick={() => logoRef.current?.click()}
+                  >
+                    Escolher logo
+                  </Button>
+                </div>
+              </div>
+
+              <div>
+                <Label>Favicon</Label>
+                <div className="mt-2 flex items-center gap-3">
+                  {form.favicon ? (
+                    <img
+                      src={form.favicon}
+                      alt="Favicon"
+                      className="h-8 w-8 rounded border border-[#F0EAF7] object-contain"
+                    />
+                  ) : (
+                    <div className="grid h-8 w-8 place-items-center rounded border border-dashed border-[#E3DCEB] bg-[#FAF8FC] text-[#C4B8D6]">
+                      <ImagePlus className="size-4" />
+                    </div>
+                  )}
+                  <input
+                    ref={faviconRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/svg+xml,image/x-icon"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleFaviconFile(file);
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="rounded-full"
+                    onClick={() => faviconRef.current?.click()}
+                  >
+                    Escolher favicon
+                  </Button>
+                </div>
+              </div>
             </div>
+
             <div>
-              <Label htmlFor="store-email">E-mail comercial</Label>
-              <Input
-                id="store-email"
-                value={settings.email}
-                onChange={(e) => {
-                  settings.email = e.target.value;
-                }}
-                className="mt-2"
-              />
-            </div>
-            <div>
-              <Label htmlFor="store-phone">Telefone</Label>
-              <Input
-                id="store-phone"
-                value={settings.phone}
-                onChange={(e) => {
-                  settings.phone = e.target.value;
-                }}
-                className="mt-2"
+              <Label htmlFor="about-text">Texto institucional (sobre)</Label>
+              <textarea
+                id="about-text"
+                value={form.aboutText ?? ""}
+                onChange={(e) => set({ aboutText: e.target.value })}
+                className="mt-2 min-h-28 w-full rounded-lg border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
               />
             </div>
           </div>
-        </div>
+        </section>
 
-        <div className="rounded-3xl border border-[#E9E1F1] bg-white p-6">
-          <div className="space-y-5">
-            <div>
-              <Label htmlFor="currency">Moeda</Label>
-              <Input
-                id="currency"
-                value={settings.currency}
-                onChange={(e) => {
-                  settings.currency = e.target.value;
-                }}
-                className="mt-2"
-              />
-            </div>
-            <div>
-              <Label htmlFor="shipping">Frete grátis acima de</Label>
-              <Input
-                id="shipping"
-                value={settings.freeShippingAbove}
-                onChange={(e) => {
-                  settings.freeShippingAbove = Number(e.target.value);
-                }}
-                className="mt-2"
-              />
-            </div>
-            <div>
-              <Label htmlFor="tax">Imposto</Label>
-              <Input
-                id="tax"
-                value={settings.tax}
-                onChange={(e) => {
-                  settings.tax = Number(e.target.value);
-                }}
-                className="mt-2"
-              />
-            </div>
+        <section className="rounded-xl border border-[#ECE7F2] bg-white p-5">
+          <h2 className="mb-4 text-base font-semibold text-[#1D1921]">Contato</h2>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field
+              id="contact-email"
+              label="E-mail"
+              value={form.email ?? ""}
+              onChange={(v) => set({ email: v })}
+              placeholder="contato@florleve.com"
+            />
+            <Field
+              id="contact-whatsapp"
+              label="WhatsApp"
+              value={form.whatsapp ?? ""}
+              onChange={(v) => set({ whatsapp: v })}
+              placeholder="+55 (11) 99999-0000"
+            />
           </div>
-        </div>
-      </div>
+        </section>
 
-      <div className="mt-6 flex justify-end">
-        <Button className="rounded-full" onClick={handleSave}>
-          <Save className="size-4" />
-          Salvar configurações
-        </Button>
+        <section className="rounded-xl border border-[#ECE7F2] bg-white p-5">
+          <h2 className="mb-4 text-base font-semibold text-[#1D1921]">Redes sociais</h2>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <Field
+              id="social-instagram"
+              label="Instagram"
+              value={form.instagram ?? ""}
+              onChange={(v) => set({ instagram: v })}
+            />
+            <Field
+              id="social-facebook"
+              label="Facebook"
+              value={form.facebook ?? ""}
+              onChange={(v) => set({ facebook: v })}
+            />
+            <Field
+              id="social-tiktok"
+              label="TikTok"
+              value={form.tiktok ?? ""}
+              onChange={(v) => set({ tiktok: v })}
+            />
+          </div>
+        </section>
+
+        <div className="flex justify-end">
+          <Button
+            className="rounded-full"
+            onClick={() => void handleSave()}
+            disabled={saving || processingImages > 0}
+          >
+            <Save className="size-4" />
+            {saving ? "Salvando..." : "Salvar configurações"}
+          </Button>
+        </div>
       </div>
     </AdminLayout>
   );

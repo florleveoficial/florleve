@@ -97,6 +97,7 @@ function AboutImage({
         src={src}
         alt={alt}
         loading="lazy"
+        decoding="async"
         className="h-full w-full object-cover"
         onError={(event) => {
           event.currentTarget.style.display = "none";
@@ -125,7 +126,7 @@ function AboutPage() {
       <section className="container-page py-12 sm:py-16 lg:py-20">
         <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-16">
           <AboutImage
-            src="/sobre/sobre-01.jpg"
+            src="/banner-sobre-01.png"
             alt="Flor Leve — beleza e autocuidado"
             className="aspect-[4/5] lg:aspect-[1/1]"
           />
@@ -175,9 +176,9 @@ function AboutPage() {
           </div>
 
           <AboutImage
-            src="/sobre/sobre-02.jpg"
+            src="/banner-sobre-02.png"
             alt="Nossa história — Flor Leve"
-            className="order-1 aspect-[4/3] lg:order-2"
+            className="order-1 aspect-[4/3] lg:order-2 "
           />
         </div>
       </section>
@@ -185,7 +186,7 @@ function AboutPage() {
       <section className="container-page py-12 sm:py-16 lg:py-20">
         <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-16">
           <AboutImage
-            src="/sobre/sobre-03.jpg"
+            src="/banner-sobre-05.png"
             alt="Nossa filosofia — Flor Leve"
             className="aspect-[4/3]"
           />
@@ -246,7 +247,7 @@ function AboutPage() {
         </div>
 
         <AboutImage
-          src="/sobre/sobre-produtos.jpg"
+          src="/banner-sobre-03.png"
           alt="Seleção de produtos Flor Leve"
           className="mt-9 aspect-[16/7] min-h-[280px]"
         />
@@ -344,7 +345,7 @@ function AboutPage() {
           </div>
 
           <AboutImage
-            src="/sobre/sobre-futuro.jpg"
+            src="/banner-sobre-06.png"
             alt="Visão para o futuro — Flor Leve"
             className="aspect-[4/3]"
           />

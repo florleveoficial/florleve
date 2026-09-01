@@ -1,10 +1,28 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { AdminLayout, PageHeader, StatusBadge } from "@/components/admin/AdminLayout";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
-import { getAdminProducts } from "@/lib/catalog-db";
-import { formatCurrency } from "@/lib/admin-data";
+import { deleteProduct, getAdminProducts, resolveProductImageUrl } from "@/lib/catalog-db";
+import { clearNewProductDraft } from "@/lib/product-draft";
+import { formatCurrency, getErrorMessage, logUnknownError } from "@/lib/utils";
+
+function newFreshId(): string {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `new-${Date.now()}`;
+}
 
 export const Route = createFileRoute("/admin/produtos/")({
   ssr: false,
@@ -23,12 +41,62 @@ export const Route = createFileRoute("/admin/produtos/")({
 
 function AdminProductsPage() {
   const data = Route.useLoaderData();
+  const navigate = useNavigate();
+  const [rows, setRows] = useState(data);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Todos");
+  const [productToDelete, setProductToDelete] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleNewProduct = () => {
+    clearNewProductDraft();
+    void navigate({
+      to: "/admin/produtos/novo",
+      search: { fresh: newFreshId() },
+    });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!productToDelete || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteProduct(productToDelete.id);
+      setRows((current) => current.filter((product) => product.id !== productToDelete.id));
+      toast.success("Produto excluído com sucesso.");
+      setProductToDelete(null);
+    } catch (error) {
+      logUnknownError("delete-product-confirm", error);
+      toast.error(`Não foi possível excluir o produto: ${getErrorMessage(error)}`);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const formatLastChange = (product: (typeof rows)[number]) => {
+    const timestamp = product.updated_at ?? product.created_at;
+    if (!timestamp) return "—";
+    const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return "—";
+    const formatter = new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    return (
+      <span title={`Última alteração: ${formatter.format(date)}`}>
+        {formatter.format(date).replace(",", "")}
+      </span>
+    );
+  };
 
   const filteredProducts = useMemo(() => {
     const term = search.toLowerCase();
-    return data.filter((product) => {
+    return rows.filter((product) => {
       const name = String(product.name ?? "").toLowerCase();
       const sku = String(product.sku ?? "").toLowerCase();
       const category = String(product.categories?.name ?? "").toLowerCase();
@@ -44,7 +112,7 @@ function AdminProductsPage() {
       const matchesStatus = statusFilter === "Todos" || status === statusFilter;
       return matchesTerm && matchesStatus;
     });
-  }, [data, search, statusFilter]);
+  }, [rows, search, statusFilter]);
 
   return (
     <AdminLayout>
@@ -52,13 +120,14 @@ function AdminProductsPage() {
         title="Produtos"
         description="Gerencie todos os produtos da Flor Leve."
         action={
-          <Link
-            to="/admin/produtos/novo"
+          <button
+            type="button"
+            onClick={handleNewProduct}
             className="inline-flex items-center gap-2 rounded-full bg-[#6D28D9] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#5B21B6]"
           >
             <Plus className="size-4" />
             Novo produto
-          </Link>
+          </button>
         }
       />
 
@@ -96,13 +165,20 @@ function AdminProductsPage() {
           <table className="min-w-full text-left text-sm">
             <thead className="bg-[#F9F6FB] text-[#5D5868]">
               <tr>
-                {["Produto", "SKU", "Categoria", "Preço", "Estoque", "Status", "Data", "Ações"].map(
-                  (header) => (
-                    <th key={header} className="px-4 py-3 font-medium">
-                      {header}
-                    </th>
-                  ),
-                )}
+                {[
+                  "Produto",
+                  "SKU",
+                  "Categoria",
+                  "Preço",
+                  "Estoque",
+                  "Status",
+                  "Última alteração",
+                  "Ações",
+                ].map((header) => (
+                  <th key={header} className="px-4 py-3 font-medium">
+                    {header}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -111,9 +187,14 @@ function AdminProductsPage() {
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       <img
-                        src={product.product_images?.[0]?.storage_path || "/banner-01-home.png"}
+                        src={
+                          resolveProductImageUrl(product.product_images?.[0]?.storage_path) ||
+                          "/banner-01-home.png"
+                        }
                         alt={product.name}
-                        className="size-11 rounded-xl object-cover"
+                        loading="lazy"
+                        decoding="async"
+                        className="size-11 rounded-xl bg-white object-contain"
                       />
                       <div>
                         <p className="font-medium text-[#1D1921]">{product.name}</p>
@@ -142,9 +223,7 @@ function AdminProductsPage() {
                       }
                     />
                   </td>
-                  <td className="px-4 py-3 text-[#4B4656]">
-                    {new Date(product.created_at).toLocaleDateString("pt-BR")}
-                  </td>
+                  <td className="px-4 py-3 text-[#4B4656]">{formatLastChange(product)}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <Link
@@ -156,10 +235,8 @@ function AdminProductsPage() {
                       </Link>
                       <button
                         type="button"
-                        className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB]"
-                        onClick={() =>
-                          console.warn("Delete product action is not implemented yet.", product.id)
-                        }
+                        className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB] hover:text-red-600"
+                        onClick={() => setProductToDelete({ id: product.id, name: product.name })}
                       >
                         <Trash2 className="size-4" />
                       </button>
@@ -171,6 +248,36 @@ function AdminProductsPage() {
           </table>
         </div>
       </div>
+
+      <AlertDialog
+        open={productToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) setProductToDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir produto?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja excluir &ldquo;{productToDelete?.name}&rdquo;? Essa ação não
+              poderá ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 text-white hover:bg-red-700"
+              disabled={isDeleting || !productToDelete}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleConfirmDelete();
+              }}
+            >
+              {isDeleting ? "Excluindo..." : "Excluir produto"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AdminLayout>
   );
 }

@@ -7,19 +7,23 @@ import { Button } from "@/components/ui/button";
 import {
   getBestSellers,
   getFeaturedProducts,
+  getOffers,
   getPublicCategories,
   getPublicProducts,
 } from "@/lib/catalog-db";
+import { getPublishedBanners } from "@/lib/banners-db";
 
 export const Route = createFileRoute("/")({
   loader: async () => {
-    const [bestSellers, categories, products, featured] = await Promise.all([
+    const [bestSellers, categories, products, featured, banners, offers] = await Promise.all([
       getBestSellers(),
       getPublicCategories(),
       getPublicProducts(),
       getFeaturedProducts(),
+      getPublishedBanners(1),
+      getOffers(),
     ]);
-    return { bestSellers, categories, products, featured };
+    return { bestSellers, categories, products, featured, banners, offers };
   },
   head: () => ({
     meta: [
@@ -47,13 +51,33 @@ const perks = [
 ];
 
 function Home() {
-  const { bestSellers, categories, products, featured } = Route.useLoaderData();
+  const { bestSellers, categories, products, featured, banners, offers } = Route.useLoaderData();
   const novelties = products.filter((p) => p.novelty);
+  const heroBanner = banners[0];
+  const heroDesktopImage = heroBanner?.desktopImage || "/banner-01-home.png";
+  const heroMobileImage = heroBanner?.mobileImage || heroDesktopImage;
+  const heroPicture = (
+    <picture>
+      {heroMobileImage !== heroDesktopImage ? (
+        <source media="(max-width: 767px)" srcSet={heroMobileImage} />
+      ) : null}
+      <img
+        src={heroDesktopImage}
+        alt={heroBanner?.title || "Flor Leve — beleza e autocuidado"}
+        loading="eager"
+        decoding="async"
+        fetchPriority="high"
+        width={heroBanner ? undefined : 1149}
+        height={heroBanner ? undefined : 1369}
+        className="block h-auto w-full object-cover"
+      />
+    </picture>
+  );
 
   return (
     <div>
       <section className="bg-[radial-gradient(circle_at_top_left,rgba(167,139,250,0.18),transparent_30%),linear-gradient(180deg,#F8F3FF_0%,#FFFDFC_100%)]">
-        <div className="container-page grid items-center gap-10 py-14 lg:grid-cols-[1.05fr_0.95fr] lg:py-20">
+        <div className="container-page grid items-center gap-10 pt-14 pb-0 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10 lg:py-20">
           <div className="space-y-6">
             <h1 className="max-w-xl text-4xl leading-[1.02] text-[#28232E] sm:text-5xl lg:text-[4rem]">
               Beleza que combina com você
@@ -67,7 +91,7 @@ function Home() {
                 <Link to="/produtos">Comprar agora</Link>
               </Button>
               <Button asChild size="lg" variant="outline">
-                <Link to="/categoria/$slug" params={{ slug: "mais-vendidos" }}>
+                <Link to="/categoria/$slug" params={{ slug: "novidades" }}>
                   Ver novidades
                 </Link>
               </Button>
@@ -94,13 +118,19 @@ function Home() {
             </dl>
           </div>
 
-          <div className="relative overflow-hidden p-0 sm:p-3">
-            <img
-              src="/banner-01-home.png"
-              alt="Flor Leve — beleza e autocuidado"
-              loading="eager"
-              className="block w-full h-auto object-cover"
-            />
+          <div className="relative w-screen max-w-none overflow-hidden md:ml-0 md:w-full ml-[calc(50%_-_50vw)]">
+            {heroBanner?.link ? (
+              <a
+                href={heroBanner.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={heroBanner.title || "Banner da loja"}
+              >
+                {heroPicture}
+              </a>
+            ) : (
+              heroPicture
+            )}
           </div>
         </div>
       </section>
@@ -150,32 +180,49 @@ function Home() {
       <section className="relative w-full overflow-hidden">
         <picture>
           {/* Mobile */}
-          <source media="(max-width: 767px)" srcSet="/banner-moobile.png" />
+          <source
+            media="(max-width: 767px)"
+            srcSet="/banner-moobile.png"
+            width={1112}
+            height={1415}
+          />
 
           {/* Desktop */}
           <img
             src="/banner.jpg"
             alt="Flor Leve — beleza e autocuidado"
-            loading="eager"
-            className="block w-full h-auto"
+            width={2172}
+            height={724}
+            loading="lazy"
+            decoding="async"
+            className="block h-auto w-full"
           />
         </picture>
       </section>
 
       <section className="container-page py-16">
-        <div className="mb-8">
-          <p className="eyebrow">Chegou agora</p>
-          <h2 className="mt-2 text-3xl text-[#28232E] sm:text-4xl">Novidades</h2>
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="eyebrow">Chegou agora</p>
+            <h2 className="mt-2 text-3xl text-[#28232E] sm:text-4xl">Novidades</h2>
+          </div>
+          <Link
+            to="/categoria/$slug"
+            params={{ slug: "novidades" }}
+            className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+          >
+            Ver todos <ArrowRight className="size-4" />
+          </Link>
         </div>
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {novelties.map((p) => (
+          {novelties.slice(0, 4).map((p) => (
             <ProductCard key={p.slug} product={p} />
           ))}
         </div>
       </section>
 
-      <section className="container-page pb-16">
-        <div className="grid items-center gap-10 rounded-[1.75rem] border border-[#E5E1E8] bg-[#F7F1ED] p-8 shadow-[0_4px_18px_rgba(40,35,46,0.04)] lg:grid-cols-2 lg:p-12">
+      <section className="w-full px-1 pb-10 sm:mx-auto sm:max-w-[80rem] sm:px-5">
+        <div className="grid items-center gap-6 rounded-[1.75rem] border border-[#E5E1E8] bg-[#F7F1ED] p-8 shadow-[0_4px_18px_rgba(40,35,46,0.04)] lg:grid-cols-2 lg:gap-10 lg:p-12">
           <div className="space-y-4">
             <p className="eyebrow">Por que escolher a Flor Leve</p>
             <h2 className="text-3xl text-[#28232E] sm:text-4xl">
@@ -190,12 +237,45 @@ function Home() {
               <Link to="/sobre">Conhecer nossa história</Link>
             </Button>
           </div>
-          <MediaSlot ratio={16 / 10} rounded="2xl" />
+          <MediaSlot
+            ratio={16 / 9}
+            rounded="none"
+            imageSrc="/loja-banner.png"
+            alt="Fachada da loja Flor Leve"
+            className="-mx-7 w-auto !border-0 !bg-transparent !shadow-none lg:mx-0 lg:w-full"
+          />
+        </div>
+      </section>
+
+      <section className="bg-[#F8F3FF] pt-16 pb-4">
+        <div className="container-page">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="eyebrow">Ofertas especiais</p>
+              <h2 className="mt-2 text-3xl text-[#28232E] sm:text-4xl">Ofertas</h2>
+            </div>
+            <Link
+              to="/categoria/$slug"
+              params={{ slug: "ofertas" }}
+              className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+            >
+              Ver todos <ArrowRight className="size-4" />
+            </Link>
+          </div>
+          {offers.length ? (
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              {offers.slice(0, 4).map((p, index) => (
+                <ProductCard key={p.slug} product={p} priority={index === 0} />
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-[#746C7C]">Novas ofertas em breve.</p>
+          )}
         </div>
       </section>
 
       {featured.length ? (
-        <section className="border-t border-[#E5E1E8] bg-[#FFFDFC] py-16">
+        <section className="border-t border-[#E5E1E8] bg-[#FFFDFC] pt-4 pb-16">
           <div className="container-page">
             <div className="mb-8">
               <p className="eyebrow">Quem está bombando</p>
@@ -209,6 +289,19 @@ function Home() {
           </div>
         </section>
       ) : null}
+
+      <picture>
+        <source media="(min-width: 768px)" srcSet="/ofertas-12x1.png" />
+        <img
+          src="/ofertas-12x.png"
+          alt="Parcele suas compras em até 12x no cartão"
+          loading="lazy"
+          decoding="async"
+          width={1080}
+          height={1456}
+          className="block h-auto w-full"
+        />
+      </picture>
     </div>
   );
 }

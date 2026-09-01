@@ -1,23 +1,43 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ImagePlus, Save, X } from "lucide-react";
+import { Check, Hourglass, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
+import MediaGallery, { type MediaItem } from "@/components/admin/MediaGallery";
+import VariantsSection from "@/components/admin/VariantsSection";
+import { SeoSection } from "@/components/admin/SeoSection";
 import { DescriptionEditor } from "@/components/DescriptionEditor";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { sanitizeRichText } from "@/lib/rich-text";
+import { generateSeoDescription, generateSeoTitle } from "@/lib/seo";
+import { getErrorMessage, logUnknownError } from "@/lib/utils";
+import {
+  clearNewProductDraft,
+  loadNewProductDraft,
+  saveNewProductDraft,
+} from "@/lib/product-draft";
+import {
+  saveProductVariants,
+  validateVariants,
+  type VariantSectionData,
+} from "@/lib/product-variants-db";
 import {
   addProductImage,
   createProduct,
   fileToDataUrl,
   getAdminCategories,
+  getAdminProductImages,
   isProductSlugTaken,
 } from "@/lib/catalog-db";
 
 export const Route = createFileRoute("/admin/produtos/novo")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>) => ({
+    fresh: typeof search["fresh"] === "string" && search["fresh"] ? search["fresh"] : undefined,
+  }),
   loader: async () => ({
     categories: await getAdminCategories(),
   }),
@@ -31,33 +51,112 @@ export const Route = createFileRoute("/admin/produtos/novo")({
 });
 
 function NewProductPage() {
+  const { fresh } = Route.useSearch();
+  return <NewProductForm key={fresh ?? "start"} />;
+}
+
+function NewProductForm() {
   const navigate = useNavigate();
   const { categories } = Route.useLoaderData();
   const [saving, setSaving] = useState(false);
-  const [productImages, setProductImages] = useState<File[]>([]);
-  const [descriptionImages, setDescriptionImages] = useState<string[]>([]);
-  const [form, setForm] = useState({
-    name: "",
-    sku: "",
-    categoryId: categories[0]?.id ?? "",
-    price: "129.90",
-    compareAtPrice: "",
-    rating: "5.0",
-    reviews: "",
-    soldCount: "",
-    stock: "25",
-    lowStockThreshold: "8",
-    status: "active",
-    slug: "",
-    shortDescription: "",
-    description: "",
-    installments: "",
-    checkoutUrl: "",
-    isFeatured: false,
-    isOffer: false,
-    isNew: false,
-    isBestSeller: false,
-    isAvailable: true,
+  const initialDraft = useMemo(() => loadNewProductDraft(), []);
+  const [draftHydrated, setDraftHydrated] = useState(false);
+  const [draftStatus, setDraftStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const hydratedRef = useRef(false);
+  const createdProductIdRef = useRef<string | null>(null);
+
+  const [mediaImages, setMediaImages] = useState<MediaItem[]>(
+    () => initialDraft?.mediaImages ?? [],
+  );
+  const [descriptionImages, setDescriptionImages] = useState<string[]>(
+    () => initialDraft?.descriptionImages ?? [],
+  );
+  const [processingDescriptionImages, setProcessingDescriptionImages] = useState(false);
+  const [variantsData, setVariantsData] = useState<VariantSectionData>(
+    () => initialDraft?.variantsData ?? { enabled: false, options: [], variants: [] },
+  );
+  const [form, setForm] = useState(() => {
+    if (!initialDraft?.form) {
+      return {
+        name: "",
+        sku: "",
+        categoryId: categories[0]?.id ?? "",
+        price: "129.90",
+        compareAtPrice: "",
+        rating: "5.0",
+        reviews: "",
+        soldCount: "",
+        stock: "25",
+        lowStockThreshold: "8",
+        status: "active",
+        slug: "",
+        shortDescription: "",
+        description: "",
+        seoTitle: "",
+        seoDescription: "",
+        seoTitleTouched: false,
+        seoDescriptionTouched: false,
+        installments: "",
+        checkoutUrl: "",
+        isFeatured: false,
+        isOffer: false,
+        isNew: false,
+        isBestSeller: false,
+        isAvailable: true,
+      };
+    }
+    const d = initialDraft.form;
+    const validCategory = categories.some((c) => c.id === d.categoryId);
+    return {
+      name: typeof d.name === "string" ? d.name : "",
+      sku: typeof d.sku === "string" ? d.sku : "",
+      categoryId: d.categoryId && validCategory ? String(d.categoryId) : (categories[0]?.id ?? ""),
+      price: typeof d.price === "string" ? d.price : d.price != null ? String(d.price) : "129.90",
+      compareAtPrice:
+        typeof d.compareAtPrice === "string"
+          ? d.compareAtPrice
+          : d.compareAtPrice != null
+            ? String(d.compareAtPrice)
+            : "",
+      rating: typeof d.rating === "string" ? d.rating : d.rating != null ? String(d.rating) : "5.0",
+      reviews:
+        typeof d.reviews === "string" ? d.reviews : d.reviews != null ? String(d.reviews) : "",
+      soldCount:
+        typeof d.soldCount === "string"
+          ? d.soldCount
+          : d.soldCount != null
+            ? String(d.soldCount)
+            : "",
+      stock: typeof d.stock === "string" ? d.stock : d.stock != null ? String(d.stock) : "25",
+      lowStockThreshold:
+        typeof d.lowStockThreshold === "string"
+          ? d.lowStockThreshold
+          : d.lowStockThreshold != null
+            ? String(d.lowStockThreshold)
+            : "8",
+      status: typeof d.status === "string" ? d.status : "active",
+      slug: typeof d.slug === "string" ? d.slug : "",
+      shortDescription: typeof d.shortDescription === "string" ? d.shortDescription : "",
+      description: typeof d.description === "string" ? d.description : "",
+      seoTitle: typeof d.seoTitle === "string" ? d.seoTitle : "",
+      seoDescription: typeof d.seoDescription === "string" ? d.seoDescription : "",
+      seoTitleTouched: typeof d.seoTitleTouched === "boolean" ? d.seoTitleTouched : false,
+      seoDescriptionTouched:
+        typeof d.seoDescriptionTouched === "boolean" ? d.seoDescriptionTouched : false,
+      installments:
+        typeof d.installments === "string"
+          ? d.installments
+          : d.installments != null
+            ? String(d.installments)
+            : "",
+      checkoutUrl: typeof d.checkoutUrl === "string" ? d.checkoutUrl : "",
+      isFeatured: typeof d.isFeatured === "boolean" ? d.isFeatured : false,
+      isOffer: typeof d.isOffer === "boolean" ? d.isOffer : false,
+      isNew: typeof d.isNew === "boolean" ? d.isNew : false,
+      isBestSeller: typeof d.isBestSeller === "boolean" ? d.isBestSeller : false,
+      isAvailable: typeof d.isAvailable === "boolean" ? d.isAvailable : true,
+    };
   });
 
   const slugValue = useMemo(() => {
@@ -73,33 +172,114 @@ function NewProductPage() {
     );
   }, [form.name]);
 
-  const addDescriptionImages = (files: FileList | null) => {
+  const galleryUrls = useMemo(
+    () =>
+      mediaImages
+        .filter((item) => !item.loading && !item.url.startsWith("blob:"))
+        .map((item) => item.url),
+    [mediaImages],
+  );
+
+  const addDescriptionImages = async (files: FileList | null) => {
     const selected = Array.from(files ?? []).slice(0, 4 - descriptionImages.length);
     if (!selected.length) return;
-    void Promise.all(selected.map(fileToDataUrl)).then((urls) => {
+    setProcessingDescriptionImages(true);
+    try {
+      const urls = await Promise.all(selected.map(fileToDataUrl));
       setDescriptionImages((prev) => [...prev, ...urls].slice(0, 4));
-    });
+    } catch (error) {
+      logUnknownError("product-description-images", error);
+      toast.error("Não foi possível processar as imagens da descrição.");
+    } finally {
+      setProcessingDescriptionImages(false);
+    }
   };
 
   const removeDescriptionImage = (index: number) => {
     setDescriptionImages((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const addProductImages = (files: FileList | null) => {
-    const selected = Array.from(files ?? []).slice(0, 5 - productImages.length);
-    if (!selected.length) return;
-    setProductImages((prev) => [...prev, ...selected].slice(0, 5));
-  };
+  useEffect(() => {
+    if (!hydratedRef.current) {
+      hydratedRef.current = true;
+      setDraftHydrated(true);
+    }
+  }, []);
 
-  const removeProductImage = (index: number) => {
-    setProductImages((prev) => prev.filter((_, i) => i !== index));
-  };
+  useEffect(() => {
+    if (!draftHydrated) return;
+
+    setDraftStatus("saving");
+
+    const timeout = setTimeout(() => {
+      try {
+        saveNewProductDraft({
+          form,
+          descriptionImages,
+          mediaImages,
+          variantsData,
+        });
+        setDraftStatus("saved");
+      } catch {
+        setDraftStatus("error");
+      }
+    }, 500);
+
+    return () => clearTimeout(timeout);
+  }, [draftHydrated, form, descriptionImages, mediaImages, variantsData]);
 
   const goBackToList = () => {
     void navigate({ to: "/admin/produtos" });
   };
 
+  const handleDiscardDraft = () => {
+    clearNewProductDraft();
+    createdProductIdRef.current = null;
+    setDiscardOpen(false);
+    setMediaImages([]);
+    setDescriptionImages([]);
+    setVariantsData({ enabled: false, options: [], variants: [] });
+    setForm({
+      name: "",
+      sku: "",
+      categoryId: categories[0]?.id ?? "",
+      price: "129.90",
+      compareAtPrice: "",
+      rating: "5.0",
+      reviews: "",
+      soldCount: "",
+      stock: "25",
+      lowStockThreshold: "8",
+      status: "active",
+      slug: "",
+      shortDescription: "",
+      description: "",
+      seoTitle: "",
+      seoDescription: "",
+      seoTitleTouched: false,
+      seoDescriptionTouched: false,
+      installments: "",
+      checkoutUrl: "",
+      isFeatured: false,
+      isOffer: false,
+      isNew: false,
+      isBestSeller: false,
+      isAvailable: true,
+    });
+    toast.success("Rascunho descartado.");
+  };
+
   const handleSave = async () => {
+    if (processingDescriptionImages) {
+      toast.error("Aguarde o processamento das imagens da descrição antes de salvar.");
+      return;
+    }
+
+    if (mediaImages.some((item) => item.loading || item.url.startsWith("blob:"))) {
+      toast.error("Aguarde o processamento das imagens antes de salvar.");
+      return;
+    }
+
     if (!form.name.trim()) {
       toast.error("Nome do produto é obrigatório.");
       return;
@@ -121,76 +301,119 @@ function NewProductPage() {
       return;
     }
 
+    const variantsError = validateVariants(variantsData);
+    if (variantsError) {
+      toast.error(variantsError);
+      return;
+    }
+
     setSaving(true);
 
     try {
-      let finalSlug = form.slug.trim() || slugValue;
-      if (await isProductSlugTaken(finalSlug)) {
-        let counter = 1;
-        let candidate = `${finalSlug}-${counter}`;
-        while (await isProductSlugTaken(candidate)) {
-          counter++;
-          candidate = `${finalSlug}-${counter}`;
+      let savedProduct: { id: string };
+
+      if (createdProductIdRef.current) {
+        savedProduct = { id: createdProductIdRef.current };
+        console.log("[new-product] Reutilizando produto já criado:", savedProduct.id);
+      } else {
+        let finalSlug = form.slug.trim() || slugValue;
+        if (await isProductSlugTaken(finalSlug)) {
+          let counter = 1;
+          let candidate = `${finalSlug}-${counter}`;
+          while (await isProductSlugTaken(candidate)) {
+            counter++;
+            candidate = `${finalSlug}-${counter}`;
+          }
+          finalSlug = candidate;
         }
-        finalSlug = candidate;
+
+        const rawDescription =
+          form.description.trim() || form.shortDescription.trim() || form.name.trim();
+        const description = await sanitizeRichText(rawDescription);
+
+        savedProduct = await createProduct({
+          name: form.name.trim(),
+          slug: finalSlug,
+          sku: form.sku.trim(),
+          category_id: form.categoryId,
+          price: priceValue,
+          compare_at_price: form.compareAtPrice ? Number(form.compareAtPrice) : null,
+          stock: Number(form.stock || 0),
+          low_stock_threshold: Number(form.lowStockThreshold || 0),
+          track_inventory: true,
+          allow_backorder: false,
+          status: form.status,
+          short_description: form.shortDescription.trim() || form.name.trim(),
+          description,
+          description_images: descriptionImages.slice(0, 4),
+          is_featured: form.isFeatured,
+          is_offer: form.isOffer,
+          is_new: form.isNew,
+          is_best_seller: form.isBestSeller,
+          has_variants: variantsData.enabled,
+          checkout_url: form.checkoutUrl.trim() || null,
+          is_available: form.isAvailable,
+          installments: form.installments ? Number(form.installments) : null,
+          rating: form.rating ? Number(form.rating) : 5,
+          reviews: form.reviews ? Number(form.reviews) : 0,
+          sold_count: form.soldCount ? Number(form.soldCount) : 0,
+          seo_title:
+            (form.seoTitleTouched ? form.seoTitle.trim() : generateSeoTitle(form.name)) || null,
+          seo_description:
+            (form.seoDescriptionTouched
+              ? form.seoDescription.trim()
+              : generateSeoDescription(form.name, form.description)) || null,
+        });
+
+        createdProductIdRef.current = savedProduct.id;
       }
 
-      const rawDescription =
-        form.description.trim() || form.shortDescription.trim() || form.name.trim();
-      const description = await sanitizeRichText(rawDescription);
+      try {
+        const persistedImages = await getAdminProductImages(savedProduct.id);
+        const persistedCounts = new Map<string, number>();
+        persistedImages.forEach((image) =>
+          persistedCounts.set(
+            image.storage_path,
+            (persistedCounts.get(image.storage_path) ?? 0) + 1,
+          ),
+        );
+        const desiredCounts = new Map<string, number>();
+        for (const [index, item] of mediaImages.entries()) {
+          const dataUrl = item.file ? await fileToDataUrl(item.file) : item.url;
+          const occurrence = (desiredCounts.get(dataUrl) ?? 0) + 1;
+          desiredCounts.set(dataUrl, occurrence);
+          if (occurrence <= (persistedCounts.get(dataUrl) ?? 0)) continue;
+          await addProductImage(savedProduct.id, dataUrl, index === 0, index);
+        }
+      } catch (error) {
+        logUnknownError("saved-product-images", error);
+        throw new Error(
+          `O produto foi criado, mas houve um erro ao salvar as mídias: ${getErrorMessage(error)}`,
+        );
+      }
 
-      const savedProduct = await createProduct({
-        name: form.name.trim(),
-        slug: finalSlug,
-        sku: form.sku.trim(),
-        category_id: form.categoryId,
-        price: priceValue,
-        compare_at_price: form.compareAtPrice ? Number(form.compareAtPrice) : null,
-        stock: Number(form.stock || 0),
-        low_stock_threshold: Number(form.lowStockThreshold || 0),
-        track_inventory: true,
-        allow_backorder: false,
-        status: form.status,
-        short_description: form.shortDescription.trim() || form.name.trim(),
-        description,
-        description_images: descriptionImages.slice(0, 4),
-        is_featured: form.isFeatured,
-        is_offer: form.isOffer,
-        is_new: form.isNew,
-        is_best_seller: form.isBestSeller,
-        checkout_url: form.checkoutUrl.trim() || null,
-        is_available: form.isAvailable,
-        installments: form.installments ? Number(form.installments) : null,
-        rating: form.rating ? Number(form.rating) : 5,
-        reviews: form.reviews ? Number(form.reviews) : 0,
-        sold_count: form.soldCount ? Number(form.soldCount) : null,
-        seo_title: form.name.trim(),
-        seo_description: form.shortDescription.trim() || form.name.trim(),
-      });
-
-      const imageUrls = (
-        await Promise.all(productImages.map((file) => fileToDataUrl(file)))
-      ).filter(Boolean);
-
-      for (const [index, imageUrl] of imageUrls.entries()) {
-        await addProductImage(savedProduct.id, imageUrl, index === 0, index);
+      if (variantsData.enabled) {
+        await saveProductVariants(savedProduct.id, variantsData.options, variantsData.variants);
       }
 
       toast.success("Produto cadastrado com sucesso.");
+      createdProductIdRef.current = null;
+      clearNewProductDraft();
       goBackToList();
     } catch (error) {
-      console.error("Erro ao cadastrar produto:", error);
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      const normalizedMessage = errorMessage.toLowerCase();
-      if (normalizedMessage.includes("duplicate") || normalizedMessage.includes("unique")) {
+      logUnknownError("create-product", error);
+      const errorMessage = getErrorMessage(error).toLowerCase();
+      if (errorMessage.includes("duplicate") || errorMessage.includes("unique")) {
         toast.error("Já existe um produto com este slug. Tente um nome diferente.");
       } else if (
-        normalizedMessage.includes("row-level security") ||
-        normalizedMessage.includes("permission denied")
+        errorMessage.includes("row-level security") ||
+        errorMessage.includes("permission denied") ||
+        errorMessage.includes("não autenticado") ||
+        errorMessage.includes("auth")
       ) {
         toast.error("Você precisa estar logado como administrador para cadastrar produtos.");
       } else {
-        toast.error(`Não foi possível salvar o produto: ${errorMessage}`);
+        toast.error(`Não foi possível salvar o produto: ${getErrorMessage(error)}`);
       }
     } finally {
       setSaving(false);
@@ -271,54 +494,8 @@ function NewProductPage() {
 
           <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
             <h2 className="text-lg font-semibold text-[#1D1921]">Fotos do produto</h2>
-            <div className="mt-5 rounded-2xl border border-dashed border-[#D1C2E6] bg-[#FAF8FC] p-6 text-center">
-              <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#F3E8FF] text-[#6D28D9]">
-                <ImagePlus className="size-5" />
-              </div>
-              <p className="mt-4 text-sm text-[#4B4656]">
-                Envie até 5 fotos do produto ({productImages.length}/5)
-              </p>
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                disabled={productImages.length >= 5}
-                onChange={(event) => addProductImages(event.target.files)}
-                className="mt-4 block w-full rounded-xl border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] file:mr-3 file:rounded-full file:border-0 file:bg-[#F3E8FF] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
-              />
-              <p className="mt-1 text-xs text-[#6D7280]">
-                A primeira foto será a imagem principal da vitrine. As demais aparecem na galeria da
-                página do produto.
-              </p>
-              {productImages.length ? (
-                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
-                  {productImages.map((file, index) => (
-                    <div
-                      key={`${file.name}-${index}`}
-                      className="group relative overflow-hidden rounded-xl border border-[#E9E1F1]"
-                    >
-                      <img
-                        src={URL.createObjectURL(file)}
-                        alt={`Foto do produto ${index + 1}`}
-                        className="aspect-square w-full object-cover"
-                      />
-                      {index === 0 ? (
-                        <span className="absolute left-1 top-1 rounded-full bg-[#6D28D9] px-2 py-0.5 text-[10px] font-semibold text-white">
-                          Principal
-                        </span>
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => removeProductImage(index)}
-                        aria-label={`Remover foto ${index + 1}`}
-                        className="absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
+            <div className="mt-5">
+              <MediaGallery items={mediaImages} onChange={setMediaImages} />
             </div>
           </div>
 
@@ -424,22 +601,23 @@ function NewProductPage() {
           </div>
 
           <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
+            <h2 className="text-lg font-semibold text-[#1D1921]">Variantes</h2>
+            <div className="mt-5">
+              <VariantsSection
+                initialEnabled={false}
+                initialOptions={[]}
+                initialVariants={[]}
+                productName={form.name.trim() || "Novo produto"}
+                productPrice={Number(form.price || 0)}
+                gallery={galleryUrls}
+                onData={setVariantsData}
+              />
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
             <h2 className="text-lg font-semibold text-[#1D1921]">Descrição</h2>
             <div className="mt-5 space-y-4">
-              <div>
-                <Label htmlFor="shortDescription">Descrição curta</Label>
-                <textarea
-                  id="shortDescription"
-                  value={form.shortDescription}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, shortDescription: e.target.value }))
-                  }
-                  rows={3}
-                  className="mt-2 w-full rounded-xl border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
-                  placeholder="Resumo do produto para a vitrine"
-                />
-              </div>
-
               <div>
                 <Label>Descrição completa</Label>
                 <DescriptionEditor
@@ -461,8 +639,8 @@ function NewProductPage() {
                   type="file"
                   accept="image/*"
                   multiple
-                  disabled={descriptionImages.length >= 4}
-                  onChange={(event) => addDescriptionImages(event.target.files)}
+                  disabled={descriptionImages.length >= 4 || processingDescriptionImages}
+                  onChange={(event) => void addDescriptionImages(event.target.files)}
                   className="mt-2 block w-full rounded-xl border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] file:mr-3 file:rounded-full file:border-0 file:bg-[#F3E8FF] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
                 />
                 <p className="mt-1 text-xs text-[#6D7280]">
@@ -584,15 +762,97 @@ function NewProductPage() {
         </div>
       </div>
 
-      <div className="mt-8 flex flex-wrap items-center justify-end gap-3 border-t border-[#E9E1F1] pt-6">
-        <Button variant="outline" className="rounded-full" onClick={goBackToList}>
-          Cancelar
-        </Button>
-        <Button className="rounded-full" onClick={() => void handleSave()} disabled={saving}>
-          <Save className="size-4" />
-          {saving ? "Salvando..." : "Salvar produto"}
-        </Button>
+      <div className="mt-8">
+        <SeoSection
+          name={form.name}
+          description={form.description}
+          slug={form.slug || slugValue}
+          seoTitle={form.seoTitle}
+          seoDescription={form.seoDescription}
+          titleTouched={form.seoTitleTouched}
+          descriptionTouched={form.seoDescriptionTouched}
+          onTitleChange={(value) =>
+            setForm((prev) => ({ ...prev, seoTitle: value, seoTitleTouched: true }))
+          }
+          onDescriptionChange={(value) =>
+            setForm((prev) => ({ ...prev, seoDescription: value, seoDescriptionTouched: true }))
+          }
+          onRestoreTitle={() =>
+            setForm((prev) => ({ ...prev, seoTitle: "", seoTitleTouched: false }))
+          }
+          onRestoreDescription={() =>
+            setForm((prev) => ({ ...prev, seoDescription: "", seoDescriptionTouched: false }))
+          }
+          onSlugChange={(value) => setForm((prev) => ({ ...prev, slug: value }))}
+        />
       </div>
+
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E9E1F1] pt-6">
+        <div className="flex flex-wrap items-center gap-3">
+          {draftHydrated && (
+            <span className="inline-flex items-center gap-1.5 text-xs text-[#6B5872]">
+              {draftStatus === "saving" ? (
+                <>
+                  <Hourglass className="size-3.5 animate-spin" />
+                  Salvando rascunho...
+                </>
+              ) : draftStatus === "error" ? (
+                <>
+                  <X className="size-3.5 text-red-600" />
+                  Não foi possível salvar o rascunho
+                </>
+              ) : (
+                <>
+                  <Check className="size-3.5 text-green-600" />
+                  Rascunho salvo automaticamente
+                </>
+              )}
+            </span>
+          )}
+          {draftHydrated && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={() => setDiscardOpen(true)}
+            >
+              <Trash2 className="size-3.5" />
+              Descartar rascunho
+            </Button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="outline" className="rounded-full" onClick={goBackToList}>
+            Cancelar
+          </Button>
+          <Button className="rounded-full" onClick={() => void handleSave()} disabled={saving}>
+            <Save className="size-4" />
+            {saving ? "Salvando..." : "Salvar produto"}
+          </Button>
+        </div>
+      </div>
+
+      <Dialog open={discardOpen} onOpenChange={setDiscardOpen}>
+        <DialogContent className="max-w-md">
+          <DialogTitle>Descartar rascunho?</DialogTitle>
+          <p className="text-sm text-[#6B5872]">
+            Todo o progresso não salvo (formulário, variantes e mídias) será perdido. Esta ação não
+            pode ser desfeita.
+          </p>
+          <div className="mt-4 flex justify-end gap-3">
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={() => setDiscardOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button variant="destructive" className="rounded-full" onClick={handleDiscardDraft}>
+              Sim, descartar
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </AdminLayout>
   );
 }

@@ -1,7 +1,13 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ProductCard } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
-import { getBestSellers, getProductsByCategorySlug, getPublicCategories } from "@/lib/catalog-db";
+import {
+  getBestSellers,
+  getNovelties,
+  getOffers,
+  getProductsByCategorySlug,
+  getPublicCategories,
+} from "@/lib/catalog-db";
 import type { Product } from "@/lib/catalog";
 
 export const Route = createFileRoute("/categoria/$slug")({
@@ -18,6 +24,22 @@ export const Route = createFileRoute("/categoria/$slug")({
         image: null,
       };
       items = await getBestSellers();
+    } else if (params.slug === "novidades") {
+      category = {
+        slug: "novidades",
+        name: "Novidades",
+        description: "Os lançamentos que acabaram de chegar.",
+        image: null,
+      };
+      items = await getNovelties();
+    } else if (params.slug === "ofertas") {
+      category = {
+        slug: "ofertas",
+        name: "Ofertas",
+        description: "Aproveite nossas melhores ofertas.",
+        image: null,
+      };
+      items = await getOffers();
     } else {
       items = await getProductsByCategorySlug(params.slug);
       if (!category) throw notFound();
@@ -85,14 +107,18 @@ function CategoryPage() {
 
       {items.length ? (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {items.map((p) => (
-            <ProductCard key={p.slug} product={p} />
+          {items.map((p, index) => (
+            <ProductCard key={p.slug} product={p} priority={index === 0} />
           ))}
         </div>
       ) : (
         <div className="rounded-2xl border border-border bg-card p-12 text-center">
           <p className="text-sm text-muted-foreground">
-            Ainda não temos produtos nesta categoria. Volte em breve.
+            {category.slug === "novidades"
+              ? "Ainda não temos novidades disponíveis. Volte em breve."
+              : category.slug === "ofertas"
+                ? "Ainda não temos ofertas disponíveis. Volte em breve."
+                : "Ainda não temos produtos nesta categoria. Volte em breve."}
           </p>
           <Button asChild variant="outline" className="mt-6">
             <Link to="/produtos">Ver todos os produtos</Link>

@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Star } from "lucide-react";
-import { MediaSlot } from "@/components/MediaSlot";
 import { cn } from "@/lib/utils";
+import { getPublishedReviews } from "@/lib/reviews-db";
 
 export const Route = createFileRoute("/avaliacoes")({
+  loader: async () => getPublishedReviews(),
   head: () => ({
     meta: [
       { title: "Avaliações de clientes — Flor Leve" },
@@ -17,57 +18,6 @@ export const Route = createFileRoute("/avaliacoes")({
   }),
   component: ReviewsPage,
 });
-
-const reviews = [
-  {
-    name: "Ana P.",
-    rating: 5,
-    title: "Meu cabelo agradeceu",
-    text: "Uso a máscara há um mês e a diferença nas pontas é visível. Cheiro leve, não pesa.",
-    date: "há 3 dias",
-    media: 2,
-  },
-  {
-    name: "Camila R.",
-    rating: 5,
-    title: "Entrega rápida",
-    text: "Pedido chegou antes do prazo e muito bem embalado. Já virei cliente.",
-    date: "há 1 semana",
-    media: 1,
-  },
-  {
-    name: "Juliana M.",
-    rating: 4,
-    title: "Ótimo custo-benefício",
-    text: "O sérum rende bastante. Só senti falta de uma versão maior do frasco.",
-    date: "há 2 semanas",
-    media: 0,
-  },
-  {
-    name: "Bruna L.",
-    rating: 5,
-    title: "Kit perfeito de presente",
-    text: "Comprei para minha irmã e a embalagem é linda. Ela amou o aroma.",
-    date: "há 3 semanas",
-    media: 3,
-  },
-  {
-    name: "Marina S.",
-    rating: 5,
-    title: "Atendimento atencioso",
-    text: "Tive dúvida sobre qual produto escolher e me responderam no mesmo dia.",
-    date: "há 1 mês",
-    media: 0,
-  },
-  {
-    name: "Rafaela T.",
-    rating: 4,
-    title: "Recomendo",
-    text: "As presilhas seguram bem sem marcar. Já quero comprar outro par.",
-    date: "há 1 mês",
-    media: 2,
-  },
-];
 
 function Stars({ rating }: { rating: number }) {
   return (
@@ -84,7 +34,10 @@ function Stars({ rating }: { rating: number }) {
 }
 
 function ReviewsPage() {
-  const average = (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1);
+  const reviews = Route.useLoaderData();
+  const average = reviews.length
+    ? (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1)
+    : "0";
 
   return (
     <div className="container-page py-10">
@@ -92,44 +45,44 @@ function ReviewsPage() {
         <p className="eyebrow">Quem comprou</p>
         <h1 className="mt-1 text-4xl">Avaliações</h1>
         <p className="mt-3 text-sm text-muted-foreground">
-          Nota média {average.replace(".", ",")} com base em {reviews.length} avaliações publicadas.
+          {reviews.length
+            ? `Nota média ${average.replace(".", ",")} com base em ${reviews.length} avaliações publicadas.`
+            : "Ainda não há avaliações publicadas."}
         </p>
       </header>
 
-      <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {reviews.map((r) => (
-          <article
-            key={r.name + r.title}
-            className="flex flex-col rounded-2xl border border-border bg-card p-6 shadow-soft"
-          >
-            <Stars rating={r.rating} />
-            <h2 className="mt-3 text-lg">{r.title}</h2>
-            <p className="mt-2 flex-1 text-sm text-muted-foreground">{r.text}</p>
+      {reviews.length ? (
+        <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {reviews.map((r) => (
+            <article
+              key={r.id}
+              className="flex flex-col rounded-2xl border border-border bg-card p-6 shadow-soft"
+            >
+              <Stars rating={r.rating} />
+              <h2 className="mt-3 text-base font-medium text-[#1D1921]">{r.productName}</h2>
+              <p className="mt-2 flex-1 text-sm text-muted-foreground">
+                {r.comment || "Sem comentário."}
+              </p>
 
-            {r.media > 0 ? (
-              // Empty reserved areas for customer photos/videos
-              <div className="mt-4 flex gap-2">
-                {Array.from({ length: r.media }).map((_, i) => (
-                  <div key={i} className="w-20">
-                    <MediaSlot ratio={1} rounded="lg" />
-                  </div>
-                ))}
-              </div>
-            ) : null}
-
-            <footer className="mt-4 flex items-center gap-3 border-t border-border pt-4">
-              {/* Empty reserved area for the customer avatar */}
-              <div className="size-9 shrink-0">
-                <MediaSlot ratio={1} rounded="full" />
-              </div>
-              <div className="text-xs">
-                <p className="font-medium">{r.name}</p>
-                <p className="text-muted-foreground">Compra verificada · {r.date}</p>
-              </div>
-            </footer>
-          </article>
-        ))}
-      </div>
+              <footer className="mt-4 flex items-center gap-3 border-t border-border pt-4">
+                <div className="size-9 rounded-full bg-[#F6F1FB] text-center text-xs font-semibold leading-9 text-[#6D28D9]">
+                  {r.customerName.slice(0, 1).toUpperCase()}
+                </div>
+                <div className="text-xs">
+                  <p className="font-medium">{r.customerName}</p>
+                  <p className="text-muted-foreground">
+                    {new Date(r.createdAt).toLocaleDateString("pt-BR")}
+                  </p>
+                </div>
+              </footer>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-10 rounded-2xl border border-dashed border-[#E3DCEB] bg-[#FFFDFC] p-10 text-center text-sm text-muted-foreground">
+          Quando os clientes publicarem avaliações, elas aparecerão aqui.
+        </p>
+      )}
     </div>
   );
 }

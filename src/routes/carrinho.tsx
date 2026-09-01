@@ -5,7 +5,7 @@ import { MediaSlot } from "@/components/MediaSlot";
 import { Button } from "@/components/ui/button";
 import { formatPrice, installment, type Product } from "@/lib/catalog";
 import { getPublicProducts } from "@/lib/catalog-db";
-import { useStore } from "@/lib/store";
+import { useStore, type CartLine } from "@/lib/store";
 
 export const Route = createFileRoute("/carrinho")({
   head: () => ({
@@ -29,32 +29,31 @@ export const Route = createFileRoute("/carrinho")({
 
 const FREE_SHIPPING = 199;
 
-type ResolvedItem = { product: Product; qty: number };
+type ResolvedItem = { product: Product; line: CartLine };
 
 function CartPage() {
   const loader = Route.useLoaderData();
   const { cart, setQty, removeFromCart, clearCart } = useStore();
+  const navigate = Route.useNavigate();
 
   const items: ResolvedItem[] = cart
     .map((line) => {
       const product = loader.products.find((p) => p.slug === line.slug);
-      return product ? { product, qty: line.qty } : null;
+      return product ? { product, line } : null;
     })
     .filter((v): v is ResolvedItem => v !== null);
 
-  const subtotal = items.reduce((sum, i) => sum + i.product.price * i.qty, 0);
+  const itemPrice = (item: ResolvedItem) => item.line.variantPrice ?? item.product.price;
+  const subtotal = items.reduce((sum, i) => sum + itemPrice(i) * i.line.qty, 0);
   const shipping = subtotal >= FREE_SHIPPING || subtotal === 0 ? 0 : 24.9;
   const total = subtotal + shipping;
 
-  const firstCheckoutUrl = items[0]?.product.checkoutUrl ?? null;
-
   function handleCheckout() {
-    if (!firstCheckoutUrl) {
-      toast.error("Este produto ainda não possui link de checkout configurado.");
+    if (items.length === 0) {
+      toast.error("Sua sacola está vazia.");
       return;
     }
-    window.open(firstCheckoutUrl, "_blank", "noopener,noreferrer");
-    toast.success("Enviando para o checkout...");
+    navigate({ to: "/checkout" });
   }
 
   return (
@@ -74,17 +73,19 @@ function CartPage() {
       ) : (
         <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_22rem]">
           <ul className="space-y-4">
-            {items.map(({ product, qty }) => (
+            {items.map(({ product, line }) => (
               <li
-                key={product.slug}
+                key={`${product.slug}-${line.variantId ?? "default"}`}
                 className="flex gap-4 rounded-2xl border border-border bg-card p-4 shadow-soft"
               >
                 <div className="w-24 shrink-0 sm:w-28">
                   <MediaSlot
                     ratio={1}
                     rounded="lg"
-                    imageSrc={product.image ?? "/banner-01-home.png"}
+                    imageSrc={product.image || undefined}
                     alt={product.name}
+                    fit="contain"
+                    className="!bg-white"
                   />
                 </div>
 
@@ -96,23 +97,31 @@ function CartPage() {
                   >
                     {product.name}
                   </Link>
-                  <p className="mt-1 text-xs text-muted-foreground">{installment(product.price)}</p>
+                  {line.variantTitle ? (
+                    <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+                      {line.variantTitle}
+                      {line.variantSku ? ` · ${line.variantSku}` : ""}
+                    </p>
+                  ) : null}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {installment(itemPrice({ product, line }))}
+                  </p>
 
                   <div className="mt-auto flex flex-wrap items-center gap-3 pt-3">
                     <div className="flex items-center rounded-full border border-border">
                       <button
                         type="button"
                         aria-label="Diminuir quantidade"
-                        onClick={() => setQty(product.slug, qty - 1)}
+                        onClick={() => setQty(product.slug, line.qty - 1, line.variantId)}
                         className="grid size-9 place-items-center rounded-full hover:bg-accent"
                       >
                         <Minus className="size-4" />
                       </button>
-                      <span className="w-8 text-center text-sm">{qty}</span>
+                      <span className="w-8 text-center text-sm">{line.qty}</span>
                       <button
                         type="button"
                         aria-label="Aumentar quantidade"
-                        onClick={() => setQty(product.slug, qty + 1)}
+                        onClick={() => setQty(product.slug, line.qty + 1, line.variantId)}
                         className="grid size-9 place-items-center rounded-full hover:bg-accent"
                       >
                         <Plus className="size-4" />
@@ -122,7 +131,7 @@ function CartPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        removeFromCart(product.slug);
+                        removeFromCart(product.slug, line.variantId);
                         toast("Produto removido da sacola");
                       }}
                       className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-destructive"
@@ -131,7 +140,7 @@ function CartPage() {
                     </button>
 
                     <p className="ml-auto text-base font-semibold">
-                      {formatPrice(product.price * qty)}
+                      {formatPrice(itemPrice({ product, line }) * line.qty)}
                     </p>
                   </div>
                 </div>
@@ -172,19 +181,9 @@ function CartPage() {
               </p>
             ) : null}
 
-            <Button
-              className="mt-6 w-full"
-              size="lg"
-              disabled={!firstCheckoutUrl}
-              onClick={handleCheckout}
-            >
+            <Button className="mt-6 w-full" size="lg" onClick={handleCheckout}>
               Finalizar compra
             </Button>
-            {!firstCheckoutUrl ? (
-              <p className="mt-2 text-center text-xs text-muted-foreground">
-                Cadastre o link de checkout (Kaiross) nos produtos para finalizar.
-              </p>
-            ) : null}
             <Button asChild variant="outline" className="mt-3 w-full">
               <Link to="/produtos">Continuar comprando</Link>
             </Button>

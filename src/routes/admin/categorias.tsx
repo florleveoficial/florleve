@@ -1,18 +1,42 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ImagePlus,
+  Link2,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { AdminLayout, PageHeader, StatusBadge } from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   createProductCategory,
   deleteCategory,
+  fileToDataUrl,
   getAdminCategories,
+  normalizeCategoriesOrder,
+  reorderCategory,
+  resolveProductImageUrl,
   updateProductCategory,
 } from "@/lib/catalog-db";
+import { getErrorMessage, logUnknownError } from "@/lib/utils";
+
+const CATEGORY_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 export const Route = createFileRoute("/admin/categorias")({
   ssr: false,
@@ -33,12 +57,25 @@ function CategoriesPage() {
   const [isOpen, setIsOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<{
+    name: string;
+    slug: string;
+    description: string;
+    image_path: string;
+    sort_order: number;
+    active: boolean;
+  }>({
     name: "",
     slug: "",
     description: "",
+    image_path: "",
+    sort_order: 1,
     active: true,
   });
+  const [isImageUploading, setIsImageUploading] = useState(false);
+  const [showUrlDialog, setShowUrlDialog] = useState(false);
+  const [urlDraft, setUrlDraft] = useState("");
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const filteredData = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -53,12 +90,21 @@ function CategoriesPage() {
   }, [data, search]);
 
   const resetForm = () => {
-    setForm({ name: "", slug: "", description: "", active: true });
+    setForm({
+      name: "",
+      slug: "",
+      description: "",
+      image_path: "",
+      sort_order: 1,
+      active: true,
+    });
+    setUrlDraft("");
     setEditingId(null);
   };
 
   const openCreate = () => {
     resetForm();
+    setForm((prev) => ({ ...prev, sort_order: data.length + 1 }));
     setIsOpen(true);
   };
 
@@ -68,12 +114,63 @@ function CategoriesPage() {
       name: category.name,
       slug: category.slug,
       description: category.description ?? "",
+      image_path: category.image_path ?? "",
+      sort_order: (category.sort_order ?? 0) + 1,
       active: category.active,
     });
+    setUrlDraft("");
     setIsOpen(true);
   };
 
+  const handleSelectImage = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!CATEGORY_IMAGE_TYPES.includes(file.type)) {
+      toast.error("Formato não suportado. Use JPG, PNG, WebP ou GIF.");
+      return;
+    }
+    setIsImageUploading(true);
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      if (!dataUrl || dataUrl.startsWith("blob:")) {
+        throw new Error("Não foi possível obter uma imagem permanente.");
+      }
+      setForm((prev) => ({ ...prev, image_path: dataUrl }));
+    } catch (error) {
+      logUnknownError("category-image-upload", error);
+      toast.error(`Não foi possível enviar a imagem da categoria: ${getErrorMessage(error)}`);
+    } finally {
+      setIsImageUploading(false);
+    }
+  };
+
+  const handleAddUrl = () => {
+    const url = urlDraft.trim();
+    if (!/^https?:\/\//i.test(url)) {
+      toast.error("Informe uma URL válida começando com http:// ou https://.");
+      return;
+    }
+    setForm((prev) => ({ ...prev, image_path: url }));
+    setShowUrlDialog(false);
+    setUrlDraft("");
+  };
+
+  const handleRemoveImage = () => {
+    setForm((prev) => ({ ...prev, image_path: "" }));
+    setUrlDraft("");
+  };
+
+  const previewSrc = form.image_path
+    ? resolveProductImageUrl(form.image_path) || "/banner-01-home.png"
+    : null;
+
   const handleSave = async () => {
+    if (isImageUploading) {
+      toast.error("Aguarde o processamento da imagem antes de salvar.");
+      return;
+    }
+
     if (!form.name.trim()) {
       toast.error("Nome da categoria é obrigatório.");
       return;
@@ -94,14 +191,22 @@ function CategoriesPage() {
             .trim()
             .replace(/\s+/g, "-"),
         description: form.description.trim(),
+        image_path: form.image_path.trim() || null,
+        sort_order: Math.max(0, form.sort_order - 1),
         active: form.active,
       };
 
       if (editingId) {
+        const originalOrder = data.find((category) => category.id === editingId)?.sort_order ?? 0;
         await updateProductCategory(editingId, payload);
+        if (payload.sort_order !== originalOrder) {
+          await reorderCategory(editingId, payload.sort_order);
+        }
+        await normalizeCategoriesOrder();
         toast.success("Categoria atualizada com sucesso.");
       } else {
         await createProductCategory(payload);
+        await normalizeCategoriesOrder();
         toast.success("Categoria criada com sucesso.");
       }
 
@@ -110,8 +215,8 @@ function CategoriesPage() {
       setIsOpen(false);
       resetForm();
     } catch (error) {
-      console.error("Erro ao salvar categoria:", error);
-      toast.error("Não foi possível salvar a categoria.");
+      logUnknownError("save-category", error);
+      toast.error(`Não foi possível salvar a categoria: ${getErrorMessage(error)}`);
     } finally {
       setSaving(false);
     }
@@ -120,12 +225,25 @@ function CategoriesPage() {
   const removeCategory = async (categoryId: string) => {
     try {
       await deleteCategory(categoryId);
+      await normalizeCategoriesOrder();
       const nextRows = await getAdminCategories();
       setData(nextRows);
       toast.success("Categoria removida com sucesso.");
     } catch (error) {
-      console.error("Erro ao remover categoria:", error);
-      toast.error("Não foi possível remover a categoria.");
+      logUnknownError("remove-category", error);
+      toast.error(`Não foi possível remover a categoria: ${getErrorMessage(error)}`);
+    }
+  };
+
+  const handleReorder = async (categoryId: string, targetIndex: number) => {
+    try {
+      await reorderCategory(categoryId, targetIndex);
+      await normalizeCategoriesOrder();
+      const nextRows = await getAdminCategories();
+      setData(nextRows);
+    } catch (error) {
+      logUnknownError("reorder-category", error);
+      toast.error(`Não foi possível reordenar a categoria: ${getErrorMessage(error)}`);
     }
   };
 
@@ -161,7 +279,7 @@ function CategoriesPage() {
           <table className="min-w-full text-left text-sm">
             <thead className="bg-[#F9F6FB] text-[#5D5868]">
               <tr>
-                {["Nome", "Slug", "Descrição", "Status", "Ações"].map((header) => (
+                {["Nome", "Ordem", "Slug", "Descrição", "Status", "Ações"].map((header) => (
                   <th key={header} className="px-4 py-3 font-medium">
                     {header}
                   </th>
@@ -169,36 +287,91 @@ function CategoriesPage() {
               </tr>
             </thead>
             <tbody>
-              {filteredData.map((category) => (
-                <tr key={category.id} className="border-t border-[#F0EAF7] hover:bg-[#FAF8FC]">
-                  <td className="px-4 py-3 font-medium text-[#1D1921]">{category.name}</td>
-                  <td className="px-4 py-3 text-[#4B4656]">{category.slug}</td>
-                  <td className="px-4 py-3 text-[#4B4656] max-w-xs">
-                    {category.description || "—"}
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusBadge status={category.active ? "Ativa" : "Inativa"} />
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(category)}
-                        className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB]"
-                      >
-                        <Pencil className="size-4" />
-                      </button>
-                      <button
-                        type="button"
-                        className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB]"
-                        onClick={() => void removeCategory(category.id)}
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {filteredData.map((category) => {
+                const fullIndex = data.findIndex((item) => item.id === category.id);
+                const orderDisplay =
+                  fullIndex >= 0 ? fullIndex + 1 : (category.sort_order ?? 0) + 1;
+                return (
+                  <tr key={category.id} className="border-t border-[#F0EAF7] hover:bg-[#FAF8FC]">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        {category.image_path ? (
+                          <img
+                            src={resolveProductImageUrl(category.image_path)}
+                            alt={category.name}
+                            className="size-11 rounded-xl border border-[#F0EAF7] object-cover"
+                          />
+                        ) : (
+                          <span className="grid size-11 place-items-center rounded-xl border border-[#F0EAF7] bg-[#F7F3FB] text-[#C4B8D6]">
+                            <ImagePlus className="size-4" />
+                          </span>
+                        )}
+                        <span className="font-medium text-[#1D1921]">{category.name}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1.5">
+                        <div className="flex flex-col">
+                          <button
+                            type="button"
+                            disabled={fullIndex <= 0}
+                            onClick={() => void handleReorder(category.id, fullIndex - 1)}
+                            className="grid size-5 place-items-center rounded text-[#7D728A] hover:bg-[#F3E8FF] hover:text-[#6D28D9] disabled:opacity-30"
+                          >
+                            <ArrowUp className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={fullIndex >= data.length - 1}
+                            onClick={() => void handleReorder(category.id, fullIndex + 1)}
+                            className="grid size-5 place-items-center rounded text-[#7D728A] hover:bg-[#F3E8FF] hover:text-[#6D28D9] disabled:opacity-30"
+                          >
+                            <ArrowDown className="size-3.5" />
+                          </button>
+                        </div>
+                        <input
+                          type="number"
+                          min={1}
+                          max={data.length}
+                          value={orderDisplay}
+                          onBlur={(event) => {
+                            const target = Number(event.target.value);
+                            if (Number.isInteger(target) && target >= 1 && target <= data.length) {
+                              void handleReorder(category.id, target - 1);
+                            }
+                          }}
+                          className="w-14 rounded-lg border border-[#E9E1F1] px-2 py-1.5 text-center text-sm text-[#1D1921] focus:border-[#C4B5FD] focus:outline-none"
+                        />
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-[#4B4656]">{category.slug}</td>
+                    <td className="px-4 py-3 text-[#4B4656] max-w-xs">
+                      {category.description || "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusBadge status={category.active ? "Ativa" : "Inativa"} />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(category)}
+                          className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB]"
+                        >
+                          <Pencil className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB]"
+                          onClick={() => void removeCategory(category.id)}
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -251,6 +424,80 @@ function CategoriesPage() {
                 className="mt-2"
               />
             </div>
+            <div>
+              <Label>Imagem da categoria</Label>
+              <div className="mt-2 overflow-hidden rounded-[12px] border border-[#E9E1F1] bg-[#FAF8FC]">
+                {previewSrc ? (
+                  <img
+                    src={previewSrc}
+                    alt="Pré-visualização da categoria"
+                    className="aspect-[4/5] max-h-64 w-full object-cover"
+                  />
+                ) : (
+                  <div className="grid aspect-[4/5] max-h-64 w-full place-items-center text-[#A79EB5]">
+                    {isImageUploading ? "Enviando imagem..." : "Sem imagem"}
+                  </div>
+                )}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif"
+                  className="hidden"
+                  onChange={(event) => void handleSelectImage(event)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="rounded-full"
+                  disabled={isImageUploading || saving}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <ImagePlus className="size-4" />
+                  {isImageUploading ? "Enviando..." : "Escolher imagem"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="rounded-full"
+                  disabled={saving}
+                  onClick={() => setShowUrlDialog(true)}
+                >
+                  <Link2 className="size-4" />
+                  Adicionar por URL
+                </Button>
+                {form.image_path ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="rounded-full text-red-600 hover:bg-red-50 hover:text-red-700"
+                    disabled={saving}
+                    onClick={handleRemoveImage}
+                  >
+                    <X className="size-4" />
+                    Remover imagem
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="category-order">Ordem</Label>
+              <Input
+                id="category-order"
+                type="number"
+                min={1}
+                max={data.length}
+                value={form.sort_order}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    sort_order: Number(event.target.value) || prev.sort_order,
+                  }))
+                }
+                className="mt-2 w-24"
+              />
+            </div>
             <label className="flex items-center gap-2 text-sm text-[#4B4656]">
               <input
                 type="checkbox"
@@ -274,11 +521,56 @@ function CategoriesPage() {
               type="button"
               className="rounded-full"
               onClick={() => void handleSave()}
-              disabled={saving}
+              disabled={saving || isImageUploading}
             >
               {saving ? "Salvando..." : editingId ? "Salvar" : "Cadastrar"}
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showUrlDialog} onOpenChange={setShowUrlDialog}>
+        <DialogContent className="max-w-md rounded-[24px] border-[#E9E1F1] bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-semibold text-[#1D1921]">
+              Adicionar por URL
+            </DialogTitle>
+            <DialogDescription className="text-sm text-[#6D7280]">
+              Informe a URL da imagem da categoria.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4">
+            <Label htmlFor="category-image-url">URL da imagem</Label>
+            <Input
+              id="category-image-url"
+              type="url"
+              placeholder="https://..."
+              value={urlDraft}
+              onChange={(event) => setUrlDraft(event.target.value)}
+              className="mt-2"
+            />
+          </div>
+          <DialogFooter className="mt-6 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-full"
+              onClick={() => {
+                setShowUrlDialog(false);
+                setUrlDraft("");
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              className="rounded-full"
+              disabled={!urlDraft.trim()}
+              onClick={handleAddUrl}
+            >
+              Adicionar
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </AdminLayout>

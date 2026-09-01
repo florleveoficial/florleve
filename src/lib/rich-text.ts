@@ -31,6 +31,7 @@ const ALLOWED_TAGS = [
 const ALLOWED_ATTR = [
   "src",
   "srcset",
+  "sizes",
   "alt",
   "title",
   "href",
@@ -38,6 +39,8 @@ const ALLOWED_ATTR = [
   "rel",
   "width",
   "height",
+  "loading",
+  "decoding",
   "class",
   "align",
   "colspan",
@@ -55,6 +58,10 @@ async function sanitizeInBrowser(html: string) {
         const rel = node.getAttribute("rel") ?? "";
         node.setAttribute("rel", [rel, "noopener", "noreferrer"].filter(Boolean).join(" "));
       }
+      if (node.tagName === "IMG") {
+        node.setAttribute("loading", "lazy");
+        node.setAttribute("decoding", "async");
+      }
     });
   }
   return DOMPurify.sanitize(html, {
@@ -71,7 +78,7 @@ async function sanitizeOnServer(html: string) {
     allowedTags: ALLOWED_TAGS,
     allowedAttributes: {
       a: ["href", "target", "rel", "title"],
-      img: ["src", "alt", "title", "width", "height"],
+      img: ["src", "srcset", "sizes", "alt", "title", "width", "height", "loading", "decoding"],
       "*": ["class", "align", "colspan", "rowspan"],
     },
     allowedSchemes: ["http", "https", "mailto", "tel", "data"],
@@ -80,6 +87,10 @@ async function sanitizeOnServer(html: string) {
       a: (_tagName, attribs) => ({
         tagName: "a",
         attribs: { ...attribs, rel: "noopener noreferrer" },
+      }),
+      img: (_tagName, attribs) => ({
+        tagName: "img",
+        attribs: { ...attribs, loading: "lazy", decoding: "async" },
       }),
     },
   });

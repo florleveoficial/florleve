@@ -5,12 +5,14 @@ import { z } from "zod";
 import { ProductCard } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { searchProducts } from "@/lib/catalog";
+import { searchCatalogProducts } from "@/lib/catalog-db";
 
 const searchSchema = z.object({ q: z.string().optional() });
 
 export const Route = createFileRoute("/busca")({
   validateSearch: searchSchema,
+  loaderDeps: ({ search }) => ({ q: search.q ?? "" }),
+  loader: ({ deps }) => searchCatalogProducts(deps.q),
   head: () => ({
     meta: [
       { title: "Buscar produtos — Flor Leve" },
@@ -30,7 +32,7 @@ function SearchPage() {
   const { q } = Route.useSearch();
   const navigate = useNavigate();
   const [term, setTerm] = useState(q ?? "");
-  const results = searchProducts(q ?? "");
+  const results = Route.useLoaderData();
 
   return (
     <div className="container-page py-10">
@@ -81,8 +83,8 @@ function SearchPage() {
 
       {results.length ? (
         <div className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {results.map((p) => (
-            <ProductCard key={p.slug} product={p} />
+          {results.map((p, index) => (
+            <ProductCard key={p.slug} product={p} priority={index === 0} />
           ))}
         </div>
       ) : null}

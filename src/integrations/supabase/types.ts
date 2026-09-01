@@ -144,6 +144,7 @@ export type Database = {
           description: string | null;
           description_images: Json | null;
           free_shipping: boolean | null;
+          has_variants: boolean;
           id: string;
           installments: number | null;
           is_available: boolean | null;
@@ -178,6 +179,7 @@ export type Database = {
           description?: string | null;
           description_images?: Json | null;
           free_shipping?: boolean | null;
+          has_variants?: boolean;
           id?: string;
           installments?: number | null;
           is_available?: boolean | null;
@@ -212,6 +214,7 @@ export type Database = {
           description?: string | null;
           description_images?: Json | null;
           free_shipping?: boolean | null;
+          has_variants?: boolean;
           id?: string;
           installments?: number | null;
           is_available?: boolean | null;
@@ -248,41 +251,138 @@ export type Database = {
       };
       product_variants: {
         Row: {
+          barcode: string | null;
           compare_at_price: number | null;
+          cost: number | null;
           created_at: string;
+          height: number | null;
           id: string;
+          image_url: string | null;
+          is_active: boolean;
+          length: number | null;
           option_values: Json | null;
+          position: number;
           price: number | null;
           product_id: string;
           sku: string | null;
           stock: number | null;
+          title: string | null;
           updated_at: string;
+          weight: number | null;
+          width: number | null;
         };
         Insert: {
+          barcode?: string | null;
           compare_at_price?: number | null;
+          cost?: number | null;
           created_at?: string;
+          height?: number | null;
           id?: string;
+          image_url?: string | null;
+          is_active?: boolean;
+          length?: number | null;
           option_values?: Json | null;
+          position?: number;
           price?: number | null;
           product_id: string;
           sku?: string | null;
           stock?: number | null;
+          title?: string | null;
           updated_at?: string;
+          weight?: number | null;
+          width?: number | null;
         };
         Update: {
+          barcode?: string | null;
           compare_at_price?: number | null;
+          cost?: number | null;
           created_at?: string;
+          height?: number | null;
           id?: string;
+          image_url?: string | null;
+          is_active?: boolean;
+          length?: number | null;
           option_values?: Json | null;
+          position?: number;
           price?: number | null;
           product_id?: string;
           sku?: string | null;
           stock?: number | null;
+          title?: string | null;
           updated_at?: string;
+          weight?: number | null;
+          width?: number | null;
         };
         Relationships: [
           {
             foreignKeyName: "product_variants_product_id_fkey";
+            columns: ["product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      product_option_values: {
+        Row: {
+          created_at: string;
+          id: string;
+          option_id: string;
+          position: number;
+          value: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          option_id: string;
+          position?: number;
+          value: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          option_id?: string;
+          position?: number;
+          value?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "product_option_values_option_id_fkey";
+            columns: ["option_id"];
+            isOneToOne: false;
+            referencedRelation: "product_options";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      product_options: {
+        Row: {
+          created_at: string;
+          id: string;
+          name: string;
+          position: number;
+          product_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          name: string;
+          position?: number;
+          product_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          name?: string;
+          position?: number;
+          product_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "product_options_product_id_fkey";
             columns: ["product_id"];
             isOneToOne: false;
             referencedRelation: "products";
@@ -319,6 +419,39 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [];
+      };
+      variant_option_values: {
+        Row: {
+          id: string;
+          option_value_id: string;
+          variant_id: string;
+        };
+        Insert: {
+          id?: string;
+          option_value_id: string;
+          variant_id: string;
+        };
+        Update: {
+          id?: string;
+          option_value_id?: string;
+          variant_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "variant_option_values_option_value_id_fkey";
+            columns: ["option_value_id"];
+            isOneToOne: false;
+            referencedRelation: "product_option_values";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "variant_option_values_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "product_variants";
+            referencedColumns: ["id"];
+          },
+        ];
       };
     };
     Views: {

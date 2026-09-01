@@ -7,7 +7,13 @@ import { discountPercent, formatPrice, installment, type Product } from "@/lib/c
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-export function ProductCard({ product }: { product: Product }) {
+export function ProductCard({
+  product,
+  priority = false,
+}: {
+  product: Product;
+  priority?: boolean;
+}) {
   const { addToCart, toggleFavorite, isFavorite } = useStore();
   const discount = discountPercent(product.price, product.oldPrice ?? undefined);
   const favorite = isFavorite(product.slug);
@@ -24,9 +30,13 @@ export function ProductCard({ product }: { product: Product }) {
           <MediaSlot
             ratio={1}
             rounded="none"
-            imageSrc={product.image ?? "/banner-01-home.png"}
+            imageSrc={product.image ?? undefined}
             alt={product.name}
-            className="border-0 border-b border-[#F1ECF8] transition-transform duration-300 group-hover:scale-[1.02]"
+            fit="contain"
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "auto"}
+            imageClassName="p-3"
+            className="!bg-white border-0 border-b border-[#F1ECF8] transition-transform duration-300 group-hover:scale-[1.02]"
           />
         </Link>
 
@@ -84,16 +94,10 @@ export function ProductCard({ product }: { product: Product }) {
         <Button
           className="mt-3 w-full"
           disabled={product.isAvailable === false}
-          onClick={
-            product.checkoutUrl
-              ? () => {
-                  window.open(product.checkoutUrl as string, "_blank", "noopener,noreferrer");
-                }
-              : () => {
-                  addToCart(product.slug);
-                  toast.success("Produto adicionado à sacola");
-                }
-          }
+          onClick={() => {
+            addToCart(product.slug);
+            toast.success("Produto adicionado à sacola");
+          }}
         >
           <ShoppingBag className="size-4" />
           {product.isAvailable === false ? "Indisponível" : "Comprar"}

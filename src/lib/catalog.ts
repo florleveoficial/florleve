@@ -5,7 +5,44 @@ export type Category = {
   image?: string | null;
 };
 
+export type ProductVariantOptionValue = {
+  id: string;
+  value: string;
+};
+
+export type ProductVariantOption = {
+  id: string;
+  name: string;
+  values: ProductVariantOptionValue[];
+};
+
+export type ProductVariant = {
+  id: string;
+  title: string;
+  optionValueIds: string[];
+  optionValues: string[];
+  sku: string | null;
+  barcode: string | null;
+  price: number | null;
+  compareAtPrice: number | null;
+  cost: number | null;
+  stock: number;
+  imageUrl: string | null;
+  weight: number | null;
+  length: number | null;
+  width: number | null;
+  height: number | null;
+  isActive: boolean;
+  position: number;
+};
+
+export type ProductVariantsData = {
+  options: ProductVariantOption[];
+  variants: ProductVariant[];
+};
+
 export type Product = {
+  id: string;
   slug: string;
   name: string;
   category: string;
@@ -21,13 +58,16 @@ export type Product = {
   featured?: boolean | null;
   shortDescription: string;
   description: string;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   descriptionImages?: string[];
   details: string[];
   howToUse: string;
   galleryCount: number;
-  checkoutUrl?: string | null;
   isAvailable?: boolean | null;
   soldCount?: number | null;
+  hasVariants?: boolean | null;
+  variants?: ProductVariantsData | null;
 };
 
 export const categories: Category[] = [
@@ -80,6 +120,7 @@ export const categoryImageMap: Record<string, string> = {
 
 export const products: Product[] = [
   {
+    id: "11111111-1111-1111-1111-111111111111",
     slug: "mascara-hidratacao-flor-leve",
     name: "Máscara de Hidratação Intensa",
     category: "cabelo",
@@ -97,6 +138,7 @@ export const products: Product[] = [
     galleryCount: 4,
   },
   {
+    id: "22222222-2222-2222-2222-222222222222",
     slug: "oleo-finalizador-brilho",
     name: "Óleo Finalizador Brilho Suave",
     category: "cabelo",
@@ -113,6 +155,7 @@ export const products: Product[] = [
     galleryCount: 4,
   },
   {
+    id: "33333333-3333-3333-3333-333333333333",
     slug: "kit-escova-madeira",
     name: "Kit Escova de Madeira",
     category: "acessorios",
@@ -128,6 +171,7 @@ export const products: Product[] = [
     galleryCount: 3,
   },
   {
+    id: "44444444-4444-4444-4444-444444444444",
     slug: "serum-facial-vitamina-c",
     name: "Sérum Facial Vitamina C",
     category: "beleza",
@@ -144,6 +188,7 @@ export const products: Product[] = [
     galleryCount: 5,
   },
   {
+    id: "55555555-5555-5555-5555-555555555555",
     slug: "hidratante-corporal-flor",
     name: "Hidratante Corporal Flor",
     category: "beleza",
@@ -158,6 +203,7 @@ export const products: Product[] = [
     galleryCount: 4,
   },
   {
+    id: "66666666-6666-6666-6666-666666666666",
     slug: "kit-banho-relaxante",
     name: "Kit Banho Relaxante",
     category: "autocuidado",
@@ -174,6 +220,7 @@ export const products: Product[] = [
     galleryCount: 4,
   },
   {
+    id: "77777777-7777-7777-7777-777777777777",
     slug: "vela-aromatica-calma",
     name: "Vela Aromática Calma",
     category: "autocuidado",
@@ -189,6 +236,7 @@ export const products: Product[] = [
     galleryCount: 3,
   },
   {
+    id: "88888888-8888-8888-8888-888888888888",
     slug: "necessaire-compacta",
     name: "Necessaire Compacta",
     category: "organizacao",
@@ -204,6 +252,7 @@ export const products: Product[] = [
     galleryCount: 3,
   },
   {
+    id: "99999999-9999-9999-9999-999999999999",
     slug: "organizador-bancada",
     name: "Organizador de Bancada",
     category: "organizacao",
@@ -218,6 +267,7 @@ export const products: Product[] = [
     galleryCount: 3,
   },
   {
+    id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
     slug: "presilhas-suaves",
     name: "Presilhas Suaves (par)",
     category: "acessorios",
@@ -233,6 +283,7 @@ export const products: Product[] = [
     galleryCount: 3,
   },
   {
+    id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
     slug: "shampoo-suave-diario",
     name: "Shampoo Suave Diário",
     category: "cabelo",
@@ -247,6 +298,7 @@ export const products: Product[] = [
     galleryCount: 4,
   },
   {
+    id: "cccccccc-cccc-cccc-cccc-cccccccccccc",
     slug: "lenco-de-seda",
     name: "Lenço de Seda para Cabelo",
     category: "acessorios",

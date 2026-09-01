@@ -102,8 +102,8 @@ function ProductsPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {list.map((p) => (
-          <ProductCard key={p.slug} product={p} />
+        {list.map((p, index) => (
+          <ProductCard key={p.slug} product={p} priority={index === 0} />
         ))}
       </div>
     </div>

@@ -1,13 +1,28 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { getPublicProducts } from "@/lib/catalog-db";
 
-export type CartLine = { slug: string; qty: number };
+export type CartLine = {
+  slug: string;
+  qty: number;
+  variantId?: string | null;
+  variantTitle?: string | null;
+  variantSku?: string | null;
+  variantPrice?: number | null;
+};
+
+export type AddToCartVariant = {
+  id: string;
+  title: string;
+  sku: string | null;
+  price: number | null;
+};
 
 type StoreValue = {
   cart: CartLine[];
   favorites: string[];
-  addToCart: (slug: string, qty?: number) => void;
-  removeFromCart: (slug: string) => void;
-  setQty: (slug: string, qty: number) => void;
+  addToCart: (slug: string, qty?: number, variant?: AddToCartVariant) => void;
+  removeFromCart: (slug: string, variantId?: string | null) => void;
+  setQty: (slug: string, qty: number, variantId?: string | null) => void;
   clearCart: () => void;
   toggleFavorite: (slug: string) => void;
   isFavorite: (slug: string) => boolean;
@@ -35,9 +50,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    setCart(read<CartLine[]>(CART_KEY, []));
-    setFavorites(read<string[]>(FAV_KEY, []));
-    setHydrated(true);
+    let cancelled = false;
+
+    async function hydrate() {
+      const rawCart = read<CartLine[]>(CART_KEY, []);
+      const rawFavs = read<string[]>(FAV_KEY, []);
+      let cart = rawCart;
+      let favorites = rawFavs;
+
+      try {
+        const products = await getPublicProducts();
+        const valid = new Set(products.map((p) => p.slug));
+        cart = rawCart.filter((line) => valid.has(line.slug));
+        favorites = rawFavs.filter((slug) => valid.has(slug));
+      } catch {
+        // Mantém os dados como estão se não for possível validar o catálogo.
+      }
+
+      if (cancelled) return;
+      setCart(cart);
+      setFavorites(favorites);
+      setHydrated(true);
+    }
+
+    void hydrate();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -53,18 +93,44 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       cart,
       favorites,
       cartCount: cart.reduce((sum, l) => sum + l.qty, 0),
-      addToCart: (slug, qty = 1) =>
+      addToCart: (slug, qty = 1, variant) =>
         setCart((prev) => {
-          const found = prev.find((l) => l.slug === slug);
-          if (found) return prev.map((l) => (l.slug === slug ? { ...l, qty: l.qty + qty } : l));
-          return [...prev, { slug, qty }];
+          const found = prev.find(
+            (l) => l.slug === slug && (l.variantId ?? null) === (variant?.id ?? null),
+          );
+          if (found)
+            return prev.map((l) =>
+              l.slug === slug && (l.variantId ?? null) === (variant?.id ?? null)
+                ? { ...l, qty: l.qty + qty }
+                : l,
+            );
+          return [
+            ...prev,
+            variant
+              ? {
+                  slug,
+                  qty,
+                  variantId: variant.id,
+                  variantTitle: variant.title,
+                  variantSku: variant.sku,
+                  variantPrice: variant.price,
+                }
+              : { slug, qty },
+          ];
         }),
-      removeFromCart: (slug) => setCart((prev) => prev.filter((l) => l.slug !== slug)),
-      setQty: (slug, qty) =>
+      removeFromCart: (slug, variantId) =>
+        setCart((prev) =>
+          prev.filter((l) => l.slug !== slug || (l.variantId ?? null) !== (variantId ?? null)),
+        ),
+      setQty: (slug, qty, variantId) =>
         setCart((prev) =>
           qty <= 0
-            ? prev.filter((l) => l.slug !== slug)
-            : prev.map((l) => (l.slug === slug ? { ...l, qty } : l)),
+            ? prev.filter((l) => l.slug !== slug || (l.variantId ?? null) !== (variantId ?? null))
+            : prev.map((l) =>
+                l.slug === slug && (l.variantId ?? null) === (variantId ?? null)
+                  ? { ...l, qty }
+                  : l,
+              ),
         ),
       clearCart: () => setCart([]),
       toggleFavorite: (slug) =>

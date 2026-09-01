@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Heart, Menu, Search, ShoppingBag, Truck, User, X } from "lucide-react";
 
 import { Logo } from "@/components/Logo";
 import { Input } from "@/components/ui/input";
-import { categories } from "@/lib/catalog";
+import type { Category } from "@/lib/catalog";
+import { getPublicCategories } from "@/lib/catalog-db";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 
@@ -33,6 +34,13 @@ export function Header() {
 
   const [term, setTerm] = useState("");
   const [open, setOpen] = useState(false);
+  const [dbCategories, setDbCategories] = useState<Category[]>([]);
+
+  useEffect(() => {
+    getPublicCategories()
+      .then(setDbCategories)
+      .catch(() => setDbCategories([]));
+  }, []);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -191,16 +199,10 @@ export function Header() {
             </li>
 
             <li>
-              <Link to="/produtos" className="font-medium transition-colors hover:text-primary">
-                Ofertas
-              </Link>
-            </li>
-
-            <li>
               <Link
                 to="/categoria/$slug"
                 params={{
-                  slug: "mais-vendidos",
+                  slug: "novidades",
                 }}
                 className="font-medium transition-colors hover:text-primary"
               >
@@ -208,7 +210,19 @@ export function Header() {
               </Link>
             </li>
 
-            {categories.map((category) => (
+            <li>
+              <Link
+                to="/categoria/$slug"
+                params={{
+                  slug: "ofertas",
+                }}
+                className="font-medium transition-colors hover:text-primary"
+              >
+                Ofertas
+              </Link>
+            </li>
+
+            {dbCategories.map((category) => (
               <li key={category.slug}>
                 <Link
                   to="/categoria/$slug"
@@ -375,22 +389,25 @@ export function Header() {
                   </Link>
 
                   <Link
-                    to="/produtos"
-                    onClick={() => setOpen(false)}
-                    className="border-b border-[#F1ECF3] py-4 text-[15px] font-medium text-[#28232E]"
-                  >
-                    Ofertas
-                  </Link>
-
-                  <Link
                     to="/categoria/$slug"
                     params={{
-                      slug: "mais-vendidos",
+                      slug: "novidades",
                     }}
                     onClick={() => setOpen(false)}
                     className="border-b border-[#F1ECF3] py-4 text-[15px] font-medium text-[#28232E]"
                   >
                     Novidades
+                  </Link>
+
+                  <Link
+                    to="/categoria/$slug"
+                    params={{
+                      slug: "ofertas",
+                    }}
+                    onClick={() => setOpen(false)}
+                    className="border-b border-[#F1ECF3] py-4 text-[15px] font-medium text-[#28232E]"
+                  >
+                    Ofertas
                   </Link>
                 </div>
 
@@ -400,7 +417,7 @@ export function Header() {
                 </p>
 
                 <div className="flex flex-col">
-                  {categories.map((category) => (
+                  {dbCategories.map((category) => (
                     <Link
                       key={category.slug}
                       to="/categoria/$slug"

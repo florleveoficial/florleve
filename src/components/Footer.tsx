@@ -1,23 +1,97 @@
 import { Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Facebook, Instagram, MessageCircle, Music2 } from "lucide-react";
 import { Logo } from "@/components/Logo";
-import { categories } from "@/lib/catalog";
+import type { Category } from "@/lib/catalog";
+import { getPublicCategories } from "@/lib/catalog-db";
+import { getStoreSettings, type StoreSettings } from "@/lib/settings-db";
 
 export function Footer() {
+  const [settings, setSettings] = useState<StoreSettings | null>(null);
+  const [dbCategories, setDbCategories] = useState<Category[]>([]);
+
+  useEffect(() => {
+    getStoreSettings()
+      .then(setSettings)
+      .catch(() => setSettings(null));
+  }, []);
+
+  useEffect(() => {
+    getPublicCategories()
+      .then(setDbCategories)
+      .catch(() => setDbCategories([]));
+  }, []);
+
+  const storeName = settings?.storeName || "Flor Leve";
+  const socials = [
+    settings?.instagram && { href: settings.instagram, label: "Instagram", icon: Instagram },
+    settings?.tiktok && { href: settings.tiktok, label: "TikTok", icon: Music2 },
+    settings?.facebook && { href: settings.facebook, label: "Facebook", icon: Facebook },
+  ].filter(Boolean) as { href: string; label: string; icon: typeof Instagram }[];
+
   return (
-    <footer className="mt-24 bg-[#28232E] text-white">
+    <footer className="bg-[#28232E] text-white">
       <div className="container-page grid gap-10 py-14 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
         <div className="space-y-4">
-          <Logo light />
+          <Logo light loading="lazy" />
           <p className="max-w-xs text-sm text-[#D9D3DE]">
-            Flor Leve — beleza, autocuidado e rotina feminina com produtos selecionados para te
-            acompanhar todos os dias.
+            {settings?.aboutText ||
+              `${storeName} — beleza, autocuidado e rotina feminina com produtos selecionados para te acompanhar todos os dias.`}
           </p>
+
+          {socials.length ? (
+            <div className="flex gap-3 pt-1">
+              {socials.map((s) => (
+                <a
+                  key={s.label}
+                  href={s.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={s.label}
+                  className="text-[#D9D3DE] transition-colors hover:text-white"
+                >
+                  <s.icon className="size-5" />
+                </a>
+              ))}
+            </div>
+          ) : null}
+
+          {settings?.whatsapp || settings?.email ? (
+            <ul className="space-y-1 text-xs text-[#D9D3DE]">
+              {settings?.whatsapp ? (
+                <li>
+                  <a
+                    href={
+                      settings.whatsapp.startsWith("http")
+                        ? settings.whatsapp
+                        : `https://wa.me/${settings.whatsapp}`
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 transition-colors hover:text-white"
+                  >
+                    <MessageCircle className="size-3.5" /> WhatsApp
+                  </a>
+                </li>
+              ) : null}
+              {settings?.email ? (
+                <li>
+                  <a
+                    href={`mailto:${settings.email}`}
+                    className="transition-colors hover:text-white"
+                  >
+                    {settings.email}
+                  </a>
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
         </div>
 
         <nav aria-label="Categorias" className="space-y-3">
           <h3 className="text-sm font-semibold text-white">Categorias</h3>
           <ul className="space-y-2 text-sm text-[#D9D3DE]">
-            {categories.map((c) => (
+            {dbCategories.map((c) => (
               <li key={c.slug}>
                 <Link
                   to="/categoria/$slug"
@@ -120,7 +194,9 @@ export function Footer() {
 
       <div className="border-t border-white/10">
         <div className="container-page flex flex-col items-center justify-between gap-2 py-6 text-xs text-[#D9D3DE] sm:flex-row">
-          <p>© {new Date().getFullYear()} Flor Leve. Todos os direitos reservados.</p>
+          <p>
+            © {new Date().getFullYear()} {storeName}. Todos os direitos reservados.
+          </p>
           <p>Feito com cuidado, no seu tempo.</p>
         </div>
       </div>
