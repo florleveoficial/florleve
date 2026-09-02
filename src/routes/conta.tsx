@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { Heart, LogOut, MapPin, Package, ShieldCheck, User } from "lucide-react";
+import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { Check, Heart, LogOut, MapPin, Package, ShieldCheck, Truck, User } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
@@ -563,7 +563,15 @@ const TABS = [
 
 function AccountArea() {
   const { displayName, user, signOut, isAdmin } = useAuth();
-  const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("pedidos");
+  const showingOrderDetails = useRouterState({
+    select: (state) => state.matches.some((match) => match.routeId === "/conta/pedidos/$id"),
+  });
+  const [tab, setTab] = useState<(typeof TABS)[number]["key"]>(() => {
+    const requestedTab = new URLSearchParams(window.location.search).get("tab");
+    return TABS.some(({ key }) => key === requestedTab)
+      ? (requestedTab as (typeof TABS)[number]["key"])
+      : "pedidos";
+  });
 
   return (
     <div className="grid gap-8 lg:grid-cols-[240px_1fr]">
@@ -592,64 +600,313 @@ function AccountArea() {
       </aside>
 
       <section className="rounded-3xl border border-border bg-card p-6 sm:p-8">
-        <h1 className="font-display text-2xl">Olá, {displayName}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{user?.email}</p>
-        {isAdmin ? (
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <div className="inline-flex items-center rounded-full border border-[#C4B5FD] bg-[#F5F3FF] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6D28D9]">
-              Acesso admin
-            </div>
-            <Button asChild size="sm" className="rounded-full">
-              <Link to="/admin">Entrar na área admin</Link>
-            </Button>
-          </div>
-        ) : null}
+        {showingOrderDetails ? (
+          <Outlet />
+        ) : (
+          <>
+            <h1 className="font-display text-2xl">Olá, {displayName}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Acompanhe seus pedidos e consulte as informações da sua conta.
+            </p>
+            {isAdmin ? (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <div className="inline-flex items-center rounded-full border border-[#C4B5FD] bg-[#F5F3FF] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6D28D9]">
+                  Acesso admin
+                </div>
+                <Button asChild size="sm" className="rounded-full">
+                  <Link to="/admin">Entrar na área admin</Link>
+                </Button>
+              </div>
+            ) : null}
 
-        <div className="mt-8">
-          {tab === "pedidos" ? (
-            <div className="space-y-3">
-              <h2 className="font-display text-lg">Meus pedidos</h2>
-              <p className="text-sm text-muted-foreground">
-                Você ainda não tem pedidos por aqui. Assim que finalizar uma compra, ela aparece
-                nesta lista.
-              </p>
-              <Button asChild className="rounded-full">
-                <Link to="/produtos">Ver produtos</Link>
-              </Button>
+            <div className="mt-8">
+              {tab === "pedidos" ? <CustomerOrders userId={user?.id ?? null} /> : null}
+              {tab === "dados" ? (
+                <div className="space-y-4">
+                  <h2 className="font-display text-lg">Meus dados</h2>
+                  <DataSection />
+                </div>
+              ) : null}
+              {tab === "enderecos" && user ? (
+                <div className="space-y-4">
+                  <h2 className="font-display text-lg">Endereços</h2>
+                  <AddressesSection userId={user.id} />
+                </div>
+              ) : null}
+              {tab === "favoritos" ? (
+                <div className="space-y-3">
+                  <h2 className="font-display text-lg">Favoritos</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Seus favoritos ficam salvos neste navegador e serão vinculados à sua conta em
+                    breve.
+                  </p>
+                  <Button asChild variant="outline" className="rounded-full">
+                    <Link to="/favoritos">Ver meus favoritos</Link>
+                  </Button>
+                </div>
+              ) : null}
+              {tab === "senha" ? (
+                <div className="space-y-4">
+                  <h2 className="font-display text-lg">Alterar senha</h2>
+                  <PasswordSection />
+                </div>
+              ) : null}
             </div>
-          ) : null}
-          {tab === "dados" ? (
-            <div className="space-y-4">
-              <h2 className="font-display text-lg">Meus dados</h2>
-              <DataSection />
-            </div>
-          ) : null}
-          {tab === "enderecos" && user ? (
-            <div className="space-y-4">
-              <h2 className="font-display text-lg">Endereços</h2>
-              <AddressesSection userId={user.id} />
-            </div>
-          ) : null}
-          {tab === "favoritos" ? (
-            <div className="space-y-3">
-              <h2 className="font-display text-lg">Favoritos</h2>
-              <p className="text-sm text-muted-foreground">
-                Seus favoritos ficam salvos neste navegador e serão vinculados à sua conta em breve.
-              </p>
-              <Button asChild variant="outline" className="rounded-full">
-                <Link to="/favoritos">Ver meus favoritos</Link>
-              </Button>
-            </div>
-          ) : null}
-          {tab === "senha" ? (
-            <div className="space-y-4">
-              <h2 className="font-display text-lg">Alterar senha</h2>
-              <PasswordSection />
-            </div>
-          ) : null}
-        </div>
+          </>
+        )}
       </section>
     </div>
+  );
+}
+
+function CustomerOrders({ userId }: { userId: string | null }) {
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [orders, setOrders] = useState<
+    Array<{
+      id: string;
+      order_number: string;
+      payment_method: string;
+      total: number;
+      payment_status: string;
+      fulfillment_status: string;
+      tracking_code: string | null;
+      created_at: string;
+      order_items: Array<{
+        product_name: string;
+        variant_name: string | null;
+        quantity: number;
+        unit_price: number;
+      }>;
+    }>
+  >([]);
+
+  useEffect(() => {
+    if (!userId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadError(false);
+    let active = true;
+    const load = async () => {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+      console.debug("[ORDERS ACCOUNT] auth", {
+        expectedUserId: userId,
+        authUserId: user?.id ?? null,
+        authEmail: user?.email ?? null,
+        error: userError?.message ?? null,
+      });
+      if (userError || !user || user.id !== userId) {
+        if (active) {
+          setLoadError(true);
+          setLoading(false);
+        }
+        return;
+      }
+      // The generated client types predate the orders schema.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (supabase as any).rpc("claim_guest_orders");
+      // The customer RLS policy limits this query to the signed-in user.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any)
+        .from("orders")
+        .select(
+          "id, order_number, total, payment_method, payment_status, fulfillment_status, tracking_code, created_at, order_items(product_name, variant_name, quantity, unit_price)",
+        )
+        .eq("customer_id", userId)
+        .order("created_at", { ascending: false });
+      if (active) {
+        console.debug("[ORDERS ACCOUNT] result", {
+          userId: user.id,
+          rows: data?.length ?? 0,
+          error: error
+            ? { message: error.message, code: error.code, details: error.details, hint: error.hint }
+            : null,
+        });
+        if (error) {
+          console.error("[ORDERS ACCOUNT ERROR]", error);
+          setLoadError(true);
+        } else {
+          setOrders(data ?? []);
+        }
+        setLoading(false);
+      }
+    };
+    void load();
+    const channel = supabase
+      .channel(`customer-orders-${userId}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "orders", filter: `customer_id=eq.${userId}` },
+        (payload) => {
+          const updated = payload.new as Partial<(typeof orders)[number]> & { id: string };
+          setOrders((current) =>
+            current.map((order) => (order.id === updated.id ? { ...order, ...updated } : order)),
+          );
+        },
+      )
+      .subscribe();
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [userId]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-lg">Últimos pedidos</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Suas compras mais recentes na Flor Leve.
+          </p>
+        </div>
+        {orders.length > 0 ? (
+          <Button
+            variant="ghost"
+            className="rounded-full text-primary"
+            onClick={() => setShowAll((current) => !current)}
+          >
+            {showAll ? "Mostrar recentes" : "Ver todos"}
+          </Button>
+        ) : null}
+      </div>
+      {loading ? (
+        <div className="space-y-3" aria-live="polite">
+          {[1, 2].map((item) => (
+            <div key={item} className="h-40 animate-pulse rounded-2xl bg-muted" />
+          ))}
+        </div>
+      ) : loadError ? (
+        <div className="rounded-2xl border border-destructive/20 bg-destructive/5 p-5 text-sm text-destructive">
+          Não foi possível carregar seus pedidos.
+        </div>
+      ) : orders.length === 0 ? (
+        <>
+          <p className="text-sm text-muted-foreground">Você ainda não tem pedidos por aqui.</p>
+          <Button asChild className="rounded-full">
+            <Link to="/produtos">Ver produtos</Link>
+          </Button>
+        </>
+      ) : (
+        orders.slice(0, showAll ? undefined : 3).map((order) => (
+          <article key={order.id} className="rounded-2xl border border-border p-4 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <p className="font-semibold">Pedido #{order.order_number.replace(/^#/, "")}</p>
+                <p className="text-xs text-muted-foreground">
+                  {new Date(order.created_at).toLocaleDateString("pt-BR")}
+                </p>
+                <p className="text-sm">
+                  {paymentMethodLabel(order.payment_method, order.payment_status)}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="font-semibold">
+                  {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
+                    order.total,
+                  )}
+                </p>
+                <p
+                  className={`text-xs font-semibold ${order.payment_status === "approved" ? "text-emerald-600" : "text-primary"}`}
+                >
+                  {paymentLabel(order.payment_status)}
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 border-t border-border pt-4 text-sm">
+              {order.order_items?.slice(0, 2).map((item, index) => (
+                <p key={`${order.id}-${index}`}>
+                  {item.quantity}x {item.product_name}
+                  {item.variant_name ? ` · ${item.variant_name}` : ""}
+                </p>
+              ))}
+              <p className="mt-2 flex items-center gap-2 font-medium text-primary">
+                {order.fulfillment_status === "delivered" ? (
+                  <Check className="size-4 text-emerald-600" />
+                ) : (
+                  <Package className="size-4" />
+                )}
+                Entrega: {fulfillmentLabel(order.fulfillment_status)}
+              </p>
+              {order.tracking_code ? (
+                <p className="text-xs text-muted-foreground">Rastreio: {order.tracking_code}</p>
+              ) : null}
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button asChild variant="outline" className="rounded-full">
+                <Link to="/conta/pedidos/$id" params={{ id: order.id }}>
+                  Ver pedido
+                </Link>
+              </Button>
+              {order.tracking_code ? (
+                <Button asChild variant="ghost" className="rounded-full text-primary">
+                  <a
+                    href="https://rastreamento.correios.com.br/app/index.php"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <Truck className="mr-2 size-4" />
+                    Rastrear pedido
+                  </a>
+                </Button>
+              ) : null}
+              <Button asChild variant="ghost" className="rounded-full text-muted-foreground">
+                <a href="mailto:contato@florleve.com.br">Contatar suporte</a>
+              </Button>
+            </div>
+          </article>
+        ))
+      )}
+    </div>
+  );
+}
+
+function paymentLabel(status: string) {
+  return (
+    (
+      {
+        approved: "Pagamento aprovado",
+        pending: "Aguardando pagamento",
+        rejected: "Pagamento recusado",
+        cancelled: "Cancelado",
+        refunded: "Reembolsado",
+      } as Record<string, string>
+    )[status] ?? status
+  );
+}
+
+function paymentMethodLabel(method: string, status: string) {
+  const methodLabel = method === "pix" ? "PIX" : "Cartão";
+  const statusLabel =
+    status === "approved"
+      ? "Aprovado"
+      : status === "pending"
+        ? "Aguardando pagamento"
+        : status === "rejected"
+          ? "Recusado"
+          : status === "cancelled"
+            ? "Cancelado"
+            : status;
+  return `${methodLabel} — ${statusLabel}`;
+}
+
+function fulfillmentLabel(status: string) {
+  return (
+    (
+      {
+        processing: "Em preparo",
+        preparing: "Em preparo",
+        shipping: "Em entrega",
+        shipped: "Em entrega",
+        delivered: "Entregue",
+      } as Record<string, string>
+    )[status] ?? "Em preparo"
   );
 }
 

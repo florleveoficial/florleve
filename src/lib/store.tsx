@@ -27,6 +27,7 @@ type StoreValue = {
   toggleFavorite: (slug: string) => void;
   isFavorite: (slug: string) => boolean;
   cartCount: number;
+  hydrated: boolean;
 };
 
 const StoreContext = createContext<StoreValue | null>(null);
@@ -93,6 +94,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       cart,
       favorites,
       cartCount: cart.reduce((sum, l) => sum + l.qty, 0),
+      hydrated,
       addToCart: (slug, qty = 1, variant) =>
         setCart((prev) => {
           const found = prev.find(
@@ -139,7 +141,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ),
       isFavorite: (slug) => favorites.includes(slug),
     };
-  }, [cart, favorites]);
+  }, [cart, favorites, hydrated]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

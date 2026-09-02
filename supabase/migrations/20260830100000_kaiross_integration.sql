@@ -23,7 +23,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.collections TO authenticated;
 GRANT ALL ON public.collections TO service_role;
 ALTER TABLE public.collections ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Collections are viewable by everyone" ON public.collections;
 CREATE POLICY "Collections are viewable by everyone" ON public.collections FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Collections are manageable by authenticated users" ON public.collections;
 CREATE POLICY "Collections are manageable by authenticated users" ON public.collections FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 CREATE OR REPLACE TRIGGER collections_set_updated_at
@@ -43,7 +45,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_products TO authentica
 GRANT ALL ON public.collection_products TO service_role;
 ALTER TABLE public.collection_products ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Collection products are viewable by everyone" ON public.collection_products;
 CREATE POLICY "Collection products are viewable by everyone" ON public.collection_products FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Collection products are manageable by authenticated users" ON public.collection_products;
 CREATE POLICY "Collection products are manageable by authenticated users" ON public.collection_products FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 -- Reviews table
@@ -65,7 +69,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.reviews TO authenticated;
 GRANT ALL ON public.reviews TO service_role;
 ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Reviews are viewable by everyone" ON public.reviews;
 CREATE POLICY "Reviews are viewable by everyone" ON public.reviews FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Reviews are manageable by authenticated users" ON public.reviews;
 CREATE POLICY "Reviews are manageable by authenticated users" ON public.reviews FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 CREATE OR REPLACE TRIGGER reviews_set_updated_at
@@ -91,7 +97,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.banners TO authenticated;
 GRANT ALL ON public.banners TO service_role;
 ALTER TABLE public.banners ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Banners are viewable by everyone" ON public.banners;
 CREATE POLICY "Banners are viewable by everyone" ON public.banners FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Banners are manageable by authenticated users" ON public.banners;
 CREATE POLICY "Banners are manageable by authenticated users" ON public.banners FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 CREATE OR REPLACE TRIGGER banners_set_updated_at
@@ -120,7 +128,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.settings TO authenticated;
 GRANT ALL ON public.settings TO service_role;
 ALTER TABLE public.settings ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Settings are viewable by everyone" ON public.settings;
 CREATE POLICY "Settings are viewable by everyone" ON public.settings FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Settings are manageable by authenticated users" ON public.settings;
 CREATE POLICY "Settings are manageable by authenticated users" ON public.settings FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 CREATE OR REPLACE TRIGGER settings_set_updated_at

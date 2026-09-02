@@ -6,9 +6,74 @@ import type { CartLine } from "@/lib/store";
  * arquitetura de consulta de CEP. Nenhum dado fictício ou flag inventado aqui.
  */
 
-export const FREE_SHIPPING_THRESHOLD = 199;
-export const FLAT_SHIPPING = 24.9;
-export const FREE_SHIPPING_LABEL = "Frete grátis";
+export const FREE_SHIPPING_LABEL = "GRÁTIS";
+export const PIX_DISCOUNT_PERCENT = 5;
+
+export function formatCurrency(value: number): string {
+  return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+function roundCurrency(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+export function getProductDiscountValue(compareAtPrice: number, price: number): number {
+  return compareAtPrice > price ? roundCurrency(compareAtPrice - price) : 0;
+}
+
+export function getProductDiscountPercent(compareAtPrice: number, price: number): number {
+  return compareAtPrice > price ? Math.round(((compareAtPrice - price) / compareAtPrice) * 100) : 0;
+}
+
+export function getPixPrice(price: number, pixDiscountPercent = PIX_DISCOUNT_PERCENT): number {
+  return roundCurrency(price - (price * pixDiscountPercent) / 100);
+}
+
+export function getPixDiscountValue(
+  price: number,
+  pixDiscountPercent = PIX_DISCOUNT_PERCENT,
+): number {
+  return roundCurrency(price - getPixPrice(price, pixDiscountPercent));
+}
+
+export function getPixSavings(price: number, pixPrice = getPixPrice(price)): number {
+  return roundCurrency(price - pixPrice);
+}
+
+export function getInstallments(price: number, maxInstallments = 12) {
+  return Array.from({ length: maxInstallments }, (_, index) => {
+    const number = index + 1;
+    return { number, value: roundCurrency(price / number) };
+  });
+}
+
+export function getTotalPixSavingsValue(
+  compareAtPrice: number,
+  price: number,
+  pixDiscountPercent = PIX_DISCOUNT_PERCENT,
+): number {
+  const pixPrice = getPixPrice(price, pixDiscountPercent);
+  return roundCurrency(
+    compareAtPrice > price
+      ? compareAtPrice - pixPrice
+      : getPixDiscountValue(price, pixDiscountPercent),
+  );
+}
+
+export function getTotalPixDiscountPercent(
+  compareAtPrice: number,
+  price: number,
+  pixDiscountPercent = PIX_DISCOUNT_PERCENT,
+): number {
+  const pixPrice = getPixPrice(price, pixDiscountPercent);
+  return compareAtPrice > price
+    ? Math.round(((compareAtPrice - pixPrice) / compareAtPrice) * 100)
+    : pixDiscountPercent;
+}
+
+export function getShippingCost(): number {
+  return 0;
+}
 
 export type ResolvedItem = {
   line: CartLine;
@@ -35,19 +100,19 @@ export type PriceSummary = {
   total: number;
 };
 
-export function computeSummary(items: ResolvedItem[], shippingOverride?: number): PriceSummary {
+export function computeSummary(items: ResolvedItem[], selectedShippingCost?: number): PriceSummary {
   const subtotal = items.reduce((sum, i) => sum + resolveUnitPrice(i) * i.line.qty, 0);
   // Nenhum cupom/desconto real existe ainda no projeto. discount fica 0 até
   // existir backend de cupons conectado — nunca simulamos desconto aqui.
   const discount = 0;
-  const shipping =
-    shippingOverride ?? (subtotal >= FREE_SHIPPING_THRESHOLD || subtotal === 0 ? 0 : FLAT_SHIPPING);
+  const shipping = selectedShippingCost ?? getShippingCost();
   const total = Math.max(0, subtotal - discount + shipping);
   return { subtotal, discount, shipping, total };
 }
 
 export function computeShipping(subtotal: number): number {
-  return subtotal >= FREE_SHIPPING_THRESHOLD || subtotal === 0 ? 0 : FLAT_SHIPPING;
+  void subtotal;
+  return getShippingCost();
 }
 
 /* -------------------------------------------------------------------------- */
@@ -65,7 +130,10 @@ export function maskCpf(value: string): string {
 }
 
 export function maskPhone(value: string): string {
-  const digits = value.replace(/\D/g, "").slice(0, 11);
+  const rawDigits = value.replace(/\D/g, "");
+  const nationalDigits =
+    rawDigits.length > 11 && rawDigits.startsWith("55") ? rawDigits.slice(2) : rawDigits;
+  const digits = nationalDigits.slice(0, 11);
   if (digits.length === 0) return "";
   if (digits.length <= 2) return `(${digits})`;
   if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
@@ -105,7 +173,10 @@ export function isValidCpf(value: string): boolean {
 
 export function isValidPhone(value: string): boolean {
   const digits = onlyDigits(value);
-  return digits.length >= 10 && digits.length <= 11;
+  if (digits.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(digits)) return false;
+  if (Number(digits.slice(0, 2)) < 10) return false;
+  return digits[2] === "9";
 }
 
 export function isValidCep(value: string): boolean {
@@ -158,12 +229,104 @@ export type CepResult = {
   state: string;
 };
 
-export async function fetchCep(cep: string): Promise<CepResult | null> {
+export type ShippingAddressData = {
+  cep: string;
+  street: string;
+  district: string;
+  city: string;
+  state: string;
+  source: "cep" | "manual";
+};
+
+export type ShippingAddressFields = {
+  zip: string;
+  street: string;
+  number: string;
+  district: string;
+  city: string;
+  state: string;
+};
+
+export type ShippingAddressErrors = Partial<Record<keyof ShippingAddressFields, string>>;
+
+export type ShippingAddressValidation = {
+  valid: boolean;
+  errors: ShippingAddressErrors;
+};
+
+export function normalizeStreet(value: string): string {
+  const normalized = value.trim().replace(/\s+/g, " ");
+  return normalized.replace(/^(\S+)(?:\s+\1)+\b/i, "$1");
+}
+
+export function validateShippingAddress(
+  address: ShippingAddressFields,
+  options: {
+    cepData?: ShippingAddressData | null;
+    cepStatus?: "idle" | "loading" | "found" | "not_found" | "unavailable" | "manual";
+  } = {},
+): ShippingAddressValidation {
+  const errors: ShippingAddressErrors = {};
+  const cepDigits = onlyDigits(address.zip);
+  const cepData = options.cepData;
+
+  if (cepDigits.length !== 8) errors.zip = "Informe um CEP válido.";
+  else if (options.cepStatus === "loading") errors.zip = "Aguarde a consulta do CEP.";
+  else if (options.cepStatus === "not_found") errors.zip = "CEP não encontrado.";
+  else if (options.cepStatus === "unavailable") errors.zip = "Não foi possível validar este CEP.";
+  else if (cepData?.source === "cep" && cepData.cep !== cepDigits) {
+    errors.zip = "Consulte novamente o CEP informado.";
+  } else if (cepData?.source !== "cep" && options.cepStatus !== "manual") {
+    errors.zip = "Aguarde a validação do CEP.";
+  }
+
+  if (normalizeStreet(address.street).length < 2) errors.street = "Informe o endereço.";
+  if (!address.number.trim()) errors.number = "Informe o número.";
+  if (!address.district.trim()) errors.district = "Informe o bairro.";
+  if (!address.city.trim()) errors.city = "Informe a cidade.";
+  if (!isValidUf(address.state)) errors.state = "Informe um estado válido.";
+
+  if (cepData?.source === "cep" && cepData.cep === cepDigits) {
+    if (
+      cepData.street &&
+      normalizeStreet(address.street).toLocaleLowerCase("pt-BR") !==
+        normalizeStreet(cepData.street).toLocaleLowerCase("pt-BR")
+    ) {
+      errors.street = "Endereço incompatível com o CEP informado.";
+    }
+    if (
+      cepData.district &&
+      address.district.trim().toLocaleLowerCase("pt-BR") !==
+        cepData.district.trim().toLocaleLowerCase("pt-BR")
+    ) {
+      errors.district = "Revise o bairro informado.";
+    }
+    if (
+      address.city.trim().toLocaleLowerCase("pt-BR") !==
+      cepData.city.trim().toLocaleLowerCase("pt-BR")
+    ) {
+      errors.city = "Cidade incompatível com o CEP informado.";
+    }
+    if (address.state.toUpperCase() !== cepData.state.toUpperCase()) {
+      errors.state = "Estado incompatível com o CEP informado.";
+    }
+  }
+
+  return { valid: Object.keys(errors).length === 0, errors };
+}
+
+export type CepLookupResult =
+  { status: "found"; data: CepResult } | { status: "not_found" } | { status: "unavailable" };
+
+export async function fetchCep(
+  cep: string,
+  options?: { signal?: AbortSignal },
+): Promise<CepLookupResult> {
   const digits = onlyDigits(cep);
-  if (digits.length !== 8) return null;
+  if (digits.length !== 8) return { status: "not_found" };
   try {
-    const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`);
-    if (!res.ok) return null;
+    const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`, options);
+    if (!res.ok) return { status: "unavailable" };
     const data = (await res.json()) as {
       logradouro?: string;
       bairro?: string;
@@ -171,15 +334,19 @@ export async function fetchCep(cep: string): Promise<CepResult | null> {
       uf?: string;
       erro?: boolean;
     };
-    if (data.erro) return null;
+    if (data.erro) return { status: "not_found" };
     return {
-      street: data.logradouro ?? "",
-      district: data.bairro ?? "",
-      city: data.localidade ?? "",
-      state: data.uf ?? "",
+      status: "found",
+      data: {
+        street: data.logradouro ?? "",
+        district: data.bairro ?? "",
+        city: data.localidade ?? "",
+        state: data.uf ?? "",
+      },
     };
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    return { status: "unavailable" };
   }
 }
 
@@ -195,6 +362,7 @@ export type CheckoutFormData = {
   cpf: string;
   name: string;
   phone: string;
+  recipient: string;
   newsletter: boolean;
   zip: string;
   street: string;
@@ -205,11 +373,37 @@ export type CheckoutFormData = {
   state: string;
 };
 
+export type CheckoutDraft = {
+  version: 1;
+  currentStep: "identification" | "delivery" | "payment";
+  form: CheckoutFormData;
+  addresses: Array<{
+    id: string;
+    recipient: string;
+    zip: string;
+    street: string;
+    number: string;
+    complement: string;
+    district: string;
+    city: string;
+    state: string;
+    cepData: ShippingAddressData;
+  }>;
+  selectedAddressId: string | null;
+  shippingMethod: "economic" | "fast" | null;
+  coupon: string;
+  cepStatus: "idle" | "loading" | "found" | "not_found" | "unavailable" | "manual";
+  cepData: ShippingAddressData | null;
+  paymentMethod: "pix" | "card";
+  cart: CartLine[];
+};
+
 export const EMPTY_FORM: CheckoutFormData = {
   email: "",
   cpf: "",
   name: "",
   phone: "",
+  recipient: "",
   newsletter: false,
   zip: "",
   street: "",
@@ -223,7 +417,7 @@ export const EMPTY_FORM: CheckoutFormData = {
 export function readCheckoutForm(): CheckoutFormData {
   if (typeof window === "undefined") return EMPTY_FORM;
   try {
-    const raw = window.localStorage.getItem(FORM_KEY);
+    const raw = window.sessionStorage.getItem(FORM_KEY);
     return raw ? { ...EMPTY_FORM, ...(JSON.parse(raw) as Partial<CheckoutFormData>) } : EMPTY_FORM;
   } catch {
     return EMPTY_FORM;
@@ -233,7 +427,7 @@ export function readCheckoutForm(): CheckoutFormData {
 export function saveCheckoutForm(data: CheckoutFormData): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(FORM_KEY, JSON.stringify(data));
+    window.sessionStorage.setItem(FORM_KEY, JSON.stringify(data));
   } catch {
     // Ignora falha de escrita (ex.: armazenamento cheio).
   }
@@ -242,7 +436,127 @@ export function saveCheckoutForm(data: CheckoutFormData): void {
 export function clearCheckoutForm(): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.removeItem(FORM_KEY);
+    window.sessionStorage.removeItem(FORM_KEY);
+  } catch {
+    // Ignora.
+  }
+}
+
+export const CHECKOUT_DRAFT_KEY = "checkout-draft";
+
+function isShippingAddressData(value: unknown): value is ShippingAddressData {
+  if (!value || typeof value !== "object") return false;
+  const data = value as Partial<ShippingAddressData>;
+  return (
+    typeof data.cep === "string" &&
+    typeof data.street === "string" &&
+    typeof data.district === "string" &&
+    typeof data.city === "string" &&
+    typeof data.state === "string" &&
+    (data.source === "cep" || data.source === "manual")
+  );
+}
+
+function isCartLine(value: unknown): value is CartLine {
+  if (!value || typeof value !== "object") return false;
+  const line = value as Partial<CartLine>;
+  return typeof line.slug === "string" && typeof line.qty === "number" && line.qty > 0;
+}
+
+export function readCheckoutDraft(): CheckoutDraft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(CHECKOUT_DRAFT_KEY);
+    if (!raw) return null;
+    const draft = JSON.parse(raw) as Partial<CheckoutDraft>;
+    const steps = ["identification", "delivery", "payment"] as const;
+    const stringFields = [
+      "email",
+      "cpf",
+      "name",
+      "phone",
+      "recipient",
+      "zip",
+      "street",
+      "number",
+      "complement",
+      "district",
+      "city",
+      "state",
+    ] as const;
+    if (
+      draft.version !== 1 ||
+      !draft.form ||
+      typeof draft.form !== "object" ||
+      !steps.includes(draft.currentStep as (typeof steps)[number]) ||
+      !Array.isArray(draft.addresses) ||
+      !Array.isArray(draft.cart) ||
+      !draft.cart.every(isCartLine)
+    ) {
+      return null;
+    }
+    const form = { ...EMPTY_FORM, ...draft.form };
+    if (
+      typeof form.newsletter !== "boolean" ||
+      stringFields.some((field) => typeof form[field] !== "string")
+    ) {
+      return null;
+    }
+    const addresses = draft.addresses.filter(
+      (address) =>
+        address &&
+        typeof address.id === "string" &&
+        typeof address.zip === "string" &&
+        typeof address.street === "string" &&
+        typeof address.number === "string" &&
+        typeof address.complement === "string" &&
+        typeof address.district === "string" &&
+        typeof address.city === "string" &&
+        typeof address.state === "string" &&
+        isShippingAddressData(address.cepData),
+    );
+    const cepStatuses = ["idle", "loading", "found", "not_found", "unavailable", "manual"] as const;
+    const cepStatus: CheckoutDraft["cepStatus"] = cepStatuses.includes(
+      draft.cepStatus as (typeof cepStatuses)[number],
+    )
+      ? (draft.cepStatus as CheckoutDraft["cepStatus"])
+      : "idle";
+    return {
+      ...(draft as CheckoutDraft),
+      form,
+      addresses,
+      currentStep: draft.currentStep as CheckoutDraft["currentStep"],
+      selectedAddressId:
+        typeof draft.selectedAddressId === "string" ? draft.selectedAddressId : null,
+      shippingMethod:
+        draft.shippingMethod === "economic" || draft.shippingMethod === "fast"
+          ? draft.shippingMethod
+          : "economic",
+      coupon: typeof draft.coupon === "string" ? draft.coupon : "",
+      cepStatus,
+      cepData: isShippingAddressData(draft.cepData) ? draft.cepData : null,
+      paymentMethod: draft.paymentMethod === "card" ? "card" : "pix",
+      cart: draft.cart,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveCheckoutDraft(draft: CheckoutDraft): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // Ignora falha de escrita (ex.: armazenamento cheio).
+  }
+}
+
+export function clearCheckoutDraft(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
+    clearCheckoutForm();
   } catch {
     // Ignora.
   }

@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { Heart, Menu, Search, ShoppingBag, Truck, User, X } from "lucide-react";
 
 import { Logo } from "@/components/Logo";
+import { MobileHeaderDivider } from "@/components/MobileHeaderDivider";
 import { Input } from "@/components/ui/input";
-import type { Category } from "@/lib/catalog";
-import { getPublicCategories } from "@/lib/catalog-db";
+import { formatPrice, type Category, type Product } from "@/lib/catalog";
+import { getPublicCategories, searchCatalogProducts } from "@/lib/catalog-db";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 
@@ -20,14 +21,18 @@ function CountBadge({ count }: { count: number }) {
   if (!count) return null;
 
   return (
-    <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-primary px-1 text-[0.62rem] font-semibold text-white">
+    <span className="absolute -right-1 -top-1 grid min-w-4 place-items-center rounded-full bg-primary px-0.5 text-[0.55rem] font-semibold text-white lg:min-w-5 lg:px-1 lg:text-[0.62rem]">
       {count}
     </span>
   );
 }
 
 export function Header() {
+  const location = useLocation();
   const navigate = useNavigate();
+  const isHome = location.pathname === "/";
+  const isProductPage = location.pathname.startsWith("/produto/");
+  const showMobileSearch = isHome || isProductPage;
 
   const { cartCount, favorites } = useStore();
   const { user } = useAuth();
@@ -35,11 +40,74 @@ export function Header() {
   const [term, setTerm] = useState("");
   const [open, setOpen] = useState(false);
   const [dbCategories, setDbCategories] = useState<Category[]>([]);
+  const [suggestions, setSuggestions] = useState<Product[]>([]);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestionsError, setSuggestionsError] = useState(false);
+  const searchAreaRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchRequestRef = useRef(0);
 
   useEffect(() => {
     getPublicCategories()
       .then(setDbCategories)
       .catch(() => setDbCategories([]));
+  }, []);
+
+  useEffect(() => {
+    if (!showMobileSearch || window.matchMedia("(min-width: 1024px)").matches) {
+      return;
+    }
+
+    const q = term.trim();
+    const requestId = ++searchRequestRef.current;
+
+    if (q.length < 2) {
+      setSuggestions([]);
+      setSuggestionsLoading(false);
+      setSuggestionsError(false);
+      setSuggestionsOpen(false);
+      return;
+    }
+
+    setSuggestions([]);
+    setSuggestionsError(false);
+    setSuggestionsLoading(true);
+    setSuggestionsOpen(true);
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const products = await searchCatalogProducts(q, 4);
+        if (requestId !== searchRequestRef.current) return;
+        setSuggestions(products.slice(0, 4));
+      } catch {
+        if (requestId !== searchRequestRef.current) return;
+        setSuggestions([]);
+        setSuggestionsError(true);
+      } finally {
+        if (requestId === searchRequestRef.current) setSuggestionsLoading(false);
+      }
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [showMobileSearch, term]);
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (!searchAreaRef.current?.contains(event.target as Node)) {
+        setSuggestionsOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSuggestionsOpen(false);
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
   }, []);
 
   const submit = (e: React.FormEvent) => {
@@ -50,6 +118,7 @@ export function Header() {
     if (!q) return;
 
     setOpen(false);
+    setSuggestionsOpen(false);
 
     navigate({
       to: "/busca",
@@ -62,10 +131,10 @@ export function Header() {
       {/* =====================================================
           HEADER
       ====================================================== */}
-      <header className="sticky top-0 z-40 border-b border-[#E5E1E8] bg-[rgba(255,253,252,0.96)] backdrop-blur-md">
+      <header className="relative z-50 border-b-0 bg-[rgba(255,253,252,0.96)] backdrop-blur-md lg:sticky lg:top-0 lg:z-40 lg:border-b lg:border-[#E5E1E8]">
         {/* BARRA FRETE */}
-        <div className="bg-primary text-white">
-          <div className="container-page flex items-center justify-center gap-3 py-2 text-[10px] font-medium sm:text-[11px]">
+        <div className="h-[31px] bg-primary text-white lg:h-auto">
+          <div className="container-page flex h-full items-center justify-center gap-2 py-0 text-[11px] font-medium leading-none sm:text-[12px] lg:h-auto lg:gap-3 lg:py-2 lg:text-[11px]">
             {benefitItems.map(({ icon: Icon, label }) => (
               <div key={label} className="flex items-center gap-1.5">
                 <Icon className="size-3.5" />
@@ -77,23 +146,15 @@ export function Header() {
         </div>
 
         {/* HEADER PRINCIPAL */}
-        <div className="container-page flex items-center gap-4 py-4">
+        <div
+          className={`container-page flex items-center gap-2.5 ${
+            isHome ? "pt-3 pb-2" : "py-2.5"
+          } lg:gap-4 lg:py-4`}
+        >
           {/* BOTÃO MOBILE */}
           <button
             type="button"
-            className="
-              grid
-              size-10
-              place-items-center
-              rounded-full
-              border
-              border-[#E5E1E8]
-              bg-white
-              text-[#28232E]
-              transition-all
-              hover:bg-[#F8F3FF]
-              lg:hidden
-            "
+            className="grid size-10 shrink-0 place-items-center p-2 text-[#28232E] transition-colors hover:text-primary lg:hidden"
             aria-label={open ? "Fechar menu" : "Abrir menu"}
             onClick={() => setOpen(true)}
           >
@@ -101,7 +162,7 @@ export function Header() {
           </button>
 
           {/* LOGO */}
-          <Logo className="mr-auto lg:mr-0" />
+          <Logo className="mr-auto [&_img]:h-9 [&_img]:w-[100px] lg:mr-0 lg:[&_img]:h-12 lg:[&_img]:w-[130px]" />
 
           {/* BUSCA DESKTOP */}
           <form onSubmit={submit} className="ml-auto hidden max-w-md flex-1 lg:block" role="search">
@@ -119,11 +180,11 @@ export function Header() {
           </form>
 
           {/* ÍCONES */}
-          <div className="ml-auto flex items-center gap-1 lg:ml-0">
+          <div className="ml-auto flex items-center gap-0.5 lg:ml-0 lg:gap-1">
             <Link
               to="/favoritos"
               aria-label="Favoritos"
-              className="relative grid size-10 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF]"
+              className="relative grid size-9 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF] lg:size-10"
             >
               <Heart className="size-5" />
 
@@ -133,7 +194,7 @@ export function Header() {
             <Link
               to="/carrinho"
               aria-label="Sacola de compras"
-              className="relative grid size-10 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF]"
+              className="relative grid size-9 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF] lg:size-10"
             >
               <ShoppingBag className="size-5" />
 
@@ -143,7 +204,7 @@ export function Header() {
             <Link
               to="/conta"
               aria-label={user ? "Minha conta" : "Entrar ou criar conta"}
-              className="relative grid size-10 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF]"
+              className="relative grid size-9 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF] lg:size-10"
             >
               <User className="size-5" />
 
@@ -153,6 +214,124 @@ export function Header() {
             </Link>
           </div>
         </div>
+
+        {/* BUSCA MOBILE DA HOME E DO PRODUTO */}
+        {showMobileSearch ? (
+          <div ref={searchAreaRef} className="relative z-50 bg-[#FFFDFC] px-4 pt-2 lg:hidden">
+            <form
+              onSubmit={submit}
+              className="flex h-11 w-full max-w-full items-center"
+              role="search"
+            >
+              <div
+                className={`flex min-w-0 flex-1 items-center border border-[#EAE4F2] bg-white ${
+                  suggestionsOpen ? "rounded-t-[11px] rounded-b-none border-b-0" : "rounded-[11px]"
+                }`}
+              >
+                <Input
+                  ref={searchInputRef}
+                  value={term}
+                  onChange={(e) => setTerm(e.target.value)}
+                  placeholder="Pesquisar..."
+                  aria-label="Pesquisar produtos"
+                  type="search"
+                  enterKeyHint="search"
+                  className={`h-11 min-w-0 flex-1 border-0 bg-transparent px-3 text-[15px] shadow-none focus-visible:ring-0 [&::-webkit-search-cancel-button]:appearance-none ${
+                    suggestionsOpen ? "rounded-t-[11px] rounded-b-none" : "rounded-[11px]"
+                  }`}
+                />
+                {term ? (
+                  <button
+                    type="button"
+                    aria-label="Limpar pesquisa"
+                    onClick={() => {
+                      setTerm("");
+                      setSuggestionsOpen(false);
+                      searchInputRef.current?.focus({ preventScroll: true });
+                    }}
+                    className="grid size-9 shrink-0 place-items-center rounded-lg text-[#A79EB5] hover:bg-[#F3EBFF]"
+                  >
+                    <X className="size-4" />
+                  </button>
+                ) : null}
+                <button
+                  type="submit"
+                  aria-label="Pesquisar"
+                  className="grid size-11 shrink-0 place-items-center rounded-[11px] text-[#5F27B5] transition-colors hover:bg-[#F3EBFF]"
+                >
+                  <Search className="size-[22px]" />
+                </button>
+              </div>
+            </form>
+
+            {suggestionsOpen ? (
+              <div className="absolute left-4 right-4 top-full z-[100] box-border min-w-0 max-w-full overflow-hidden rounded-t-none rounded-b-xl border border-t-0 border-[#EAE4F2] bg-white opacity-100 shadow-[0_12px_28px_rgba(40,35,46,0.12)]">
+                <div className="border-b border-[#F1ECF8] px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#7D728A]">
+                  Produtos
+                </div>
+                {suggestionsLoading ? (
+                  <p className="px-3 py-4 text-sm text-[#7D728A]">Buscando produtos...</p>
+                ) : suggestionsError ? (
+                  <p className="px-3 py-4 text-sm text-[#7D728A]">
+                    Não foi possível buscar produtos agora.
+                  </p>
+                ) : suggestions.length ? (
+                  <>
+                    <div className="divide-y divide-[#F1ECF8]">
+                      {suggestions.map((product) => {
+                        const image = product.image || product.galleryImages?.[0];
+                        return (
+                          <Link
+                            key={product.slug}
+                            to="/produto/$slug"
+                            params={{ slug: product.slug }}
+                            onClick={() => setSuggestionsOpen(false)}
+                            className="flex min-w-0 items-center gap-3 px-3 py-2.5 transition-colors hover:bg-[#FBF9FE]"
+                          >
+                            <div className="grid size-12 shrink-0 place-items-center overflow-hidden bg-[#FAF8FC]">
+                              {image ? (
+                                <img
+                                  src={image}
+                                  alt=""
+                                  className="size-full object-contain"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <span className="px-1 text-center text-[9px] text-[#A79EB5]">
+                                  Imagem indisponível
+                                </span>
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="line-clamp-2 text-sm font-medium leading-snug text-[#28232E]">
+                                {product.name}
+                              </p>
+                              <p className="mt-0.5 text-[13px] font-semibold text-[#7C3AED]">
+                                {formatPrice(product.price)}
+                              </p>
+                            </div>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                    <Link
+                      to="/busca"
+                      search={{ q: term.trim() }}
+                      onClick={() => setSuggestionsOpen(false)}
+                      className="flex items-center justify-center gap-2 border-t border-[#F1ECF8] px-3 py-3 text-sm font-semibold text-[#7C3AED] hover:bg-[#FBF9FE]"
+                    >
+                      Ver todos os produtos <span aria-hidden="true">›</span>
+                    </Link>
+                  </>
+                ) : (
+                  <p className="px-3 py-4 text-sm text-[#7D728A]">Nenhum produto encontrado.</p>
+                )}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        <MobileHeaderDivider />
 
         {/* =====================================================
             MENU DESKTOP
@@ -309,42 +488,6 @@ export function Header() {
                   <X className="size-5" strokeWidth={2.4} />
                 </button>
               </div>
-
-              {/* BUSCA MOBILE */}
-              <form
-                onSubmit={submit}
-                role="search"
-                className="
-                  mt-4
-                  flex
-                  items-center
-                  gap-2
-                  rounded-full
-                  border
-                  border-[#E8DDE9]
-                  bg-white
-                  px-4
-                  py-3
-                  shadow-sm
-                "
-              >
-                <Search className="size-4 shrink-0 text-[#7C6A78]" />
-
-                <input
-                  value={term}
-                  onChange={(e) => setTerm(e.target.value)}
-                  placeholder="Buscar produtos..."
-                  aria-label="Buscar produtos"
-                  className="
-                    w-full
-                    bg-transparent
-                    text-[15px]
-                    text-[#1F1A1E]
-                    placeholder:text-[#7C6A78]
-                    focus:outline-none
-                  "
-                />
-              </form>
             </div>
 
             {/* ==============================================

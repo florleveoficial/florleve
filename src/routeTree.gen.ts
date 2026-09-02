@@ -29,6 +29,7 @@ import { Route as TermosDeUsoRouteImport } from './routes/termos-de-uso'
 import { Route as TrocasEDevolucoesRouteImport } from './routes/trocas-e-devolucoes'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAvaliacoesRouteImport } from './routes/admin/avaliacoes'
+import { Route as AdminAvaliacoesLojaRouteImport } from './routes/admin/avaliacoes-loja'
 import { Route as AdminBannersRouteImport } from './routes/admin/banners'
 import { Route as AdminCategoriasRouteImport } from './routes/admin/categorias'
 import { Route as AdminClientesRouteImport } from './routes/admin/clientes'
@@ -44,6 +45,7 @@ import { Route as AdminPedidosIdRouteImport } from './routes/admin/pedidos.$id'
 import { Route as AdminProdutosIndexRouteImport } from './routes/admin/produtos.index'
 import { Route as AdminProdutosIdRouteImport } from './routes/admin/produtos.$id'
 import { Route as AdminProdutosNovoRouteImport } from './routes/admin/produtos.novo'
+import { Route as ContaPedidosIdRouteImport } from './routes/conta/pedidos.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -145,6 +147,11 @@ const AdminAvaliacoesRoute = AdminAvaliacoesRouteImport.update({
   path: '/avaliacoes',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminAvaliacoesLojaRoute = AdminAvaliacoesLojaRouteImport.update({
+  id: '/avaliacoes-loja',
+  path: '/avaliacoes-loja',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminBannersRoute = AdminBannersRouteImport.update({
   id: '/banners',
   path: '/banners',
@@ -220,6 +227,11 @@ const AdminProdutosNovoRoute = AdminProdutosNovoRouteImport.update({
   path: '/novo',
   getParentRoute: () => AdminProdutosRoute,
 } as any)
+const ContaPedidosIdRoute = ContaPedidosIdRouteImport.update({
+  id: '/pedidos/$id',
+  path: '/pedidos/$id',
+  getParentRoute: () => ContaRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -228,7 +240,7 @@ export interface FileRoutesByFullPath {
   '/busca': typeof BuscaRoute
   '/carrinho': typeof CarrinhoRoute
   '/checkout': typeof CheckoutRoute
-  '/conta': typeof ContaRoute
+  '/conta': typeof ContaRouteWithChildren
   '/contato': typeof ContatoRoute
   '/favoritos': typeof FavoritosRoute
   '/politica-de-entrega': typeof PoliticaDeEntregaRoute
@@ -241,6 +253,7 @@ export interface FileRoutesByFullPath {
   '/termos-de-uso': typeof TermosDeUsoRoute
   '/trocas-e-devolucoes': typeof TrocasEDevolucoesRoute
   '/admin/avaliacoes': typeof AdminAvaliacoesRoute
+  '/admin/avaliacoes-loja': typeof AdminAvaliacoesLojaRoute
   '/admin/banners': typeof AdminBannersRoute
   '/admin/categorias': typeof AdminCategoriasRoute
   '/admin/clientes': typeof AdminClientesRoute
@@ -256,6 +269,7 @@ export interface FileRoutesByFullPath {
   '/admin/pedidos/$id': typeof AdminPedidosIdRoute
   '/admin/produtos/$id': typeof AdminProdutosIdRoute
   '/admin/produtos/novo': typeof AdminProdutosNovoRoute
+  '/conta/pedidos/$id': typeof ContaPedidosIdRoute
   '/admin/produtos/': typeof AdminProdutosIndexRoute
 }
 export interface FileRoutesByTo {
@@ -264,7 +278,7 @@ export interface FileRoutesByTo {
   '/busca': typeof BuscaRoute
   '/carrinho': typeof CarrinhoRoute
   '/checkout': typeof CheckoutRoute
-  '/conta': typeof ContaRoute
+  '/conta': typeof ContaRouteWithChildren
   '/contato': typeof ContatoRoute
   '/favoritos': typeof FavoritosRoute
   '/politica-de-entrega': typeof PoliticaDeEntregaRoute
@@ -277,6 +291,7 @@ export interface FileRoutesByTo {
   '/termos-de-uso': typeof TermosDeUsoRoute
   '/trocas-e-devolucoes': typeof TrocasEDevolucoesRoute
   '/admin/avaliacoes': typeof AdminAvaliacoesRoute
+  '/admin/avaliacoes-loja': typeof AdminAvaliacoesLojaRoute
   '/admin/banners': typeof AdminBannersRoute
   '/admin/categorias': typeof AdminCategoriasRoute
   '/admin/clientes': typeof AdminClientesRoute
@@ -291,6 +306,7 @@ export interface FileRoutesByTo {
   '/admin/pedidos/$id': typeof AdminPedidosIdRoute
   '/admin/produtos/$id': typeof AdminProdutosIdRoute
   '/admin/produtos/novo': typeof AdminProdutosNovoRoute
+  '/conta/pedidos/$id': typeof ContaPedidosIdRoute
   '/admin/produtos': typeof AdminProdutosIndexRoute
 }
 export interface FileRoutesById {
@@ -301,7 +317,7 @@ export interface FileRoutesById {
   '/busca': typeof BuscaRoute
   '/carrinho': typeof CarrinhoRoute
   '/checkout': typeof CheckoutRoute
-  '/conta': typeof ContaRoute
+  '/conta': typeof ContaRouteWithChildren
   '/contato': typeof ContatoRoute
   '/favoritos': typeof FavoritosRoute
   '/politica-de-entrega': typeof PoliticaDeEntregaRoute
@@ -314,6 +330,7 @@ export interface FileRoutesById {
   '/termos-de-uso': typeof TermosDeUsoRoute
   '/trocas-e-devolucoes': typeof TrocasEDevolucoesRoute
   '/admin/avaliacoes': typeof AdminAvaliacoesRoute
+  '/admin/avaliacoes-loja': typeof AdminAvaliacoesLojaRoute
   '/admin/banners': typeof AdminBannersRoute
   '/admin/categorias': typeof AdminCategoriasRoute
   '/admin/clientes': typeof AdminClientesRoute
@@ -329,6 +346,7 @@ export interface FileRoutesById {
   '/admin/pedidos/$id': typeof AdminPedidosIdRoute
   '/admin/produtos/$id': typeof AdminProdutosIdRoute
   '/admin/produtos/novo': typeof AdminProdutosNovoRoute
+  '/conta/pedidos/$id': typeof ContaPedidosIdRoute
   '/admin/produtos/': typeof AdminProdutosIndexRoute
 }
 export interface FileRouteTypes {
@@ -353,6 +371,7 @@ export interface FileRouteTypes {
     | '/termos-de-uso'
     | '/trocas-e-devolucoes'
     | '/admin/avaliacoes'
+    | '/admin/avaliacoes-loja'
     | '/admin/banners'
     | '/admin/categorias'
     | '/admin/clientes'
@@ -368,6 +387,7 @@ export interface FileRouteTypes {
     | '/admin/pedidos/$id'
     | '/admin/produtos/$id'
     | '/admin/produtos/novo'
+    | '/conta/pedidos/$id'
     | '/admin/produtos/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -389,6 +409,7 @@ export interface FileRouteTypes {
     | '/termos-de-uso'
     | '/trocas-e-devolucoes'
     | '/admin/avaliacoes'
+    | '/admin/avaliacoes-loja'
     | '/admin/banners'
     | '/admin/categorias'
     | '/admin/clientes'
@@ -403,6 +424,7 @@ export interface FileRouteTypes {
     | '/admin/pedidos/$id'
     | '/admin/produtos/$id'
     | '/admin/produtos/novo'
+    | '/conta/pedidos/$id'
     | '/admin/produtos'
   id:
     | '__root__'
@@ -425,6 +447,7 @@ export interface FileRouteTypes {
     | '/termos-de-uso'
     | '/trocas-e-devolucoes'
     | '/admin/avaliacoes'
+    | '/admin/avaliacoes-loja'
     | '/admin/banners'
     | '/admin/categorias'
     | '/admin/clientes'
@@ -440,6 +463,7 @@ export interface FileRouteTypes {
     | '/admin/pedidos/$id'
     | '/admin/produtos/$id'
     | '/admin/produtos/novo'
+    | '/conta/pedidos/$id'
     | '/admin/produtos/'
   fileRoutesById: FileRoutesById
 }
@@ -450,7 +474,7 @@ export interface RootRouteChildren {
   BuscaRoute: typeof BuscaRoute
   CarrinhoRoute: typeof CarrinhoRoute
   CheckoutRoute: typeof CheckoutRoute
-  ContaRoute: typeof ContaRoute
+  ContaRoute: typeof ContaRouteWithChildren
   ContatoRoute: typeof ContatoRoute
   FavoritosRoute: typeof FavoritosRoute
   PoliticaDeEntregaRoute: typeof PoliticaDeEntregaRoute
@@ -608,6 +632,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAvaliacoesRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/avaliacoes-loja': {
+      id: '/admin/avaliacoes-loja'
+      path: '/avaliacoes-loja'
+      fullPath: '/admin/avaliacoes-loja'
+      preLoaderRoute: typeof AdminAvaliacoesLojaRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/banners': {
       id: '/admin/banners'
       path: '/banners'
@@ -713,6 +744,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminProdutosNovoRouteImport
       parentRoute: typeof AdminProdutosRoute
     }
+    '/conta/pedidos/$id': {
+      id: '/conta/pedidos/$id'
+      path: '/pedidos/$id'
+      fullPath: '/conta/pedidos/$id'
+      preLoaderRoute: typeof ContaPedidosIdRouteImport
+      parentRoute: typeof ContaRoute
+    }
   }
 }
 
@@ -746,6 +784,7 @@ const AdminProdutosRouteWithChildren = AdminProdutosRoute._addFileChildren(
 
 interface AdminRouteChildren {
   AdminAvaliacoesRoute: typeof AdminAvaliacoesRoute
+  AdminAvaliacoesLojaRoute: typeof AdminAvaliacoesLojaRoute
   AdminBannersRoute: typeof AdminBannersRoute
   AdminCategoriasRoute: typeof AdminCategoriasRoute
   AdminClientesRoute: typeof AdminClientesRoute
@@ -760,6 +799,7 @@ interface AdminRouteChildren {
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAvaliacoesRoute: AdminAvaliacoesRoute,
+  AdminAvaliacoesLojaRoute: AdminAvaliacoesLojaRoute,
   AdminBannersRoute: AdminBannersRoute,
   AdminCategoriasRoute: AdminCategoriasRoute,
   AdminClientesRoute: AdminClientesRoute,
@@ -774,6 +814,16 @@ const AdminRouteChildren: AdminRouteChildren = {
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
+interface ContaRouteChildren {
+  ContaPedidosIdRoute: typeof ContaPedidosIdRoute
+}
+
+const ContaRouteChildren: ContaRouteChildren = {
+  ContaPedidosIdRoute: ContaPedidosIdRoute,
+}
+
+const ContaRouteWithChildren = ContaRoute._addFileChildren(ContaRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
@@ -781,7 +831,7 @@ const rootRouteChildren: RootRouteChildren = {
   BuscaRoute: BuscaRoute,
   CarrinhoRoute: CarrinhoRoute,
   CheckoutRoute: CheckoutRoute,
-  ContaRoute: ContaRoute,
+  ContaRoute: ContaRouteWithChildren,
   ContatoRoute: ContatoRoute,
   FavoritosRoute: FavoritosRoute,
   PoliticaDeEntregaRoute: PoliticaDeEntregaRoute,

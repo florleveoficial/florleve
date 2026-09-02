@@ -14,8 +14,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
-const MAX_OPTIONS = 3;
-
 type VariantsSectionProps = {
   initialEnabled: boolean;
   initialOptions: VariantOptionInput[];
@@ -133,10 +131,6 @@ export default function VariantsSection({
   }
 
   function addOption() {
-    if (options.length >= MAX_OPTIONS) {
-      toast.error(`Máximo de ${MAX_OPTIONS} opções por produto.`);
-      return;
-    }
     const nextOptions = [
       ...options,
       { id: null as string | null, name: "", position: options.length, values: [] as string[] },
@@ -297,6 +291,11 @@ export default function VariantsSection({
     (variant) => variant.isActive && variant.stock > 0 && variant.stock <= 5,
   ).length;
   const editing = editingIndex != null ? variants[editingIndex] : null;
+  const combinationCount = options.reduce(
+    (total, option) =>
+      total === 0 || option.values.length === 0 ? 0 : total * option.values.length,
+    options.length ? 1 : 0,
+  );
 
   return (
     <div className="space-y-4">
@@ -423,14 +422,8 @@ export default function VariantsSection({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={addOption}
-              disabled={options.length >= MAX_OPTIONS}
-            >
-              <Plus className="h-4 w-4" /> Adicionar opção ({options.length}/{MAX_OPTIONS})
+            <Button type="button" variant="outline" size="sm" onClick={addOption}>
+              <Plus className="h-4 w-4" /> Adicionar opção
             </Button>
             {options.length === 0 && (
               <span className="self-center text-sm text-zinc-400">
@@ -438,6 +431,12 @@ export default function VariantsSection({
               </span>
             )}
           </div>
+
+          {combinationCount > 1000 && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              Esta configuração irá gerar {combinationCount.toLocaleString("pt-BR")} variantes.
+            </p>
+          )}
 
           {variants.length === 0 ? (
             <p className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-6 text-center text-sm text-zinc-500">

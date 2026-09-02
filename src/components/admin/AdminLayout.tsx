@@ -53,7 +53,10 @@ const navGroups: NavGroup[] = [
   },
   {
     label: "Conteúdo",
-    items: [{ label: "Avaliações", href: "/admin/avaliacoes", icon: Star }],
+    items: [
+      { label: "Avaliações de produto", href: "/admin/avaliacoes", icon: Star },
+      { label: "Avaliações na página inicial", href: "/admin/avaliacoes-loja", icon: Star },
+    ],
   },
   {
     label: "Sistema",

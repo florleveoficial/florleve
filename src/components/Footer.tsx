@@ -4,7 +4,12 @@ import { Facebook, Instagram, MessageCircle, Music2 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import type { Category } from "@/lib/catalog";
 import { getPublicCategories } from "@/lib/catalog-db";
-import { getStoreSettings, type StoreSettings } from "@/lib/settings-db";
+import {
+  getSocialUrl,
+  getStoreSettings,
+  getWhatsAppUrl,
+  type StoreSettings,
+} from "@/lib/settings-db";
 
 export function Footer() {
   const [settings, setSettings] = useState<StoreSettings | null>(null);
@@ -24,9 +29,21 @@ export function Footer() {
 
   const storeName = settings?.storeName || "Flor Leve";
   const socials = [
-    settings?.instagram && { href: settings.instagram, label: "Instagram", icon: Instagram },
-    settings?.tiktok && { href: settings.tiktok, label: "TikTok", icon: Music2 },
-    settings?.facebook && { href: settings.facebook, label: "Facebook", icon: Facebook },
+    settings?.instagram && {
+      href: getSocialUrl(settings.instagram, "instagram"),
+      label: "Instagram",
+      icon: Instagram,
+    },
+    settings?.tiktok && {
+      href: getSocialUrl(settings.tiktok, "tiktok"),
+      label: "TikTok",
+      icon: Music2,
+    },
+    settings?.facebook && {
+      href: getSocialUrl(settings.facebook, "facebook"),
+      label: "Facebook",
+      icon: Facebook,
+    },
   ].filter(Boolean) as { href: string; label: string; icon: typeof Instagram }[];
 
   return (
@@ -61,11 +78,7 @@ export function Footer() {
               {settings?.whatsapp ? (
                 <li>
                   <a
-                    href={
-                      settings.whatsapp.startsWith("http")
-                        ? settings.whatsapp
-                        : `https://wa.me/${settings.whatsapp}`
-                    }
+                    href={getWhatsAppUrl(settings.whatsapp)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 transition-colors hover:text-white"

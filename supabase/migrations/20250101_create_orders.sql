@@ -1,9 +1,6 @@
 -- Orders and Order Items tables for Flor Leve
 -- Run this migration after review
 
--- Enable UUID extension if not already enabled
-create extension if not exists "uuid-ossp";
-
 -- Customers table (extends auth.users profile info for orders)
 create table if not exists public.customers (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -17,7 +14,7 @@ create table if not exists public.customers (
 
 -- Orders table
 create table if not exists public.orders (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   order_number text not null unique,
   customer_id uuid references public.customers(id) on delete set null,
   email text not null,
@@ -46,7 +43,7 @@ create table if not exists public.orders (
 
 -- Order items table
 create table if not exists public.order_items (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   order_id uuid not null references public.orders(id) on delete cascade,
   product_id uuid not null,
   variant_id uuid,

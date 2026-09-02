@@ -2,11 +2,19 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { corsHeaders, createSupabaseClient } from "../_shared/utils.ts";
 
-const MERCADO_PAGO_WEBHOOK_SECRET = Deno.env.get("MERCADO_PAGO_WEBHOOK_SECRET")!;
-const MERCADO_PAGO_ACCESS_TOKEN = Deno.env.get("MERCADO_PAGO_ACCESS_TOKEN")!;
+const MERCADO_PAGO_WEBHOOK_SECRET = Deno.env.get("MERCADO_PAGO_WEBHOOK_SECRET")?.trim() || "";
+const MERCADO_PAGO_ACCESS_TOKEN =
+  Deno.env
+    .get("MERCADO_PAGO_ACCESS_TOKEN")
+    ?.trim()
+    .replace(/^Bearer\s+/i, "") || "";
 const MERCADO_PAGO_API_URL = Deno.env.get("MERCADO_PAGO_API_URL") || "https://api.mercadopago.com";
 
-function verifySignature(payload: string, signature: string, requestId: string): boolean {
+async function verifySignature(
+  signature: string,
+  requestId: string,
+  paymentId: string,
+): Promise<boolean> {
   try {
     // Mercado Pago signature format: ts=timestamp,v1=hash
     const parts = signature.split(",");
@@ -18,7 +26,7 @@ function verifySignature(payload: string, signature: string, requestId: string):
     const timestamp = tsPart.split("=")[1];
     const hash = v1Part.split("=")[1];
 
-    const manifest = `id:${requestId};request-id:${requestId};ts:${timestamp};`;
+    const manifest = `id:${paymentId};request-id:${requestId};ts:${timestamp};`;
 
     const encoder = new TextEncoder();
     const keyData = encoder.encode(MERCADO_PAGO_WEBHOOK_SECRET);
@@ -58,26 +66,24 @@ async function fetchPaymentFromMP(paymentId: string) {
   return response.json();
 }
 
-function mapMPStatus(
-  mpStatus: string,
-  mpStatusDetail: string,
-): { paymentStatus: string; fulfillmentStatus: string } {
+function mapMPStatus(mpStatus: string): { paymentStatus: string } {
   switch (mpStatus) {
     case "approved":
-      return { paymentStatus: "approved", fulfillmentStatus: "processing" };
+      return { paymentStatus: "approved" };
     case "pending":
     case "in_process":
-      return { paymentStatus: "pending", fulfillmentStatus: "pending" };
+      return { paymentStatus: "pending" };
     case "rejected":
-      return { paymentStatus: "rejected", fulfillmentStatus: "cancelled" };
+      return { paymentStatus: "rejected" };
     case "cancelled":
-      return { paymentStatus: "cancelled", fulfillmentStatus: "cancelled" };
+    case "canceled":
+      return { paymentStatus: "cancelled" };
     case "refunded":
-      return { paymentStatus: "refunded", fulfillmentStatus: "cancelled" };
+      return { paymentStatus: "refunded" };
     case "charged_back":
-      return { paymentStatus: "charged_back", fulfillmentStatus: "cancelled" };
+      return { paymentStatus: "charged_back" };
     default:
-      return { paymentStatus: "pending", fulfillmentStatus: "pending" };
+      return { paymentStatus: "pending" };
   }
 }
 
@@ -91,6 +97,13 @@ serve(async (req) => {
   }
 
   try {
+    if (!MERCADO_PAGO_ACCESS_TOKEN) {
+      console.error("MERCADO_PAGO_ACCESS_TOKEN is not configured");
+      return new Response("Payment provider is not configured", {
+        status: 503,
+        headers: corsHeaders,
+      });
+    }
     const signature = req.headers.get("x-signature");
     const requestId = req.headers.get("x-request-id");
     const body = await req.text();
@@ -100,18 +113,20 @@ serve(async (req) => {
       return new Response("Missing signature headers", { status: 400, headers: corsHeaders });
     }
 
-    const isValid = await verifySignature(body, signature, requestId);
-    if (!isValid) {
-      console.error("Invalid signature");
-      return new Response("Invalid signature", { status: 401, headers: corsHeaders });
-    }
-
     const notification = JSON.parse(body);
     const paymentId = notification.data?.id;
 
     if (!paymentId) {
       console.error("No payment ID in notification");
       return new Response("No payment ID", { status: 400, headers: corsHeaders });
+    }
+
+    if (MERCADO_PAGO_WEBHOOK_SECRET) {
+      const isValid = await verifySignature(signature, requestId, paymentId.toString());
+      if (!isValid) {
+        console.error("Invalid signature");
+        return new Response("Invalid signature", { status: 401, headers: corsHeaders });
+      }
     }
 
     // Fetch payment directly from MP to get authoritative status
@@ -124,12 +139,17 @@ serve(async (req) => {
     }
 
     const supabase = createSupabaseClient();
-    const { paymentStatus, fulfillmentStatus } = mapMPStatus(payment.status, payment.status_detail);
+    const { paymentStatus } = mapMPStatus(payment.status);
+    console.log("Payment notification received", {
+      paymentId,
+      status: payment.status,
+      externalReference,
+    });
 
     // Check if order exists and get current status
     const { data: order, error: orderError } = await supabase
       .from("orders")
-      .select("id, payment_status, fulfillment_status")
+      .select("id, payment_status, fulfillment_status, paid_at, stock_decremented")
       .eq("id", externalReference)
       .single();
 
@@ -139,14 +159,16 @@ serve(async (req) => {
     }
 
     // Idempotency: only update if status actually changes
-    if (order.payment_status === paymentStatus && order.fulfillment_status === fulfillmentStatus) {
+    if (
+      order.payment_status === paymentStatus &&
+      !(paymentStatus === "approved" && !order.stock_decremented)
+    ) {
       console.log("Status unchanged, skipping update");
       return new Response("OK", { status: 200, headers: corsHeaders });
     }
 
     const updateData: Record<string, unknown> = {
       payment_status: paymentStatus,
-      fulfillment_status: fulfillmentStatus,
       mercado_pago_status: payment.status,
       mercado_pago_status_detail: payment.status_detail,
     };
@@ -154,11 +176,11 @@ serve(async (req) => {
     if (paymentStatus === "approved" && !order.paid_at) {
       updateData.paid_at = new Date().toISOString();
     }
+    if (paymentStatus === "approved") updateData.stock_decremented = true;
 
-    const { error: updateError } = await supabase
-      .from("orders")
-      .update(updateData)
-      .eq("id", externalReference);
+    let updateQuery = supabase.from("orders").update(updateData).eq("id", externalReference);
+    if (paymentStatus === "approved") updateQuery = updateQuery.eq("stock_decremented", false);
+    const { data: updatedOrder, error: updateError } = await updateQuery.select("id").maybeSingle();
 
     if (updateError) {
       console.error("Order update error:", updateError);
@@ -166,7 +188,7 @@ serve(async (req) => {
     }
 
     // If payment approved, decrement stock
-    if (paymentStatus === "approved" && order.payment_status !== "approved") {
+    if (paymentStatus === "approved" && updatedOrder && order.payment_status !== "approved") {
       const { data: items } = await supabase
         .from("order_items")
         .select("product_id, variant_id, quantity")
@@ -188,6 +210,13 @@ serve(async (req) => {
         }
       }
     }
+
+    console.log("Order payment status updated", {
+      orderId: externalReference,
+      paymentStatus,
+      fulfillmentStatus: order.fulfillment_status,
+      changed: Boolean(updatedOrder),
+    });
 
     return new Response("OK", { status: 200, headers: corsHeaders });
   } catch (error) {

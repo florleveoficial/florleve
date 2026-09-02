@@ -80,7 +80,7 @@ function EntregaPage() {
         {
           title: "5. Frete",
           paragraphs: [
-            "Quando a Flor Leve oferecer campanhas de frete grátis, as condições aplicáveis serão apresentadas de forma clara durante a compra.",
+            "A Flor Leve oferece frete grátis para todo o Brasil, sem valor mínimo de compra.",
           ],
         },
         {

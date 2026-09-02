@@ -13,7 +13,7 @@ type LooseBuilder = PromiseLike<LoosableResult> & {
   single: () => LooseBuilder;
   insert: (values: unknown) => LooseBuilder;
   update: (values: unknown) => LooseBuilder;
-  upsert: (values: unknown) => LooseBuilder;
+  upsert: (values: unknown, options?: { onConflict?: string }) => LooseBuilder;
 };
 
 type SupabaseClientLike = {
@@ -87,7 +87,11 @@ export const DEFAULT_SETTINGS: StoreSettings = {
 export async function getStoreSettings(): Promise<StoreSettings> {
   try {
     const result = await db.from("settings").select("*").eq("id", 1).maybeSingle();
-    if (result.error || !result.data) return DEFAULT_SETTINGS;
+    if (result.error) {
+      logUnknownError("settings-load", result.error);
+      return DEFAULT_SETTINGS;
+    }
+    if (!result.data) return DEFAULT_SETTINGS;
     return mapRow(asObject<SettingsRow>(result.data)!);
   } catch (error) {
     logUnknownError("settings-load", error);
@@ -108,20 +112,45 @@ export type StoreSettingsInput = {
 };
 
 export async function saveStoreSettings(input: StoreSettingsInput): Promise<void> {
-  const result = await db.from("settings").upsert({
-    id: 1,
-    logo: input.logo ? assertPersistableImageUrl(input.logo) : null,
-    favicon: input.favicon ? assertPersistableImageUrl(input.favicon) : null,
-    store_name: input.storeName.trim() || "Flor Leve",
-    whatsapp: input.whatsapp.trim() || null,
-    email: input.email.trim() || null,
-    instagram: input.instagram.trim() || null,
-    tiktok: input.tiktok.trim() || null,
-    facebook: input.facebook.trim() || null,
-    about_text: input.aboutText.trim() || null,
-  });
+  const result = await db.from("settings").upsert(
+    {
+      id: 1,
+      logo: input.logo ? assertPersistableImageUrl(input.logo) : null,
+      favicon: input.favicon ? assertPersistableImageUrl(input.favicon) : null,
+      store_name: input.storeName.trim() || "Flor Leve",
+      whatsapp: input.whatsapp.trim() || null,
+      email: input.email.trim() || null,
+      instagram: input.instagram.trim() || null,
+      tiktok: input.tiktok.trim() || null,
+      facebook: input.facebook.trim() || null,
+      about_text: input.aboutText.trim() || null,
+    },
+    { onConflict: "id" },
+  );
   if (result.error) {
     logUnknownError("settings-save", result.error);
     throw new Error("Não foi possível salvar as configurações.");
   }
+}
+
+export function getWhatsAppUrl(value: string): string {
+  const number = value.replace(/\D/g, "");
+  if (!number) return "";
+  return `https://wa.me/${number}`;
+}
+
+export function getSocialUrl(value: string, network: "instagram" | "facebook" | "tiktok"): string {
+  const normalized = value.trim();
+  if (!normalized) return "";
+  if (/^https?:\/\//i.test(normalized)) return normalized;
+
+  const domains = {
+    instagram: "instagram.com",
+    facebook: "facebook.com",
+    tiktok: "tiktok.com",
+  };
+  const handle = normalized.replace(/^@+/, "").replace(/^\/+/, "");
+  return network === "tiktok"
+    ? `https://${domains[network]}/@${handle}`
+    : `https://${domains[network]}/${handle}`;
 }

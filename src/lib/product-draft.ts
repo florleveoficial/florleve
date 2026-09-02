@@ -25,7 +25,6 @@ export type NewProductDraftForm = {
   seoTitleTouched: boolean;
   seoDescriptionTouched: boolean;
   installments: string;
-  checkoutUrl: string;
   isFeatured: boolean;
   isOffer: boolean;
   isNew: boolean;
@@ -112,7 +111,6 @@ export function loadNewProductDraft(): NewProductDraftData | null {
       seoTitleTouched: bool(storedForm["seoTitleTouched"], false),
       seoDescriptionTouched: bool(storedForm["seoDescriptionTouched"], false),
       installments: str(storedForm["installments"]),
-      checkoutUrl: str(storedForm["checkoutUrl"]),
       isFeatured: bool(storedForm["isFeatured"], false),
       isOffer: bool(storedForm["isOffer"], false),
       isNew: bool(storedForm["isNew"], false),

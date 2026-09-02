@@ -98,7 +98,6 @@ function NewProductForm() {
         seoTitleTouched: false,
         seoDescriptionTouched: false,
         installments: "",
-        checkoutUrl: "",
         isFeatured: false,
         isOffer: false,
         isNew: false,
@@ -150,7 +149,6 @@ function NewProductForm() {
           : d.installments != null
             ? String(d.installments)
             : "",
-      checkoutUrl: typeof d.checkoutUrl === "string" ? d.checkoutUrl : "",
       isFeatured: typeof d.isFeatured === "boolean" ? d.isFeatured : false,
       isOffer: typeof d.isOffer === "boolean" ? d.isOffer : false,
       isNew: typeof d.isNew === "boolean" ? d.isNew : false,
@@ -259,7 +257,6 @@ function NewProductForm() {
       seoTitleTouched: false,
       seoDescriptionTouched: false,
       installments: "",
-      checkoutUrl: "",
       isFeatured: false,
       isOffer: false,
       isNew: false,
@@ -351,7 +348,6 @@ function NewProductForm() {
           is_new: form.isNew,
           is_best_seller: form.isBestSeller,
           has_variants: variantsData.enabled,
-          checkout_url: form.checkoutUrl.trim() || null,
           is_available: form.isAvailable,
           installments: form.installments ? Number(form.installments) : null,
           rating: form.rating ? Number(form.rating) : 5,
@@ -581,21 +577,6 @@ function NewProductForm() {
                   readOnly
                   className="mt-2 bg-[#FAF8FC]"
                 />
-              </div>
-              <div className="md:col-span-2">
-                <Label htmlFor="checkoutUrl">Link de checkout (Kaiross)</Label>
-                <Input
-                  id="checkoutUrl"
-                  type="url"
-                  value={form.checkoutUrl}
-                  onChange={(e) => setForm((prev) => ({ ...prev, checkoutUrl: e.target.value }))}
-                  placeholder="https://sualoja.kaiross.com.br/checkout/..."
-                  className="mt-2"
-                />
-                <p className="mt-1 text-xs text-[#6D7280]">
-                  Cole o link de pagamento gerado na plataforma Kaiross. O botão “Comprar” levará o
-                  cliente direto a esse link.
-                </p>
               </div>
             </div>
           </div>

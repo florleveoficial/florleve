@@ -83,22 +83,28 @@ const comparisons = [
 function AboutImage({
   src,
   alt,
+  natural = false,
   className = "",
 }: {
   src: string;
   alt: string;
+  natural?: boolean;
   className?: string;
 }) {
   return (
     <div
-      className={`relative overflow-hidden rounded-[1.75rem] border border-[#EDE9FE] bg-[linear-gradient(135deg,#F8F3FF_0%,#EDE9FE_55%,#DDD6FE_100%)] shadow-[0_16px_40px_rgba(109,40,217,0.08)] ${className}`}
+      className={`relative overflow-hidden ${natural ? "rounded-none" : "rounded-[1.75rem]"} ${className}`}
     >
       <img
         src={src}
         alt={alt}
         loading="lazy"
         decoding="async"
-        className="h-full w-full object-cover"
+        className={
+          natural
+            ? "block h-auto w-full max-w-none"
+            : "block h-full w-full object-cover object-center"
+        }
         onError={(event) => {
           event.currentTarget.style.display = "none";
         }}
@@ -128,7 +134,8 @@ function AboutPage() {
           <AboutImage
             src="/banner-sobre-01.png"
             alt="Flor Leve — beleza e autocuidado"
-            className="aspect-[4/5] lg:aspect-[1/1]"
+            natural
+            className="-mx-5 w-[calc(100%+2.5rem)] max-w-none rounded-none lg:mx-0 lg:w-full"
           />
 
           <div className="max-w-xl">
@@ -178,7 +185,8 @@ function AboutPage() {
           <AboutImage
             src="/banner-sobre-02.png"
             alt="Nossa história — Flor Leve"
-            className="order-1 aspect-[4/3] lg:order-2 "
+            natural
+            className="order-1 -mx-5 w-[calc(100%+2.5rem)] max-w-none rounded-none lg:order-2 lg:mx-0 lg:w-full"
           />
         </div>
       </section>
@@ -188,7 +196,8 @@ function AboutPage() {
           <AboutImage
             src="/banner-sobre-05.png"
             alt="Nossa filosofia — Flor Leve"
-            className="aspect-[4/3]"
+            natural
+            className="-mx-5 w-[calc(100%+2.5rem)] max-w-none rounded-none lg:mx-0 lg:w-full"
           />
 
           <div>
@@ -247,9 +256,10 @@ function AboutPage() {
         </div>
 
         <AboutImage
-          src="/banner-sobre-03.png"
+          src="/banner-sobre-3.png"
           alt="Seleção de produtos Flor Leve"
-          className="mt-9 aspect-[16/7] min-h-[280px]"
+          natural
+          className="mt-9 -mx-5 w-[calc(100%+2.5rem)] max-w-none rounded-none lg:mx-0 lg:w-full"
         />
       </section>
 
@@ -347,7 +357,8 @@ function AboutPage() {
           <AboutImage
             src="/banner-sobre-06.png"
             alt="Visão para o futuro — Flor Leve"
-            className="aspect-[4/3]"
+            natural
+            className="-mx-5 w-[calc(100%+2.5rem)] max-w-none rounded-none lg:mx-0 lg:w-full"
           />
         </div>
       </section>
@@ -373,7 +384,7 @@ function AboutPage() {
                 type="email"
                 placeholder="Seu melhor e-mail"
                 aria-label="Seu melhor e-mail"
-                className="h-12 min-w-0 flex-1 rounded-full border border-[#DDD6FE] bg-white px-5 text-sm outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/10"
+                className="h-14 min-w-0 flex-1 rounded-xl border border-[#DDD6FE] bg-white px-4 text-base outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/10"
               />
               <Button type="submit" className="h-12 rounded-full px-7">
                 Cadastrar

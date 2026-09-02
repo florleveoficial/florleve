@@ -3,6 +3,7 @@ import { ArrowRight, BoxIcon, ShieldCheck, Sparkles, Truck } from "lucide-react"
 import { CategoriesSection } from "@/components/CategoriesSection";
 import { MediaSlot } from "@/components/MediaSlot";
 import { ProductCard } from "@/components/ProductCard";
+import { StoreReviewsSection } from "@/components/StoreReviewsSection";
 import { Button } from "@/components/ui/button";
 import {
   getBestSellers,
@@ -12,18 +13,21 @@ import {
   getPublicProducts,
 } from "@/lib/catalog-db";
 import { getPublishedBanners } from "@/lib/banners-db";
+import { getPublishedStoreReviews } from "@/lib/store-reviews-db";
 
 export const Route = createFileRoute("/")({
   loader: async () => {
-    const [bestSellers, categories, products, featured, banners, offers] = await Promise.all([
-      getBestSellers(),
-      getPublicCategories(),
-      getPublicProducts(),
-      getFeaturedProducts(),
-      getPublishedBanners(1),
-      getOffers(),
-    ]);
-    return { bestSellers, categories, products, featured, banners, offers };
+    const [bestSellers, categories, products, featured, banners, offers, storeReviews] =
+      await Promise.all([
+        getBestSellers(),
+        getPublicCategories(),
+        getPublicProducts(),
+        getFeaturedProducts(),
+        getPublishedBanners(1),
+        getOffers(),
+        getPublishedStoreReviews(),
+      ]);
+    return { bestSellers, categories, products, featured, banners, offers, storeReviews };
   },
   head: () => ({
     meta: [
@@ -46,12 +50,13 @@ export const Route = createFileRoute("/")({
 const perks = [
   { icon: Truck, title: "Envio com rastreio", text: "Acompanhe seu pedido até a entrega" },
   { icon: ShieldCheck, title: "Pagamento seguro ", text: "Seus dados protegidos em toda a compra" },
-  { icon: Sparkles, title: "10% OFF no Pix ", text: "Economize pagando à vista" },
+  { icon: Sparkles, title: "5% OFF no Pix ", text: "Economize pagando à vista" },
   { icon: BoxIcon, title: "Troca facilitada", text: " Solicitação simples e rápida" },
 ];
 
 function Home() {
-  const { bestSellers, categories, products, featured, banners, offers } = Route.useLoaderData();
+  const { bestSellers, categories, products, featured, banners, offers, storeReviews } =
+    Route.useLoaderData();
   const novelties = products.filter((p) => p.novelty);
   const heroBanner = banners[0];
   const heroDesktopImage = heroBanner?.desktopImage || "/banner-01-home.png";
@@ -136,9 +141,12 @@ function Home() {
       </section>
 
       <section className="border-y border-[#E5E1E8] bg-[#FFFDFC]">
-        <ul className="container-page grid gap-6 py-8 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="container-page w-full max-w-none grid gap-6 px-1 py-8 sm:grid-cols-2 sm:px-5 lg:grid-cols-4">
           {perks.map((p) => (
-            <li key={p.title} className="flex items-center gap-3 rounded-2xl bg-[#F8F3FF]/60 p-3">
+            <li
+              key={p.title}
+              className="flex w-full items-center gap-3 rounded-2xl bg-[#F8F3FF]/60 p-3"
+            >
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#EDE9FE] text-[#7C3AED]">
                 <p.icon className="size-5" />
               </span>
@@ -153,7 +161,7 @@ function Home() {
 
       <CategoriesSection categories={categories} />
 
-      <section className="bg-[#F8F3FF] py-16">
+      <section className="bg-[#F8F3FF] py-10 sm:py-16">
         <div className="container-page">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -273,6 +281,8 @@ function Home() {
           )}
         </div>
       </section>
+
+      <StoreReviewsSection reviews={storeReviews} />
 
       {featured.length ? (
         <section className="border-t border-[#E5E1E8] bg-[#FFFDFC] pt-4 pb-16">

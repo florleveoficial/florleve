@@ -43,14 +43,9 @@ function DashboardPage() {
       p.stock <= (p.low_stock_threshold ?? 0),
   );
   const soldOut = products.filter((p) => p.status === "active" && (p.stock ?? 0) === 0);
-  const noCheckout = activeProducts.filter((p) => !p.checkout_url);
-  const needsAttention = new Set([
-    ...lowStock.map((p) => p.id),
-    ...soldOut.map((p) => p.id),
-    ...noCheckout.map((p) => p.id),
-  ]);
+  const needsAttention = new Set([...lowStock.map((p) => p.id), ...soldOut.map((p) => p.id)]);
 
-  const attachment = [...lowStock, ...soldOut, ...noCheckout]
+  const attachment = [...lowStock, ...soldOut]
     .filter((p, index, arr) => arr.findIndex((x) => x.id === p.id) === index)
     .slice(0, 6);
 
@@ -83,7 +78,7 @@ function DashboardPage() {
         <StatCard
           title="Precisam de atenção"
           value={String(needsAttention.size)}
-          hint="Estoque baixo, esgotados ou sem checkout"
+          hint="Estoque baixo ou esgotados"
           icon={ShieldAlert}
         />
       </div>
@@ -93,7 +88,7 @@ function DashboardPage() {
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h3 className="text-base font-semibold text-[#1D1921]">Precisa de atenção</h3>
-              <p className="text-sm text-[#6D7280]">Itens para revisar: estoque e checkout</p>
+              <p className="text-sm text-[#6D7280]">Itens para revisar: estoque</p>
             </div>
             <div className="flex gap-2">
               <StatusBadge status={`Estoque baixo: ${lowStock.length}`} />
@@ -122,18 +117,9 @@ function DashboardPage() {
                       {product.stock && product.stock > 0
                         ? `${product.stock} em estoque`
                         : "Esgotado"}
-                      {!product.checkout_url ? " · sem checkout" : ""}
                     </p>
                   </div>
-                  <StatusBadge
-                    status={
-                      !product.checkout_url
-                        ? "Inativo"
-                        : (product.stock ?? 0) === 0
-                          ? "Esgotado"
-                          : "Estoque baixo"
-                    }
-                  />
+                  <StatusBadge status={(product.stock ?? 0) === 0 ? "Esgotado" : "Estoque baixo"} />
                 </div>
               ))}
             </div>
@@ -143,11 +129,7 @@ function DashboardPage() {
             </p>
           )}
 
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <div className="rounded-xl border border-[#ECE7F2] bg-white p-4">
-              <p className="text-xs text-[#6D7280]">Sem link de checkout</p>
-              <p className="mt-1 text-xl font-semibold text-[#1D1921]">{noCheckout.length}</p>
-            </div>
+          <div className="mt-4 grid grid-cols-1 gap-3">
             <div className="rounded-xl border border-[#ECE7F2] bg-white p-4">
               <p className="text-xs text-[#6D7280]">Avaliações pendentes</p>
               <p className="mt-1 text-xl font-semibold text-[#1D1921]">{pendingReviews}</p>
@@ -185,11 +167,6 @@ function DashboardPage() {
                   </div>
                   <div className="text-right">
                     <p className="font-medium text-[#1D1921]">{formatCurrency(product.price)}</p>
-                    <p
-                      className={`text-xs ${product.checkout_url ? "text-[#6D7280]" : "text-amber-700"}`}
-                    >
-                      {product.checkout_url ? "Checkout vinculado" : "Sem link de checkout"}
-                    </p>
                   </div>
                 </div>
               ))}

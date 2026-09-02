@@ -202,16 +202,6 @@ function SettingsPage() {
                 </div>
               </div>
             </div>
-
-            <div>
-              <Label htmlFor="about-text">Texto institucional (sobre)</Label>
-              <textarea
-                id="about-text"
-                value={form.aboutText ?? ""}
-                onChange={(e) => set({ aboutText: e.target.value })}
-                className="mt-2 min-h-28 w-full rounded-lg border border-[#E9E1F1] bg-white px-3 py-2 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
-              />
-            </div>
           </div>
         </section>
 

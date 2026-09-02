@@ -3,19 +3,30 @@ import { Heart, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { MediaSlot } from "@/components/MediaSlot";
 import { Button } from "@/components/ui/button";
-import { discountPercent, formatPrice, installment, type Product } from "@/lib/catalog";
+import { formatPrice, installment, type Product, type ProductVariant } from "@/lib/catalog";
+import { getPixPrice, getProductDiscountPercent } from "@/lib/checkout";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export function ProductCard({
   product,
   priority = false,
+  selectedVariant = null,
 }: {
   product: Product;
   priority?: boolean;
+  selectedVariant?: ProductVariant | null;
 }) {
   const { addToCart, toggleFavorite, isFavorite } = useStore();
-  const discount = discountPercent(product.price, product.oldPrice ?? undefined);
+  const price =
+    selectedVariant?.price != null && selectedVariant.price > 0
+      ? selectedVariant.price
+      : product.price;
+  const oldPrice =
+    selectedVariant?.compareAtPrice != null && selectedVariant.compareAtPrice > 0
+      ? selectedVariant.compareAtPrice
+      : product.oldPrice;
+  const discount = getProductDiscountPercent(oldPrice ?? 0, price);
   const favorite = isFavorite(product.slug);
 
   return (
@@ -35,15 +46,14 @@ export function ProductCard({
             fit="contain"
             loading={priority ? "eager" : "lazy"}
             fetchPriority={priority ? "high" : "auto"}
-            imageClassName="p-3"
-            className="!bg-white border-0 border-b border-[#F1ECF8] transition-transform duration-300 group-hover:scale-[1.02]"
+            className="!bg-white border-0 transition-transform duration-300 group-hover:scale-[1.02]"
           />
         </Link>
 
-        <div className="pointer-events-none absolute left-3 top-3 flex flex-col gap-2">
+        <div className="pointer-events-none absolute left-3 top-3 z-20 flex flex-col gap-2">
           {discount ? (
-            <span className="rounded-full bg-[#F8C8DC] px-2.5 py-1 text-[0.7rem] font-semibold text-[#E83E8C]">
-              -{discount}%
+            <span className="rounded-full bg-[#7C3AED] px-2 py-1 text-[11px] font-bold leading-none text-white sm:px-2.5 sm:py-1.5 sm:text-xs">
+              {discount}% OFF
             </span>
           ) : null}
           {product.novelty ? (
@@ -82,17 +92,20 @@ export function ProductCard({
         </Link>
 
         <div className="mt-auto space-y-0.5 pt-2">
-          {product.oldPrice ? (
-            <p className="text-xs text-[#746C7C] line-through">{formatPrice(product.oldPrice)}</p>
+          {oldPrice ? (
+            <p className="text-xs text-red-600 line-through">{formatPrice(oldPrice)}</p>
           ) : (
             <p className="text-xs text-transparent select-none">.</p>
           )}
-          <p className="text-lg font-semibold text-[#28232E]">{formatPrice(product.price)}</p>
-          <p className="text-xs text-[#746C7C]">{installment(product.price)}</p>
+          <p className="text-lg font-semibold text-[#28232E]">{formatPrice(price)}</p>
+          <p className="text-xs font-medium text-[#746C7C]">
+            ou {formatPrice(getPixPrice(price))} no Pix
+          </p>
+          <p className="text-xs text-[#746C7C]">{installment(price)}</p>
         </div>
 
         <Button
-          className="mt-3 w-full"
+          className="mt-3 w-full border-transparent bg-[#20C463] hover:bg-[#18A653]"
           disabled={product.isAvailable === false}
           onClick={() => {
             addToCart(product.slug);

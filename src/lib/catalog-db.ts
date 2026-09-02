@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
-import type { Category, Product } from "@/lib/catalog";
+import type { Category, Product, ProductVariant } from "@/lib/catalog";
 import { loadProductVariants } from "@/lib/product-variants-db";
 import { assertPersistableImageUrl, logUnknownError } from "@/lib/utils";
 
@@ -55,6 +55,18 @@ export function resolveProductImageUrl(value: string | null | undefined): string
 
   console.warn("[product-images] storage_path sem URL pública válida:", trimmed);
   return "";
+}
+
+export function resolveVariantProductImage(
+  product: Product,
+  variant: ProductVariant | null | undefined,
+): string {
+  return (
+    resolveProductImageUrl(variant?.imageUrl) ||
+    resolveProductImageUrl(product.image) ||
+    product.galleryImages?.find(Boolean) ||
+    ""
+  );
 }
 
 export type ProductRow = {
@@ -426,16 +438,19 @@ export async function getProductsByCategorySlug(slug: string): Promise<Product[]
   }
 }
 
-export async function searchCatalogProducts(term: string): Promise<Product[]> {
+export async function searchCatalogProducts(term: string, limit?: number): Promise<Product[]> {
   const q = term.trim();
   if (!q) return [];
 
   try {
-    const { data, error } = await supabase
+    let query = supabase
       .from("products")
       .select(PRODUCT_COLUMNS)
       .eq("status", "active")
       .or(`name.ilike.%${q}%,sku.ilike.%${q}%,description.ilike.%${q}%`);
+    if (limit != null) query = query.limit(limit);
+
+    const { data, error } = await query;
 
     if (error) {
       console.warn("Search query failed:", error.message);
@@ -667,7 +682,6 @@ export async function createProduct(payload: {
   is_new?: boolean;
   is_best_seller?: boolean;
   has_variants?: boolean;
-  checkout_url?: string | null;
   is_available?: boolean;
   installments?: number | null;
   seo_title?: string | null;
@@ -699,7 +713,6 @@ export async function createProduct(payload: {
       is_new: payload.is_new ?? false,
       is_best_seller: payload.is_best_seller ?? false,
       has_variants: payload.has_variants ?? false,
-      checkout_url: payload.checkout_url ?? null,
       is_available: payload.is_available ?? true,
       installments: payload.installments ?? null,
       seo_title: payload.seo_title ?? payload.name,

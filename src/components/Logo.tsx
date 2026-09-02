@@ -5,15 +5,17 @@ export function Logo({
   className,
   light = false,
   loading = "eager",
+  ariaLabel = "Flor Leve — página inicial",
 }: {
   className?: string;
   light?: boolean;
   loading?: "eager" | "lazy";
+  ariaLabel?: string;
 }) {
   return (
     <Link
       to="/"
-      aria-label="Flor Leve — página inicial"
+      aria-label={ariaLabel}
       className={cn("flex items-center gap-3 transition-opacity hover:opacity-90", className)}
     >
       <img

@@ -1,4 +1,4 @@
-Rimport { Tag } from "lucide-react";
+import { Tag } from "lucide-react";
 import { createFileRoute } from "@tanstack/react-router";
 import { AdminLayout, EmptyState, PageHeader } from "@/components/admin/AdminLayout";
 
@@ -22,11 +22,9 @@ function CouponsPage() {
         <div className="rounded-xl border border-[#ECE7F2] bg-white p-4 text-sm text-[#4B4656]">
           <p className="font-medium text-[#1D1921]">Aplicação no checkout</p>
           <p className="mt-1">
-            O checkout ativo (Kaiross via{" "}
-            <code className="rounded bg-[#F6F1FB] px-1 text-xs text-[#6D28D9]">checkout_url</code>)
-            não aplica descontos próprios da Flor Leve ainda. O desconto de cupom somente terá
-            efeito quando houver integração que aplique {` { code, tipo, valor } `} na cobrança. Até
-            lá, nenhum cupom é criado sem efeito real.
+            O checkout próprio da Flor Leve ainda não aplica descontos próprios. O desconto de cupom
+            somente terá efeito quando houver integração que aplique {` { code, tipo, valor } `} na
+            cobrança. Até lá, nenhum cupom é criado sem efeito real.
           </p>
         </div>
 

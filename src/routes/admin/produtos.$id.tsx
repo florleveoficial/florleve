@@ -127,7 +127,6 @@ function EditProductPage() {
     seo_description: product?.seo_description ?? "",
     seo_title_touched: Boolean(product?.seo_title?.trim()),
     seo_description_touched: Boolean(product?.seo_description?.trim()),
-    checkout_url: product?.checkout_url ?? "",
     is_available: product?.is_available ?? true,
     is_featured: product?.is_featured ?? false,
   });
@@ -224,7 +223,6 @@ function EditProductPage() {
             (form.seo_description_touched
               ? form.seo_description.trim()
               : generateSeoDescription(form.name, form.description)) || null,
-          checkout_url: form.checkout_url.trim() || null,
           is_available: form.is_available,
           is_featured: form.is_featured,
           has_variants: variantsData.enabled,
@@ -469,21 +467,6 @@ function EditProductPage() {
                 ))}
               </div>
             ) : null}
-          </div>
-          <div className="md:col-span-2">
-            <Label htmlFor="checkoutUrl">Link de checkout (Kaiross)</Label>
-            <Input
-              id="checkoutUrl"
-              type="url"
-              value={form.checkout_url}
-              onChange={(e) => setForm((prev) => ({ ...prev, checkout_url: e.target.value }))}
-              placeholder="https://sualoja.kaiross.com.br/checkout/..."
-              className="mt-2"
-            />
-            <p className="mt-1 text-xs text-[#6D7280]">
-              Cole o link de pagamento gerado na plataforma Kaiross. O botão “Comprar” levará o
-              cliente direto a esse link.
-            </p>
           </div>
           <div className="md:col-span-2 flex flex-wrap gap-x-8 gap-y-2">
             <label className="flex items-center gap-2 text-sm text-[#1D1921]">

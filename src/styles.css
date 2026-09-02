@@ -2,6 +2,38 @@
 @source "../src";
 @import "tw-animate-css";
 
+@keyframes step-complete {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes stepper-mark-in {
+  from {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.stepper-complete {
+  animation: step-complete 320ms ease-out;
+}
+
+.stepper-mark {
+  display: inline-flex;
+  animation: stepper-mark-in 220ms ease-out;
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -68,19 +100,19 @@
 :root {
   --radius: 0.875rem;
 
-  --color-primary: #7C3AED;
-  --color-primary-hover: #6D28D9;
-  --color-lilac: #A78BFA;
-  --color-lilac-light: #EDE9FE;
-  --color-lilac-background: #F8F3FF;
-  --color-pink-soft: #F8C8DC;
-  --color-pink: #E83E8C;
-  --color-gold: #C9A46C;
-  --color-background: #FFFDFC;
-  --color-background-secondary: #F7F1ED;
-  --color-text: #28232E;
-  --color-text-secondary: #746C7C;
-  --color-white: #FFFFFF;
+  --color-primary: #7c3aed;
+  --color-primary-hover: #6d28d9;
+  --color-lilac: #a78bfa;
+  --color-lilac-light: #ede9fe;
+  --color-lilac-background: #f8f3ff;
+  --color-pink-soft: #f8c8dc;
+  --color-pink: #e83e8c;
+  --color-gold: #c9a46c;
+  --color-background: #fffdfc;
+  --color-background-secondary: #f7f1ed;
+  --color-text: #28232e;
+  --color-text-secondary: #746c7c;
+  --color-white: #ffffff;
 
   --background: var(--color-background);
   --foreground: var(--color-text);
@@ -98,14 +130,14 @@
   --accent-foreground: var(--color-primary);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.985 0.003 60);
-  --border: #E5E1E8;
-  --input: #F8F4FA;
+  --border: #e5e1e8;
+  --input: #f8f4fa;
   --ring: rgba(124, 58, 237, 0.22);
   --cream: var(--color-background-secondary);
   --blush: var(--color-pink-soft);
   --sage: #f4ebff;
   --gold: var(--color-gold);
-  --placeholder: #F5F0F8;
+  --placeholder: #f5f0f8;
   --sidebar: var(--color-background);
   --sidebar-foreground: var(--color-text);
   --sidebar-primary: var(--color-primary);
@@ -156,10 +188,6 @@
     border-color: var(--border);
   }
 
-  html {
-    scroll-behavior: smooth;
-  }
-
   body {
     background: var(--color-background);
     color: var(--color-text);
@@ -182,7 +210,19 @@
   }
 
   a {
-    transition: color 0.2s ease, opacity 0.2s ease, background-color 0.2s ease;
+    transition:
+      color 0.2s ease,
+      opacity 0.2s ease,
+      background-color 0.2s ease;
+  }
+
+  .product-page [data-no-motion] {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .product-page [data-no-motion] > svg {
+    transition: none !important;
   }
 }
 

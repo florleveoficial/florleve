@@ -22,6 +22,7 @@ interface CreatePaymentRequest {
     phone: string;
   };
   shipping: {
+    recipient: string;
     zipCode: string;
     street: string;
     number: string;
@@ -41,8 +42,9 @@ async function fetchProductDetails(supabase: any, productId: string, variantId?:
     .from("products")
     .select(
       `
-      id, name, slug, price, stock, track_inventory, allow_backorder,
-      product_variants!inner(id, title, sku, price, stock, is_active)
+       id, name, slug, price, stock, track_inventory, allow_backorder,
+       product_images(storage_path, is_primary, sort_order),
+       product_variants(id, title, sku, price, stock, is_active, option_values)
     `,
     )
     .eq("id", productId)
@@ -50,7 +52,11 @@ async function fetchProductDetails(supabase: any, productId: string, variantId?:
     .single();
 
   const { data: product, error } = await query;
-  if (error || !product) throw new Error(`Product ${productId} not found`);
+  if (error) {
+    console.error("Product lookup error:", error);
+    throw new Error(`Could not load product ${productId}`);
+  }
+  if (!product) throw new Error(`Product ${productId} not found`);
 
   let variant = null;
   let unitPrice = Number(product.price);
@@ -68,9 +74,8 @@ async function fetchProductDetails(supabase: any, productId: string, variantId?:
 }
 
 async function calculateShipping(subtotal: number): Promise<number> {
-  const FREE_SHIPPING_THRESHOLD = 199;
-  const FLAT_SHIPPING = 24.9;
-  return subtotal >= FREE_SHIPPING_THRESHOLD || subtotal === 0 ? 0 : FLAT_SHIPPING;
+  void subtotal;
+  return 0;
 }
 
 function formatCpf(cpf: string): string {
@@ -79,6 +84,84 @@ function formatCpf(cpf: string): string {
 
 function formatPhone(phone: string): string {
   return phone.replace(/\D/g, "");
+}
+
+const BRAZILIAN_UFS = new Set([
+  "AC",
+  "AL",
+  "AP",
+  "AM",
+  "BA",
+  "CE",
+  "DF",
+  "ES",
+  "GO",
+  "MA",
+  "MT",
+  "MS",
+  "MG",
+  "PA",
+  "PB",
+  "PR",
+  "PE",
+  "PI",
+  "RJ",
+  "RN",
+  "RS",
+  "RO",
+  "RR",
+  "SC",
+  "SP",
+  "SE",
+  "TO",
+]);
+
+function comparableText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("pt-BR");
+}
+
+async function validateShippingAddress(
+  shipping: CreatePaymentRequest["shipping"] | undefined,
+): Promise<string | null> {
+  if (!shipping) return "Shipping address is required";
+  const zipCode = shipping.zipCode.replace(/\D/g, "");
+  const state = shipping.state.trim().toUpperCase();
+  const requiredFields = [
+    shipping.recipient,
+    shipping.street,
+    shipping.number,
+    shipping.district,
+    shipping.city,
+  ];
+
+  if (zipCode.length !== 8) return "Invalid ZIP code";
+  if (!BRAZILIAN_UFS.has(state)) return "Invalid state";
+  if (requiredFields.some((value) => !value?.trim())) return "Incomplete shipping address";
+
+  try {
+    const response = await fetch(`https://viacep.com.br/ws/${zipCode}/json/`);
+    if (response.ok) {
+      const data = (await response.json()) as {
+        erro?: boolean;
+        localidade?: string;
+        uf?: string;
+      };
+      if (data.erro) return "ZIP code not found";
+      if (data.uf && data.uf.toUpperCase() !== state) return "State does not match ZIP code";
+      if (data.localidade && comparableText(data.localidade) !== comparableText(shipping.city)) {
+        return "City does not match ZIP code";
+      }
+    }
+  } catch {
+    // The frontend may use the manual-address path when ViaCEP is unavailable.
+  }
+
+  return null;
 }
 
 serve(async (req) => {
@@ -95,6 +178,17 @@ serve(async (req) => {
     const body: CreatePaymentRequest = await req.json();
     const { items, customer, shipping, paymentMethod, cardToken, installments } = body;
 
+    console.log("[ORDER] iniciando criação", {
+      authUserId: (user as { id: string }).id,
+      customerEmail: customer?.email?.trim().toLowerCase(),
+      cartItems: items?.map((item) => ({
+        productId: item.productId,
+        variantId: item.variantId ?? null,
+        quantity: item.quantity,
+      })),
+      paymentMethod,
+    });
+
     if (!items?.length) {
       return new Response(JSON.stringify({ error: "Cart is empty" }), {
         status: 400,
@@ -102,8 +196,29 @@ serve(async (req) => {
       });
     }
 
+    const shippingError = await validateShippingAddress(shipping);
+    if (shippingError) {
+      return new Response(JSON.stringify({ error: shippingError }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const normalizedShipping = {
+      ...shipping,
+      zipCode: shipping.zipCode.replace(/\D/g, ""),
+      street: shipping.street.trim(),
+      number: shipping.number.trim(),
+      complement: shipping.complement?.trim() ?? "",
+      district: shipping.district.trim(),
+      city: shipping.city.trim(),
+      state: shipping.state.trim().toUpperCase(),
+    };
+
     const supabase = createSupabaseClient();
-    const mpAccessToken = Deno.env.get("MERCADO_PAGO_ACCESS_TOKEN");
+    const mpAccessToken = Deno.env
+      .get("MERCADO_PAGO_ACCESS_TOKEN")
+      ?.trim()
+      .replace(/^Bearer\s+/i, "");
     const mpApiUrl = Deno.env.get("MERCADO_PAGO_API_URL") || "https://api.mercadopago.com";
 
     if (!mpAccessToken) {
@@ -141,19 +256,28 @@ serve(async (req) => {
         quantity: item.quantity,
         unitPrice,
         totalPrice,
+        variantOptions: variant?.option_values ?? null,
+        productImage:
+          product.product_images?.find((image: { is_primary?: boolean }) => image.is_primary)
+            ?.storage_path ??
+          product.product_images?.[0]?.storage_path ??
+          null,
+        variantImage: variant?.image_url ?? null,
       });
     }
 
     const shippingCost = await calculateShipping(subtotal);
     const discount = 0; // Coupons not implemented yet
     const total = subtotal - discount + shippingCost;
+    console.log("[ORDER] total calculado", { subtotal, discount, shippingCost, total });
 
     // Upsert customer
     const customerId = user.id;
+    const normalizedEmail = customer.email.trim().toLowerCase();
     const { error: customerError } = await supabase.from("customers").upsert(
       {
         id: user.id,
-        email: customer.email,
+        email: normalizedEmail,
         cpf: formatCpf(customer.cpf),
         phone: formatPhone(customer.phone),
         full_name: customer.name,
@@ -162,35 +286,68 @@ serve(async (req) => {
     );
 
     if (customerError) {
-      console.error("Customer upsert error:", customerError);
+      console.error("[ORDER CREATE ERROR] customer upsert", {
+        message: customerError.message,
+        code: customerError.code,
+        details: customerError.details,
+        hint: customerError.hint,
+      });
       // Don't fail - continue with order creation
     }
 
     // Create order in DB with pending status
+    console.log("[ORDER] inserindo orders...");
     const { data: order, error: orderError } = await supabase
       .from("orders")
       .insert({
         customer_id: customerId,
-        email: customer.email,
+        email: normalizedEmail,
         cpf: formatCpf(customer.cpf),
         phone: formatPhone(customer.phone),
         full_name: customer.name,
-        shipping_address: shipping,
+        shipping_address: normalizedShipping,
         subtotal,
         discount,
         shipping_cost: shippingCost,
         total,
         payment_method: paymentMethod,
         payment_status: "pending",
-        fulfillment_status: "pending",
+        fulfillment_status: "processing",
         idempotency_key: idempotencyKey,
       })
       .select()
       .single();
 
-    if (orderError) throw orderError;
+    if (orderError) {
+      console.error("[ORDER CREATE ERROR]", {
+        message: orderError.message,
+        code: orderError.code,
+        details: orderError.details,
+        hint: orderError.hint,
+      });
+      throw orderError;
+    }
+    console.log("[ORDER] order criado", {
+      orderId: order.id,
+      orderNumber: order.order_number,
+      customerId: order.customer_id,
+      authUserId: (user as { id: string }).id,
+    });
+
+    const mercadoPagoOrderInfo = {
+      order_id: order.id,
+      customer_name: customer.name,
+      customer_email: customer.email,
+      customer_cpf: formatCpf(customer.cpf),
+      customer_phone: formatPhone(customer.phone),
+      shipping_address: JSON.stringify(normalizedShipping),
+    };
 
     // Insert order items
+    console.log("[ORDER] inserindo order_items", {
+      orderId: order.id,
+      count: validatedItems.length,
+    });
     const { error: itemsError } = await supabase.from("order_items").insert(
       validatedItems.map((item) => ({
         order_id: order.id,
@@ -202,10 +359,40 @@ serve(async (req) => {
         quantity: item.quantity,
         unit_price: item.unitPrice,
         total_price: item.totalPrice,
+        original_price: item.unitPrice,
+        line_total: item.totalPrice,
+        variant_options: item.variantOptions,
+        product_image: item.variantImage || item.productImage,
       })),
     );
 
-    if (itemsError) throw itemsError;
+    if (itemsError) {
+      console.error("[ORDER CREATE ERROR]", {
+        message: itemsError.message,
+        code: itemsError.code,
+        details: itemsError.details,
+        hint: itemsError.hint,
+      });
+      await supabase.from("orders").delete().eq("id", order.id);
+      throw itemsError;
+    }
+    const { data: persistedItems, error: persistedItemsError } = await supabase
+      .from("order_items")
+      .select("id")
+      .eq("order_id", order.id);
+    if (persistedItemsError || persistedItems?.length !== validatedItems.length) {
+      console.error("[ORDER CREATE ERROR] order_items persistence check", {
+        message: persistedItemsError?.message ?? "Unexpected item count",
+        code: persistedItemsError?.code,
+        details: persistedItemsError?.details,
+        hint: persistedItemsError?.hint,
+        expected: validatedItems.length,
+        actual: persistedItems?.length ?? 0,
+      });
+      await supabase.from("orders").delete().eq("id", order.id);
+      throw persistedItemsError ?? new Error("Order items persistence check failed");
+    }
+    console.log("[ORDER] order_items criados", { orderId: order.id, count: persistedItems.length });
 
     // Create Mercado Pago payment
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -228,8 +415,25 @@ serve(async (req) => {
             area_code: formatPhone(customer.phone).slice(0, 2),
             number: formatPhone(customer.phone).slice(2),
           },
+          address: {
+            zip_code: normalizedShipping.zipCode,
+            street_name: normalizedShipping.street,
+            street_number: normalizedShipping.number,
+          },
         },
-        notification_url: Deno.env.get("MERCADO_PAGO_WEBHOOK_URL"),
+        additional_info: {
+          items: validatedItems.map((item) => ({
+            id: item.productId,
+            title: item.productName,
+            description: item.variantName || item.productName,
+            quantity: item.quantity,
+            unit_price: item.unitPrice,
+          })),
+        },
+        metadata: mercadoPagoOrderInfo,
+        notification_url:
+          Deno.env.get("MERCADO_PAGO_WEBHOOK_URL") ||
+          `${Deno.env.get("SUPABASE_URL")}/functions/v1/mercado-pago-webhook`,
         external_reference: order.id,
       };
 
@@ -267,9 +471,26 @@ serve(async (req) => {
             type: "CPF",
             number: formatCpf(customer.cpf),
           },
+          address: {
+            zip_code: normalizedShipping.zipCode,
+            street_name: normalizedShipping.street,
+            street_number: normalizedShipping.number,
+          },
         },
+        additional_info: {
+          items: validatedItems.map((item) => ({
+            id: item.productId,
+            title: item.productName,
+            description: item.variantName || item.productName,
+            quantity: item.quantity,
+            unit_price: item.unitPrice,
+          })),
+        },
+        metadata: mercadoPagoOrderInfo,
         installments: installments || 1,
-        notification_url: Deno.env.get("MERCADO_PAGO_WEBHOOK_URL"),
+        notification_url:
+          Deno.env.get("MERCADO_PAGO_WEBHOOK_URL") ||
+          `${Deno.env.get("SUPABASE_URL")}/functions/v1/mercado-pago-webhook`,
         external_reference: order.id,
       };
 
@@ -292,20 +513,48 @@ serve(async (req) => {
     }
 
     // Update order with MP payment ID
-    await supabase
+    const paymentStatus =
+      mpResponse.status === "approved"
+        ? "approved"
+        : mpResponse.status === "rejected"
+          ? "rejected"
+          : mpResponse.status === "cancelled" || mpResponse.status === "canceled"
+            ? "cancelled"
+            : "pending";
+    const { error: paymentLinkError } = await supabase
       .from("orders")
       .update({
         mercado_pago_payment_id: mpResponse.id?.toString(),
         mercado_pago_status: mpResponse.status,
         mercado_pago_status_detail: mpResponse.status_detail,
+        payment_status: paymentStatus,
+        ...(paymentStatus === "approved" ? { paid_at: new Date().toISOString() } : {}),
       })
       .eq("id", order.id);
+    if (paymentLinkError) {
+      console.error("[ORDER CREATE ERROR] payment association", {
+        message: paymentLinkError.message,
+        code: paymentLinkError.code,
+        details: paymentLinkError.details,
+        hint: paymentLinkError.hint,
+        orderId: order.id,
+        paymentId: mpResponse.id?.toString(),
+      });
+      throw paymentLinkError;
+    }
+    console.log("[ORDER] pagamento associado", {
+      orderId: order.id,
+      paymentId: mpResponse.id?.toString(),
+      paymentStatus,
+    });
 
     // Return safe data to frontend
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const responseData: any = {
       orderId: order.id,
       orderNumber: order.order_number,
+      createdAt: order.created_at,
+      paymentId: mpResponse.id?.toString(),
       total,
       paymentMethod,
     };
@@ -323,8 +572,9 @@ serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
+    const message = error instanceof Error ? error.message : "Internal server error";
     console.error("Create payment error:", error);
-    return new Response(JSON.stringify({ error: error.message || "Internal server error" }), {
+    return new Response(JSON.stringify({ error: message }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

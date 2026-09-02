@@ -12,8 +12,11 @@ export const Route = createFileRoute("/admin/avaliacoes")({
   loader: async () => getAdminReviews(),
   head: () => ({
     meta: [
-      { title: "Avaliações — Flor Leve Admin" },
-      { name: "description", content: "Aprove e oculte as avaliações da Flor Leve." },
+      { title: "Avaliações de produto — Flor Leve Admin" },
+      {
+        name: "description",
+        content: "Administre avaliações individuais dos produtos da Flor Leve.",
+      },
     ],
   }),
   component: ReviewsPage,
@@ -75,8 +78,8 @@ function ReviewsPage() {
   return (
     <AdminLayout>
       <PageHeader
-        title="Avaliações"
-        description="Aprove, oculte ou exclua as avaliações recebidas nos produtos."
+        title="Avaliações de produto"
+        description="Administre avaliações individuais recebidas nos produtos."
       />
 
       <div className="rounded-xl border border-[#ECE7F2] bg-white p-5">

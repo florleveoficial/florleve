@@ -73,16 +73,24 @@ ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.product_images ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.product_variants ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Categories are viewable by everyone" ON public.categories;
 CREATE POLICY "Categories are viewable by everyone" ON public.categories FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Categories are manageable by authenticated users" ON public.categories;
 CREATE POLICY "Categories are manageable by authenticated users" ON public.categories FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Products are viewable by everyone" ON public.products;
 CREATE POLICY "Products are viewable by everyone" ON public.products FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Products are manageable by authenticated users" ON public.products;
 CREATE POLICY "Products are manageable by authenticated users" ON public.products FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Product images are viewable by everyone" ON public.product_images;
 CREATE POLICY "Product images are viewable by everyone" ON public.product_images FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Product images are manageable by authenticated users" ON public.product_images;
 CREATE POLICY "Product images are manageable by authenticated users" ON public.product_images FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Product variants are viewable by everyone" ON public.product_variants;
 CREATE POLICY "Product variants are viewable by everyone" ON public.product_variants FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Product variants are manageable by authenticated users" ON public.product_variants;
 CREATE POLICY "Product variants are manageable by authenticated users" ON public.product_variants FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 CREATE OR REPLACE TRIGGER categories_set_updated_at
