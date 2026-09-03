@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { lovable } from "@/integrations/lovable/index";
 import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
 
 function GoogleIcon() {
   return (
@@ -32,18 +32,15 @@ export function GoogleButton({ label = "Continuar com Google" }: { label?: strin
   const handleClick = async () => {
     setLoading(true);
     try {
-      const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin + "/conta",
+      const redirectTo =
+        import.meta.env["VITE_AUTH_REDIRECT_URL"] || `${window.location.origin}/conta`;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo },
       });
-      if (result.error) {
-        toast.error("Não foi possível entrar com o Google. Tente novamente.");
-        setLoading(false);
-        return;
-      }
-      if (result.redirected) return;
-      window.location.assign("/conta");
+      if (error) throw error;
     } catch {
-      toast.error("Não foi possível entrar com o Google. Tente novamente.");
+      toast.error("Não foi possível entrar com o Google. Verifique a configuração no Supabase.");
       setLoading(false);
     }
   };

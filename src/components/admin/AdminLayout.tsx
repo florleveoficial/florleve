@@ -6,6 +6,7 @@ import {
   FolderTree,
   LayoutDashboard,
   Menu,
+  MessageCircle,
   Package,
   Settings,
   ShieldCheck,
@@ -45,6 +46,7 @@ const navGroups: NavGroup[] = [
     label: "Vendas",
     items: [
       { label: "Pedidos", href: "/admin/pedidos", icon: ShoppingBag },
+      { label: "Atendimento", href: "/admin/atendimento", icon: MessageCircle },
       { label: "Clientes", href: "/admin/clientes", icon: Users },
       { label: "Cupons", href: "/admin/cupons", icon: Tag },
     ],

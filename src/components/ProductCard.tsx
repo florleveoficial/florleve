@@ -13,10 +13,12 @@ export function ProductCard({
   product,
   priority = false,
   selectedVariant = null,
+  recommended = false,
 }: {
   product: Product;
   priority?: boolean;
   selectedVariant?: ProductVariant | null;
+  recommended?: boolean;
 }) {
   const { addToCart, toggleFavorite, isFavorite } = useStore();
   const navigate = useNavigate();
@@ -36,7 +38,12 @@ export function ProductCard({
   const favorite = isFavorite(product.slug);
 
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-[1.125rem] border border-[#EDE9FE] bg-white shadow-[0_4px_18px_rgba(40,35,46,0.04)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_14px_28px_rgba(109,40,217,0.12),0_4px_12px_rgba(40,35,46,0.04)]">
+    <article
+      className={cn(
+        "group relative flex flex-col overflow-hidden rounded-[1.125rem] border border-[#EDE9FE] bg-white shadow-[0_4px_18px_rgba(40,35,46,0.04)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_14px_28px_rgba(109,40,217,0.12),0_4px_12px_rgba(40,35,46,0.04)]",
+        recommended && "recommended-product-card",
+      )}
+    >
       <div className="relative">
         <Link
           to="/produto/$slug"
@@ -52,12 +59,15 @@ export function ProductCard({
             fit="contain"
             loading={priority ? "eager" : "lazy"}
             fetchPriority={priority ? "high" : "auto"}
-            className="!bg-white border-0 transition-transform duration-300 group-hover:scale-[1.02]"
+            className={cn(
+              "!bg-white border-0 transition-transform duration-300 group-hover:scale-[1.02]",
+              recommended && "recommended-product-image",
+            )}
           />
         </Link>
 
         <div className="pointer-events-none absolute left-3 top-3 z-20 flex flex-col gap-2">
-          {discount ? (
+          {discount && !recommended ? (
             <span className="rounded-full bg-[#7C3AED] px-2 py-1 text-[11px] font-bold leading-none text-white sm:px-2.5 sm:py-1.5 sm:text-xs">
               {discount}% OFF
             </span>
@@ -69,23 +79,25 @@ export function ProductCard({
           ) : null}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            toggleFavorite(product.slug);
-            toast(favorite ? "Removido dos favoritos" : "Adicionado aos favoritos");
-          }}
-          aria-pressed={favorite}
-          aria-label={favorite ? "Remover dos favoritos" : "Favoritar produto"}
-          className="absolute right-3 top-3 grid size-9 place-items-center rounded-full border border-[#E5E1E8] bg-white/90 backdrop-blur transition-all hover:border-[#7C3AED] hover:text-[#7C3AED]"
-        >
-          <Heart
-            className={cn(
-              "size-4 transition-colors",
-              favorite ? "fill-[#7C3AED] text-[#7C3AED]" : "text-[#746C7C]",
-            )}
-          />
-        </button>
+        {!recommended ? (
+          <button
+            type="button"
+            onClick={() => {
+              toggleFavorite(product.slug);
+              toast(favorite ? "Removido dos favoritos" : "Adicionado aos favoritos");
+            }}
+            aria-pressed={favorite}
+            aria-label={favorite ? "Remover dos favoritos" : "Favoritar produto"}
+            className="absolute right-3 top-3 grid size-9 place-items-center rounded-full border border-[#E5E1E8] bg-white/90 backdrop-blur transition-all hover:border-[#7C3AED] hover:text-[#7C3AED]"
+          >
+            <Heart
+              className={cn(
+                "size-4 transition-colors",
+                favorite ? "fill-[#7C3AED] text-[#7C3AED]" : "text-[#746C7C]",
+              )}
+            />
+          </button>
+        ) : null}
       </div>
 
       <div className="flex flex-1 flex-col gap-2 p-4">

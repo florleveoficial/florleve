@@ -1,6 +1,15 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Facebook, Instagram, LockKeyhole, MessageCircle, Music2, ShieldCheck } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Facebook,
+  Instagram,
+  LockKeyhole,
+  MessageCircle,
+  Music2,
+  ShieldCheck,
+} from "lucide-react";
 import { Logo } from "@/components/Logo";
 import type { Category } from "@/lib/catalog";
 import { getPublicCategories } from "@/lib/catalog-db";
@@ -21,9 +30,13 @@ const paymentMethods = [
   "Boleto",
 ];
 
+type FooterSectionId = "categories" | "institutional" | "account" | "help";
+
 export function Footer() {
   const [settings, setSettings] = useState<StoreSettings | null>(null);
   const [dbCategories, setDbCategories] = useState<Category[]>([]);
+  const [openSection, setOpenSection] = useState<FooterSectionId | null>(null);
+  const [isDesktop, setIsDesktop] = useState(false);
 
   useEffect(() => {
     getStoreSettings()
@@ -35,6 +48,14 @@ export function Footer() {
     getPublicCategories()
       .then(setDbCategories)
       .catch(() => setDbCategories([]));
+  }, []);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(min-width: 768px)");
+    const updateViewport = () => setIsDesktop(mediaQuery.matches);
+    updateViewport();
+    mediaQuery.addEventListener("change", updateViewport);
+    return () => mediaQuery.removeEventListener("change", updateViewport);
   }, []);
 
   const storeName = settings?.storeName || "Flor Leve";
@@ -56,9 +77,47 @@ export function Footer() {
     },
   ].filter(Boolean) as { href: string; label: string; icon: typeof Instagram }[];
 
+  function renderSection(
+    id: FooterSectionId,
+    title: string,
+    ariaLabel: string,
+    children: ReactNode,
+  ) {
+    const expanded = isDesktop || openSection === id;
+
+    return (
+      <nav aria-label={ariaLabel} className="border-b border-white/10 last:border-b-0 md:border-0">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={`footer-${id}`}
+          onClick={() => {
+            if (!isDesktop) setOpenSection((current) => (current === id ? null : id));
+          }}
+          className="flex w-full items-center justify-between py-4 text-left text-sm font-semibold text-white md:cursor-default md:py-0"
+        >
+          <span>{title}</span>
+          <span className="text-[#C4B5FD] md:hidden" aria-hidden="true">
+            {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+          </span>
+        </button>
+        <div
+          id={`footer-${id}`}
+          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out md:grid-rows-[1fr] md:opacity-100 ${
+            expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+          }`}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div className="pb-4 md:pt-3 md:pb-0">{children}</div>
+          </div>
+        </div>
+      </nav>
+    );
+  }
+
   return (
     <footer className="bg-[#28232E] text-white">
-      <div className="container-page grid gap-10 py-14 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+      <div className="container-page grid gap-0 py-10 md:grid-cols-2 md:gap-8 md:py-14 lg:grid-cols-5">
         <div className="space-y-4">
           <Logo light loading="lazy" />
           <p className="max-w-xs text-sm text-[#D9D3DE]">
@@ -111,8 +170,10 @@ export function Footer() {
           ) : null}
         </div>
 
-        <nav aria-label="Categorias" className="space-y-3">
-          <h3 className="text-sm font-semibold text-white">Categorias</h3>
+        {renderSection(
+          "categories",
+          "Categorias",
+          "Categorias",
           <ul className="space-y-2 text-sm text-[#D9D3DE]">
             {dbCategories.map((c) => (
               <li key={c.slug}>
@@ -125,11 +186,13 @@ export function Footer() {
                 </Link>
               </li>
             ))}
-          </ul>
-        </nav>
+          </ul>,
+        )}
 
-        <nav aria-label="Institucional" className="space-y-3">
-          <h3 className="text-sm font-semibold text-white">Institucional</h3>
+        {renderSection(
+          "institutional",
+          "Institucional",
+          "Institucional",
           <ul className="space-y-2 text-sm text-[#D9D3DE]">
             <li>
               <Link to="/sobre" className="transition-colors hover:text-[#EDE9FE]">
@@ -151,11 +214,13 @@ export function Footer() {
                 Todos os produtos
               </Link>
             </li>
-          </ul>
-        </nav>
+          </ul>,
+        )}
 
-        <nav aria-label="Minha conta" className="space-y-3">
-          <h3 className="text-sm font-semibold text-white">Minha conta</h3>
+        {renderSection(
+          "account",
+          "Minha conta",
+          "Minha conta",
           <ul className="space-y-2 text-sm text-[#D9D3DE]">
             <li>
               <Link to="/favoritos" className="transition-colors hover:text-[#EDE9FE]">
@@ -172,11 +237,13 @@ export function Footer() {
                 Buscar
               </Link>
             </li>
-          </ul>
-        </nav>
+          </ul>,
+        )}
 
-        <nav aria-label="Ajuda e políticas" className="space-y-3">
-          <h3 className="text-sm font-semibold text-white">Ajuda e Políticas</h3>
+        {renderSection(
+          "help",
+          "Ajuda e Políticas",
+          "Ajuda e políticas",
           <ul className="space-y-2 text-sm text-[#D9D3DE]">
             <li>
               <Link to="/termos-de-uso" className="transition-colors hover:text-[#EDE9FE]">
@@ -211,8 +278,8 @@ export function Footer() {
                 Rastrear Pedido
               </Link>
             </li>
-          </ul>
-        </nav>
+          </ul>,
+        )}
       </div>
 
       <section

@@ -307,15 +307,15 @@ function ProductPage() {
     <>
       <div
         className={cn(
-          "product-page container-page py-4 lg:py-10",
+          "product-page container-page min-w-0 max-w-full overflow-x-hidden py-4 lg:py-10",
           showStickyBuy && "pb-24 lg:pb-10",
         )}
       >
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(390px,0.8fr)]">
+        <div className="grid w-full min-w-0 max-w-full gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(390px,0.8fr)]">
           {/* Galeria */}
           <div className="min-w-0">
             <div className="flex min-w-0 flex-col gap-2">
-              <div className="w-full overflow-hidden rounded-none border-0 bg-white touch-pan-y">
+              <div className="w-full min-w-0 max-w-full overflow-hidden rounded-none border-0 bg-white touch-pan-y">
                 {gallery.length ? (
                   <div ref={mainCarouselRef} className="overflow-hidden">
                     <div className="flex">
@@ -371,8 +371,8 @@ function ProductPage() {
           </div>
 
           {/* Card de compra */}
-          <aside className="relative min-w-0 self-start lg:sticky lg:top-24">
-            <div className="w-full rounded-none border-0 bg-white p-0 shadow-none">
+          <aside className="relative min-w-0 max-w-full self-start lg:col-start-2 lg:row-span-2 lg:sticky lg:top-24">
+            <div className="w-full rounded-[24px] border border-[#E9E1F1] bg-white p-5 shadow-[0_8px_24px_rgba(40,35,46,0.06)] sm:p-6">
               <p className="text-[13px] font-medium text-[#8A8299]">
                 {soldLabel ? `Novo | ${soldLabel}` : "Novo"}
               </p>
@@ -471,7 +471,7 @@ function ProductPage() {
                   aria-expanded={paymentDetailsOpen}
                   aria-controls="payment-details"
                   aria-label="Mais formas de pagamento"
-                  className="inline-flex items-center gap-2 text-[13px] font-medium text-[#5F27B5] underline-offset-2 hover:underline"
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#E9E1F1] bg-white px-3 py-2 text-[13px] font-medium text-[#5F27B5] underline-offset-2 shadow-[0_2px_8px_rgba(95,39,181,0.08)] transition-colors hover:border-[#D8C8EA] hover:bg-[#FBF9FE] hover:underline"
                 >
                   <CreditCard className="size-4" aria-hidden="true" />
                   <span>mais formas de pagamento</span>
@@ -641,13 +641,13 @@ function ProductPage() {
 
               <div className="mt-7">
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E3EDE7] bg-[#F7FAF8] p-3.5">
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <img
                       src="/cerreios.png"
                       alt="Correios"
                       className="size-8 shrink-0 object-contain"
                     />
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-[13px] font-medium text-[#5A6570]">
                         Entrega via Correios ©
                       </p>
@@ -663,36 +663,36 @@ function ProductPage() {
               <div className="mt-4 space-y-2.5 rounded-lg border border-[#EFEAF6] p-3.5 text-[13px]">
                 <p className="flex items-start gap-2">
                   <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#16A34A]" />
-                  <span>
+                  <span className="min-w-0">
                     <span className="font-semibold text-[#15803D]">Devolução grátis.</span>{" "}
                     <span className="text-[#6D7280]">Até 7 dias a partir do recebimento.</span>
                   </span>
                 </p>
                 <p className="flex items-start gap-2">
                   <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#16A34A]" />
-                  <span>
+                  <span className="min-w-0">
                     <span className="font-semibold text-[#15803D]">Compra Garantida.</span>{" "}
                     <span className="text-[#6D7280]">O seu dinheiro de volta.</span>
                   </span>
                 </p>
               </div>
 
-              <div className="mt-5 grid min-w-0 grid-cols-[108px_minmax(0,1fr)] items-end gap-1.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-3">
+              <div className="mt-5 grid min-w-0 grid-cols-[104px_minmax(0,1fr)] items-end gap-1.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-3">
                 <div className="min-w-0">
                   <span className="mb-1.5 hidden text-[13px] font-medium text-[#5A6570] sm:block">
                     Quantidade:
                   </span>
-                  <div className="flex h-12 w-[108px] items-center justify-center gap-0 overflow-hidden rounded-lg border border-[#E9E1F1] bg-[#FBF9FE] px-1">
+                  <div className="flex h-12 w-[104px] items-center justify-center gap-0 overflow-hidden rounded-lg border border-[#E9E1F1] bg-[#FBF9FE] px-1">
                     <button
                       type="button"
                       aria-label="Diminuir quantidade"
                       disabled={quantity <= 1}
                       onClick={() => setQuantity((current) => Math.max(1, current - 1))}
-                      className="grid size-10 shrink-0 place-items-center rounded-md text-xl leading-none text-[#5F27B5] transition-colors hover:bg-[#F0E8FA] disabled:cursor-not-allowed disabled:text-[#C7C1CC]"
+                      className="grid size-8 shrink-0 place-items-center rounded-md text-xl leading-none text-[#5F27B5] transition-colors hover:bg-[#F0E8FA] disabled:cursor-not-allowed disabled:text-[#C7C1CC] sm:size-10"
                     >
                       −
                     </button>
-                    <span className="grid w-8 place-items-center text-lg font-semibold text-[#28232E]">
+                    <span className="grid w-7 place-items-center text-lg font-semibold text-[#28232E] sm:w-8">
                       {quantity}
                     </span>
                     <button
@@ -700,7 +700,7 @@ function ProductPage() {
                       aria-label="Aumentar quantidade"
                       disabled={quantity >= stockLimit}
                       onClick={() => setQuantity((current) => Math.min(stockLimit, current + 1))}
-                      className="grid size-10 shrink-0 place-items-center rounded-md text-xl leading-none text-[#5F27B5] transition-colors hover:bg-[#F0E8FA] disabled:cursor-not-allowed disabled:text-[#C7C1CC]"
+                      className="grid size-8 shrink-0 place-items-center rounded-md text-xl leading-none text-[#5F27B5] transition-colors hover:bg-[#F0E8FA] disabled:cursor-not-allowed disabled:text-[#C7C1CC] sm:size-10"
                     >
                       +
                     </button>
@@ -712,7 +712,7 @@ function ProductPage() {
                   ref={buyButtonRef}
                   disabled={buyButtonDisabled}
                   onClick={handleBuyNow}
-                  className="group col-span-1 flex h-[48px] min-w-0 w-full items-center justify-center gap-1.5 overflow-hidden rounded-[7px] bg-[#20C463] px-2 text-base font-bold uppercase text-white transition duration-200 hover:-translate-y-px hover:bg-[#18A653] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#A3ACB5] disabled:shadow-none sm:col-span-1 sm:h-[48px] sm:gap-2 sm:rounded-[7px] sm:px-5 sm:flex-1"
+                  className="group col-span-1 flex h-[48px] min-w-0 w-full items-center justify-center gap-1 overflow-hidden rounded-[7px] bg-[#20C463] px-1.5 text-sm font-bold uppercase leading-tight text-white transition duration-200 hover:-translate-y-px hover:bg-[#18A653] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#A3ACB5] disabled:shadow-none sm:col-span-1 sm:h-[48px] sm:gap-2 sm:rounded-[7px] sm:px-5 sm:text-base sm:flex-1"
                 >
                   <ShoppingBag className="size-[18px] group-hover:-translate-y-px" />
                   {unavailable ? "Indisponível" : "Comprar agora"}
@@ -732,82 +732,95 @@ function ProductPage() {
               </div>
             </div>
           </aside>
-        </div>
-
-        {showStickyBuy ? (
-          <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E9E1F1] bg-white/95 px-1 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(34,24,46,0.08)] backdrop-blur-sm lg:hidden">
-            <button
-              type="button"
-              disabled={buyButtonDisabled}
-              onClick={handleBuyNow}
-              className="group flex h-[48px] w-full items-center justify-center gap-1.5 rounded-[7px] bg-[#20C463] px-2 text-base font-bold uppercase text-white transition duration-200 hover:bg-[#18A653] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#A3ACB5] disabled:shadow-none"
-            >
-              <ShoppingBag className="size-[18px] group-hover:-translate-y-px" />
-              {unavailable ? "Indisponível" : "Comprar agora"}
-            </button>
-          </div>
-        ) : null}
-
-        {/* Descrição, detalhes e como usar */}
-        <section className="mt-12 w-full max-w-none">
-          <h2 className="text-lg font-semibold text-[#1D1921]">Descrição</h2>
-          <div className="-mx-5 mt-4 w-[calc(100%+2.5rem)] rounded-2xl border border-[#E9E1F1] bg-white p-4 shadow-[0_10px_24px_rgba(34,24,46,0.04)] sm:mx-0 sm:w-full sm:p-6">
-            <div
-              className="product-description"
-              dangerouslySetInnerHTML={{ __html: descriptionHtml }}
-            />
-            {(product.descriptionImages ?? []).length ? (
-              <div className="mt-5 grid w-full grid-cols-1 gap-4">
-                {(product.descriptionImages ?? []).map((image) => (
-                  <img
-                    key={image}
-                    src={image}
-                    alt={`Imagem da descrição de ${product.name}`}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full rounded-2xl border border-border object-cover"
-                  />
-                ))}
-              </div>
-            ) : null}
-          </div>
-
-          <ProductReviewsSection productId={product.id} initialReviews={productReviews} />
-
-          {related.length ? (
-            <section className="mt-8 max-w-3xl" aria-labelledby="related-products-title">
-              <h2 id="related-products-title" className="mb-5 text-xl text-[#28232E] sm:text-2xl">
-                Você também pode gostar
-              </h2>
-              <div className="scrollbar-hide -mx-1 flex min-w-0 snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2 lg:mx-0 lg:grid lg:grid-cols-4 lg:gap-4 lg:overflow-visible lg:px-0 lg:pb-0">
-                {related.map((p) => (
-                  <div
-                    key={p.slug}
-                    className="w-[min(72vw,260px)] min-w-[230px] max-w-[260px] shrink-0 snap-start lg:min-w-0 lg:max-w-none"
-                  >
-                    <ProductCard product={p} />
-                  </div>
-                ))}
-              </div>
-            </section>
+          {showStickyBuy ? (
+            <div className="fixed inset-x-0 bottom-0 z-40 box-border w-full max-w-full border-t border-[#E9E1F1] bg-white/95 px-1 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(34,24,46,0.08)] backdrop-blur-sm lg:hidden">
+              <button
+                type="button"
+                disabled={buyButtonDisabled}
+                onClick={handleBuyNow}
+                className="group flex h-[48px] w-full items-center justify-center gap-1.5 rounded-[7px] bg-[#20C463] px-2 text-base font-bold uppercase text-white transition duration-200 hover:bg-[#18A653] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#A3ACB5] disabled:shadow-none"
+              >
+                <ShoppingBag className="size-[18px] group-hover:-translate-y-px" />
+                {unavailable ? "Indisponível" : "Comprar agora"}
+              </button>
+            </div>
           ) : null}
 
-          <div className="mt-6">
-            {product.details.length ? (
-              <Accordion type="single" collapsible defaultValue="detalhes">
-                <AccordionItem value="detalhes">
-                  <AccordionTrigger data-no-motion className="text-left">
-                    Detalhes
-                  </AccordionTrigger>
-                  <AccordionContent data-no-motion>
-                    <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-                      {product.details.map((detail) => (
-                        <li key={detail}>{detail}</li>
-                      ))}
-                    </ul>
-                  </AccordionContent>
-                </AccordionItem>
-                {product.howToUse ? (
+          {/* Descrição, detalhes e como usar */}
+          <section className="mt-12 w-full max-w-none text-left">
+            <h2 className="text-lg font-semibold text-[#1D1921]">Descrição</h2>
+            <div className="mt-4 w-full min-w-0 rounded-2xl border border-[#E9E1F1] bg-white p-4 shadow-[0_10px_24px_rgba(34,24,46,0.04)] sm:p-6">
+              <div
+                className="product-description text-left"
+                dangerouslySetInnerHTML={{ __html: descriptionHtml }}
+              />
+              {(product.descriptionImages ?? []).length ? (
+                <div className="mt-5 grid w-full grid-cols-1 gap-4">
+                  {(product.descriptionImages ?? []).map((image) => (
+                    <img
+                      key={image}
+                      src={image}
+                      alt={`Imagem da descrição de ${product.name}`}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-auto w-full rounded-2xl border border-border object-contain"
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            <ProductReviewsSection productId={product.id} initialReviews={productReviews} />
+
+            {related.length ? (
+              <section
+                className="recommended-products mt-8 min-w-0 max-w-3xl"
+                aria-labelledby="related-products-title"
+              >
+                <h2 id="related-products-title" className="mb-5 text-xl text-[#28232E] sm:text-2xl">
+                  Você também pode gostar
+                </h2>
+                <div className="recommended-products-track scrollbar-hide flex min-w-0 snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-2 touch-pan-x md:grid md:grid-cols-3 md:gap-4 md:overflow-visible md:pb-0 lg:grid-cols-3 xl:grid-cols-4">
+                  {related.map((p) => (
+                    <div
+                      key={p.slug}
+                      className="recommended-product-card min-w-0 basis-[90%] shrink-0 snap-start md:w-full md:basis-auto md:max-w-none"
+                    >
+                      <ProductCard product={p} recommended />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            <div className="mt-6">
+              {product.details.length ? (
+                <Accordion type="single" collapsible defaultValue="detalhes">
+                  <AccordionItem value="detalhes">
+                    <AccordionTrigger data-no-motion className="text-left">
+                      Detalhes
+                    </AccordionTrigger>
+                    <AccordionContent data-no-motion>
+                      <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+                        {product.details.map((detail) => (
+                          <li key={detail}>{detail}</li>
+                        ))}
+                      </ul>
+                    </AccordionContent>
+                  </AccordionItem>
+                  {product.howToUse ? (
+                    <AccordionItem value="uso">
+                      <AccordionTrigger data-no-motion className="text-left">
+                        Como usar
+                      </AccordionTrigger>
+                      <AccordionContent data-no-motion className="text-sm text-muted-foreground">
+                        {product.howToUse}
+                      </AccordionContent>
+                    </AccordionItem>
+                  ) : null}
+                </Accordion>
+              ) : product.howToUse ? (
+                <Accordion type="single" collapsible defaultValue="uso">
                   <AccordionItem value="uso">
                     <AccordionTrigger data-no-motion className="text-left">
                       Como usar
@@ -816,22 +829,11 @@ function ProductPage() {
                       {product.howToUse}
                     </AccordionContent>
                   </AccordionItem>
-                ) : null}
-              </Accordion>
-            ) : product.howToUse ? (
-              <Accordion type="single" collapsible defaultValue="uso">
-                <AccordionItem value="uso">
-                  <AccordionTrigger data-no-motion className="text-left">
-                    Como usar
-                  </AccordionTrigger>
-                  <AccordionContent data-no-motion className="text-sm text-muted-foreground">
-                    {product.howToUse}
-                  </AccordionContent>
-                </AccordionItem>
-              </Accordion>
-            ) : null}
-          </div>
-        </section>
+                </Accordion>
+              ) : null}
+            </div>
+          </section>
+        </div>
       </div>
     </>
   );

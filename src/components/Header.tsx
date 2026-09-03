@@ -170,7 +170,7 @@ export function Header() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const searchAreaRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const desktopSearchAreaRef = useRef<HTMLDivElement>(null);
+  const desktopSearchAreaRef = useRef<HTMLFormElement>(null);
   const searchRequestRef = useRef(0);
 
   useEffect(() => {
@@ -278,7 +278,7 @@ export function Header() {
       {/* =====================================================
           HEADER
       ====================================================== */}
-      <header className="relative z-50 border-b-0 bg-[rgba(255,253,252,0.96)] backdrop-blur-md lg:sticky lg:top-0 lg:z-40 lg:border-b lg:border-[#E5E1E8]">
+      <header className="fixed inset-x-0 top-0 z-50 border-b-0 bg-[rgba(255,253,252,0.96)] backdrop-blur-md lg:border-b lg:border-[#E5E1E8]">
         {/* BARRA FRETE */}
         <div className="h-[31px] bg-primary text-white lg:h-auto">
           <div className="container-page flex h-full items-center justify-center gap-2 py-0 text-[11px] font-medium leading-none sm:text-[12px] lg:h-auto lg:gap-3 lg:py-2 lg:text-[11px]">
@@ -294,14 +294,14 @@ export function Header() {
 
         {/* HEADER PRINCIPAL */}
         <div
-          className={`container-page flex items-center gap-2.5 ${
+          className={`container-page flex min-w-0 items-center gap-2 ${
             isHome ? "pt-3 pb-2" : "py-2.5"
           } lg:gap-4 lg:py-4`}
         >
           {/* BOTÃO MOBILE */}
           <button
             type="button"
-            className="-ml-2 grid size-10 shrink-0 place-items-center p-2 text-[#28232E] transition-colors hover:text-primary lg:hidden"
+            className="-ml-1 grid size-9 shrink-0 place-items-center p-1.5 text-[#28232E] transition-colors hover:text-primary lg:hidden"
             aria-label={open ? "Fechar menu" : "Abrir menu"}
             onClick={() => setOpen(true)}
           >
@@ -309,7 +309,7 @@ export function Header() {
           </button>
 
           {/* LOGO */}
-          <Logo className="mr-auto [&_img]:h-11 [&_img]:w-[125px] lg:mr-0 lg:[&_img]:h-12 lg:[&_img]:w-[130px]" />
+          <Logo className="min-w-0 flex-1 [&_img]:h-10 [&_img]:w-[110px] [&_img]:max-w-full lg:mr-0 lg:flex-none lg:[&_img]:h-12 lg:[&_img]:w-[130px]" />
 
           {/* BUSCA DESKTOP */}
           <form
@@ -360,7 +360,7 @@ export function Header() {
           </form>
 
           {/* ÍCONES */}
-          <div className="ml-auto flex items-center gap-0.5 lg:ml-0 lg:gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-0 lg:ml-0 lg:gap-1">
             <Link
               to="/favoritos"
               aria-label="Favoritos"

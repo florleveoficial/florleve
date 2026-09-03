@@ -65,7 +65,7 @@ export function ProductReviewsSection({
   return (
     <section
       id="avaliacoes-produto"
-      className="mt-12 font-sans"
+      className="mt-12 min-w-0 font-sans"
       aria-labelledby="product-reviews-title"
     >
       <h2
@@ -193,7 +193,7 @@ function ReviewCard({
   onImageClick: (url: string) => void;
 }) {
   return (
-    <article className="rounded-2xl bg-[#FAFAFA] p-4 shadow-[0_4px_14px_rgba(34,24,46,0.04)] sm:p-5">
+    <article className="min-w-0 overflow-hidden rounded-2xl bg-[#FAFAFA] p-4 shadow-[0_4px_14px_rgba(34,24,46,0.04)] sm:p-5">
       <div className="flex items-center gap-1.5 text-sm font-medium text-[#1D1921]">
         {review.customerName}
         {review.verified ? (

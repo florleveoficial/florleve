@@ -140,9 +140,13 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <StoreProvider>
-          <div className="flex min-h-screen flex-col">
+          <div
+            className={`flex min-h-screen flex-col ${pathname.startsWith("/produto/") ? "min-w-0 overflow-x-clip" : ""}`}
+          >
             {minimalShell ? null : <Header />}
-            <main className={minimalShell ? "min-h-screen" : "flex-1"}>
+            <main
+              className={`${minimalShell ? "min-h-screen" : "flex-1 pt-[156px] lg:pt-[159px]"} ${pathname.startsWith("/produto/") ? "min-w-0 overflow-x-clip" : ""}`}
+            >
               {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
               <Outlet />
             </main>

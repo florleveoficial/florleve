@@ -195,6 +195,11 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     letter-spacing: -0.01em;
+    overflow-x: hidden;
+  }
+
+  html {
+    overflow-x: hidden;
   }
 
   h1,
@@ -330,6 +335,49 @@
   overflow-wrap: break-word;
 }
 
+.product-description {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  box-sizing: border-box;
+}
+
+.product-description > * {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.product-description img,
+.product-description video,
+.product-description iframe,
+.product-description embed,
+.product-description object {
+  display: block;
+  height: auto;
+  max-width: 100%;
+}
+
+.product-description table {
+  width: 100%;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.product-description th,
+.product-description td {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.product-description pre {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+
 .product-description > :first-child,
 .description-editor .ProseMirror > :first-child {
   margin-top: 0;
@@ -396,11 +444,49 @@
 
 .product-description img {
   display: block;
-  width: 100%;
+  width: auto;
   max-width: 100%;
   height: auto;
-  margin: 24px auto;
+  margin: 24px 0;
   border-radius: 10px;
+}
+
+/* Product recommendations keep their own bounded media area. */
+.recommended-product-card .recommended-product-image {
+  height: 260px;
+  max-height: 260px;
+  aspect-ratio: auto !important;
+}
+
+.recommended-product-card .recommended-product-image img {
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.recommended-product-card {
+  height: 100%;
+}
+
+.recommended-product-card > div:last-child {
+  min-width: 0;
+}
+
+.recommended-products-track {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.recommended-products-track::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .recommended-product-card .recommended-product-image {
+    height: 220px;
+    max-height: 220px;
+  }
 }
 
 /* Admin editor */

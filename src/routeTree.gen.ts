@@ -28,6 +28,7 @@ import { Route as SobreRouteImport } from './routes/sobre'
 import { Route as TermosDeUsoRouteImport } from './routes/termos-de-uso'
 import { Route as TrocasEDevolucoesRouteImport } from './routes/trocas-e-devolucoes'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as AdminAtendimentoRouteImport } from './routes/admin/atendimento'
 import { Route as AdminAvaliacoesRouteImport } from './routes/admin/avaliacoes'
 import { Route as AdminAvaliacoesLojaRouteImport } from './routes/admin/avaliacoes-loja'
 import { Route as AdminBannersRouteImport } from './routes/admin/banners'
@@ -142,6 +143,11 @@ const TrocasEDevolucoesRoute = TrocasEDevolucoesRouteImport.update({
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAtendimentoRoute = AdminAtendimentoRouteImport.update({
+  id: '/atendimento',
+  path: '/atendimento',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminAvaliacoesRoute = AdminAvaliacoesRouteImport.update({
@@ -264,6 +270,7 @@ export interface FileRoutesByFullPath {
   '/sobre': typeof SobreRoute
   '/termos-de-uso': typeof TermosDeUsoRoute
   '/trocas-e-devolucoes': typeof TrocasEDevolucoesRoute
+  '/admin/atendimento': typeof AdminAtendimentoRoute
   '/admin/avaliacoes': typeof AdminAvaliacoesRoute
   '/admin/avaliacoes-loja': typeof AdminAvaliacoesLojaRoute
   '/admin/banners': typeof AdminBannersRoute
@@ -304,6 +311,7 @@ export interface FileRoutesByTo {
   '/sobre': typeof SobreRoute
   '/termos-de-uso': typeof TermosDeUsoRoute
   '/trocas-e-devolucoes': typeof TrocasEDevolucoesRoute
+  '/admin/atendimento': typeof AdminAtendimentoRoute
   '/admin/avaliacoes': typeof AdminAvaliacoesRoute
   '/admin/avaliacoes-loja': typeof AdminAvaliacoesLojaRoute
   '/admin/banners': typeof AdminBannersRoute
@@ -344,6 +352,7 @@ export interface FileRoutesById {
   '/sobre': typeof SobreRoute
   '/termos-de-uso': typeof TermosDeUsoRoute
   '/trocas-e-devolucoes': typeof TrocasEDevolucoesRoute
+  '/admin/atendimento': typeof AdminAtendimentoRoute
   '/admin/avaliacoes': typeof AdminAvaliacoesRoute
   '/admin/avaliacoes-loja': typeof AdminAvaliacoesLojaRoute
   '/admin/banners': typeof AdminBannersRoute
@@ -387,6 +396,7 @@ export interface FileRouteTypes {
     | '/sobre'
     | '/termos-de-uso'
     | '/trocas-e-devolucoes'
+    | '/admin/atendimento'
     | '/admin/avaliacoes'
     | '/admin/avaliacoes-loja'
     | '/admin/banners'
@@ -427,6 +437,7 @@ export interface FileRouteTypes {
     | '/sobre'
     | '/termos-de-uso'
     | '/trocas-e-devolucoes'
+    | '/admin/atendimento'
     | '/admin/avaliacoes'
     | '/admin/avaliacoes-loja'
     | '/admin/banners'
@@ -466,6 +477,7 @@ export interface FileRouteTypes {
     | '/sobre'
     | '/termos-de-uso'
     | '/trocas-e-devolucoes'
+    | '/admin/atendimento'
     | '/admin/avaliacoes'
     | '/admin/avaliacoes-loja'
     | '/admin/banners'
@@ -647,6 +659,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/atendimento': {
+      id: '/admin/atendimento'
+      path: '/atendimento'
+      fullPath: '/admin/atendimento'
+      preLoaderRoute: typeof AdminAtendimentoRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/avaliacoes': {
       id: '/admin/avaliacoes'
       path: '/avaliacoes'
@@ -821,6 +840,7 @@ const AdminProdutosRouteWithChildren = AdminProdutosRoute._addFileChildren(
 )
 
 interface AdminRouteChildren {
+  AdminAtendimentoRoute: typeof AdminAtendimentoRoute
   AdminAvaliacoesRoute: typeof AdminAvaliacoesRoute
   AdminAvaliacoesLojaRoute: typeof AdminAvaliacoesLojaRoute
   AdminBannersRoute: typeof AdminBannersRoute
@@ -837,6 +857,7 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminAtendimentoRoute: AdminAtendimentoRoute,
   AdminAvaliacoesRoute: AdminAvaliacoesRoute,
   AdminAvaliacoesLojaRoute: AdminAvaliacoesLojaRoute,
   AdminBannersRoute: AdminBannersRoute,
