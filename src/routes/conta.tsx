@@ -882,7 +882,7 @@ function paymentLabel(status: string) {
 }
 
 function paymentMethodLabel(method: string, status: string) {
-  const methodLabel = method === "pix" ? "PIX" : "Cartão";
+  const methodLabel = method === "pix" ? "PIX" : method === "boleto" ? "Boleto" : "Cartão";
   const statusLabel =
     status === "approved"
       ? "Aprovado"

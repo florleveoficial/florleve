@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Star } from "lucide-react";
+import { ProductTitle } from "@/components/ProductTitle";
 import { cn } from "@/lib/utils";
 import { getPublishedReviews } from "@/lib/reviews-db";
 
@@ -59,7 +60,9 @@ function ReviewsPage() {
               className="flex flex-col rounded-2xl border border-border bg-card p-6 shadow-soft"
             >
               <Stars rating={r.rating} />
-              <h2 className="mt-3 text-base font-medium text-[#1D1921]">{r.productName}</h2>
+              <h2 className="mt-3 text-base font-medium text-[#1D1921]">
+                <ProductTitle title={r.productName} />
+              </h2>
               <p className="mt-2 flex-1 text-sm text-muted-foreground">
                 {r.comment || "Sem comentário."}
               </p>

@@ -41,6 +41,9 @@ export type StoreSettings = {
   tiktok: string;
   facebook: string;
   aboutText: string;
+  paymentFeeCreditOneTime: number;
+  paymentFeeCreditInstallments: number;
+  paymentFeeDebit: number;
 };
 
 type SettingsRow = {
@@ -54,6 +57,9 @@ type SettingsRow = {
   tiktok: string | null;
   facebook: string | null;
   about_text: string | null;
+  payment_fee_credit_one_time: number | null;
+  payment_fee_credit_installments: number | null;
+  payment_fee_debit: number | null;
 };
 
 function mapRow(row: SettingsRow): StoreSettings {
@@ -68,6 +74,9 @@ function mapRow(row: SettingsRow): StoreSettings {
     tiktok: asString(row.tiktok),
     facebook: asString(row.facebook),
     aboutText: asString(row.about_text),
+    paymentFeeCreditOneTime: Number(row.payment_fee_credit_one_time ?? 4.98),
+    paymentFeeCreditInstallments: Number(row.payment_fee_credit_installments ?? 5.31),
+    paymentFeeDebit: Number(row.payment_fee_debit ?? 1.99),
   };
 }
 
@@ -82,6 +91,9 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   tiktok: "",
   facebook: "",
   aboutText: "",
+  paymentFeeCreditOneTime: 4.98,
+  paymentFeeCreditInstallments: 5.31,
+  paymentFeeDebit: 1.99,
 };
 
 export async function getStoreSettings(): Promise<StoreSettings> {
@@ -109,6 +121,9 @@ export type StoreSettingsInput = {
   tiktok: string;
   facebook: string;
   aboutText: string;
+  paymentFeeCreditOneTime: number;
+  paymentFeeCreditInstallments: number;
+  paymentFeeDebit: number;
 };
 
 export async function saveStoreSettings(input: StoreSettingsInput): Promise<void> {
@@ -124,6 +139,9 @@ export async function saveStoreSettings(input: StoreSettingsInput): Promise<void
       tiktok: input.tiktok.trim() || null,
       facebook: input.facebook.trim() || null,
       about_text: input.aboutText.trim() || null,
+      payment_fee_credit_one_time: input.paymentFeeCreditOneTime,
+      payment_fee_credit_installments: input.paymentFeeCreditInstallments,
+      payment_fee_debit: input.paymentFeeDebit,
     },
     { onConflict: "id" },
   );

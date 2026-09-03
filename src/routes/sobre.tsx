@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -6,15 +7,14 @@ import {
   Heart,
   Instagram,
   Leaf,
-  Mail,
+  Music2,
   PackageCheck,
   ShieldCheck,
   Sparkles,
-  Truck,
   X,
-  Youtube,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { getSocialUrl, getStoreSettings, type StoreSettings } from "@/lib/settings-db";
 
 export const Route = createFileRoute("/sobre")({
   head: () => ({
@@ -114,6 +114,14 @@ function AboutImage({
 }
 
 function AboutPage() {
+  const [settings, setSettings] = useState<StoreSettings | null>(null);
+
+  useEffect(() => {
+    getStoreSettings()
+      .then(setSettings)
+      .catch(() => setSettings(null));
+  }, []);
+
   return (
     <div className="bg-[#FFFDFC] text-[#28232E]">
       <section className="border-b border-[#F1ECF8] bg-[linear-gradient(180deg,#FBF8FF_0%,#FFFDFC_100%)]">
@@ -129,7 +137,7 @@ function AboutPage() {
         </div>
       </section>
 
-      <section className="container-page py-12 sm:py-16 lg:py-20">
+      <section className="container-page pt-0 pb-12 sm:pt-0 sm:pb-16 lg:pt-0 lg:pb-20">
         <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-16">
           <AboutImage
             src="/banner-sobre-01.png"
@@ -235,8 +243,8 @@ function AboutPage() {
                 <span className="grid size-12 place-items-center rounded-2xl bg-[#EDE9FE] text-[#7C3AED]">
                   <Icon className="size-6" />
                 </span>
-                <h3 className="mt-5 text-lg font-semibold">{title}</h3>
-                <p className="mt-2 text-sm leading-6 text-[#746C7C]">{text}</p>
+                <h3 className="mt-5 font-display text-lg font-semibold">{title}</h3>
+                <p className="mt-2 font-sans text-sm leading-6 text-[#746C7C]">{text}</p>
               </article>
             ))}
           </div>
@@ -363,86 +371,51 @@ function AboutPage() {
         </div>
       </section>
 
-      <section className="bg-[linear-gradient(135deg,#F8F3FF_0%,#EEE7FF_100%)] py-12 sm:py-16">
+      <section className="bg-[linear-gradient(135deg,#F8F3FF_0%,#EEE7FF_100%)] py-12 text-center sm:py-16">
         <div className="container-page">
-          <div className="mx-auto max-w-2xl text-center">
-            <span className="mx-auto grid size-12 place-items-center rounded-full bg-white text-[#7C3AED] shadow-sm">
-              <Mail className="size-5" />
-            </span>
-            <h2 className="mt-5 text-3xl font-semibold sm:text-4xl">
-              Fique por Dentro das Novidades
-            </h2>
-            <p className="mt-4 text-sm leading-7 text-[#746C7C] sm:text-base">
-              Receba novidades, lançamentos, ofertas e conteúdos da Flor Leve.
-            </p>
-
-            <form
-              className="mx-auto mt-7 flex max-w-lg flex-col gap-3 sm:flex-row"
-              onSubmit={(event) => event.preventDefault()}
-            >
-              <input
-                type="email"
-                placeholder="Seu melhor e-mail"
-                aria-label="Seu melhor e-mail"
-                className="h-14 min-w-0 flex-1 rounded-xl border border-[#DDD6FE] bg-white px-4 text-base outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/10"
-              />
-              <Button type="submit" className="h-12 rounded-full px-7">
-                Cadastrar
-              </Button>
-            </form>
-          </div>
-        </div>
-      </section>
-
-      <section className="container-page py-12 text-center sm:py-16">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7C3AED]">
-          Acompanhe a gente
-        </p>
-        <h2 className="mt-3 text-3xl font-semibold sm:text-4xl">Siga-nos nas Redes Sociais</h2>
-        <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#746C7C]">
-          Fique por dentro das novidades, inspirações e lançamentos da Flor Leve.
-        </p>
-
-        <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <a
-            href="#"
-            aria-label="Instagram"
-            className="grid size-14 place-items-center rounded-2xl border border-[#EDE9FE] bg-[#F8F3FF] text-[#7C3AED] transition hover:-translate-y-1 hover:bg-[#EEE7FF]"
-          >
-            <Instagram className="size-6" />
-          </a>
-          <a
-            href="#"
-            aria-label="YouTube"
-            className="grid size-14 place-items-center rounded-2xl border border-[#EDE9FE] bg-[#F8F3FF] text-[#7C3AED] transition hover:-translate-y-1 hover:bg-[#EEE7FF]"
-          >
-            <Youtube className="size-6" />
-          </a>
-          <a
-            href="#"
-            aria-label="Facebook"
-            className="grid size-14 place-items-center rounded-2xl border border-[#EDE9FE] bg-[#F8F3FF] text-[#7C3AED] transition hover:-translate-y-1 hover:bg-[#EEE7FF]"
-          >
-            <Facebook className="size-6" />
-          </a>
-        </div>
-      </section>
-
-      <section className="container-page pb-16">
-        <div className="rounded-[1.75rem] bg-[#28232E] px-6 py-10 text-center text-white sm:px-10">
-          <div className="mx-auto grid size-12 place-items-center rounded-full bg-white/10">
-            <Truck className="size-5" />
-          </div>
-          <h2 className="mt-5 text-2xl font-semibold sm:text-3xl">Descubra uma rotina mais leve</h2>
-          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-white/70">
-            Encontre produtos selecionados para beleza, autocuidado e praticidade.
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7C3AED]">
+            Acompanhe a gente
           </p>
-          <Button
-            asChild
-            className="mt-6 rounded-full bg-[#7C3AED] px-7 text-white hover:bg-[#6D28D9]"
-          >
-            <Link to="/produtos">Ver produtos</Link>
-          </Button>
+          <h2 className="mt-3 text-3xl font-semibold sm:text-4xl">Siga-nos nas Redes Sociais</h2>
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#746C7C]">
+            Fique por dentro das novidades, inspirações e lançamentos da Flor Leve.
+          </p>
+
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            {settings?.instagram ? (
+              <a
+                href={getSocialUrl(settings.instagram, "instagram")}
+                aria-label="Instagram"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="grid size-14 place-items-center rounded-2xl border border-[#EDE9FE] bg-[#F8F3FF] text-[#7C3AED] transition hover:-translate-y-1 hover:bg-[#EEE7FF]"
+              >
+                <Instagram className="size-6" />
+              </a>
+            ) : null}
+            {settings?.tiktok ? (
+              <a
+                href={getSocialUrl(settings.tiktok, "tiktok")}
+                aria-label="TikTok"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="grid size-14 place-items-center rounded-2xl border border-[#EDE9FE] bg-[#F8F3FF] text-[#7C3AED] transition hover:-translate-y-1 hover:bg-[#EEE7FF]"
+              >
+                <Music2 className="size-6" />
+              </a>
+            ) : null}
+            {settings?.facebook ? (
+              <a
+                href={getSocialUrl(settings.facebook, "facebook")}
+                aria-label="Facebook"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="grid size-14 place-items-center rounded-2xl border border-[#EDE9FE] bg-[#F8F3FF] text-[#7C3AED] transition hover:-translate-y-1 hover:bg-[#EEE7FF]"
+              >
+                <Facebook className="size-6" />
+              </a>
+            ) : null}
+          </div>
         </div>
       </section>
     </div>

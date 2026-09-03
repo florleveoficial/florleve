@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { MediaSlot } from "@/components/MediaSlot";
+import { ProductTitle } from "@/components/ProductTitle";
 import { Button } from "@/components/ui/button";
 import { VariantColorLabel } from "@/components/VariantColorLabel";
 import { formatPrice, installment, type Product } from "@/lib/catalog";
@@ -123,7 +124,7 @@ function CartPage() {
                       params={{ slug: product.slug }}
                       className="text-sm font-medium hover:text-primary"
                     >
-                      {product.name}
+                      <ProductTitle title={product.name} />
                     </Link>
                     {line.variantTitle ? (
                       <p className="mt-0.5 text-xs font-medium text-muted-foreground">
@@ -141,7 +142,7 @@ function CartPage() {
                     <p className="mt-1 text-xs text-muted-foreground">
                       {installment(itemPrice({ product, line }))}
                     </p>
-                    <p className="mt-1 text-xs font-medium text-primary">
+                    <p className="mt-1 text-xs font-medium text-muted-foreground">
                       ou {formatPrice(getPixPrice(itemPrice({ product, line })))} no Pix (5% OFF)
                     </p>
 
@@ -303,20 +304,23 @@ function RecommendedProducts({
                   params={{ slug: product.slug }}
                   className="line-clamp-2 min-h-10 text-sm font-semibold leading-snug text-[#28232E] hover:text-primary"
                 >
-                  {product.name}
+                  <ProductTitle title={product.name} />
                 </Link>
                 <div className="mt-auto pt-3">
                   {oldPrice ? (
                     <p className="text-xs text-[#746C7C] line-through">{formatPrice(oldPrice)}</p>
                   ) : null}
                   <p className="text-lg font-bold text-[#28232E]">{formatPrice(product.price)}</p>
-                  <p className="mt-0.5 text-xs font-medium text-primary">
+                  <p className="mt-0.5 text-xs font-medium text-muted-foreground">
                     ou {formatPrice(getPixPrice(product.price))} no Pix (5% OFF)
                   </p>
                   <p className="mt-0.5 text-xs text-[#746C7C]">{installment(product.price)}</p>
                 </div>
                 {product.hasVariants ? (
-                  <Button asChild className="mt-4 w-full bg-[#20C463] hover:bg-[#18A653]">
+                  <Button
+                    asChild
+                    className="mt-4 w-full border-transparent bg-[#20C463] hover:bg-[#18A653]"
+                  >
                     <Link to="/produto/$slug" params={{ slug: product.slug }}>
                       <ShoppingBag className="size-4" /> Comprar
                     </Link>
@@ -324,7 +328,7 @@ function RecommendedProducts({
                 ) : (
                   <Button
                     type="button"
-                    className="mt-4 w-full bg-[#20C463] hover:bg-[#18A653]"
+                    className="mt-4 w-full border-transparent bg-[#20C463] hover:bg-[#18A653]"
                     onClick={() => onAdd(product)}
                   >
                     <ShoppingBag className="size-4" /> Comprar

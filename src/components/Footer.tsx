@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Facebook, Instagram, MessageCircle, Music2 } from "lucide-react";
+import { Facebook, Instagram, LockKeyhole, MessageCircle, Music2, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import type { Category } from "@/lib/catalog";
 import { getPublicCategories } from "@/lib/catalog-db";
@@ -10,6 +10,16 @@ import {
   getWhatsAppUrl,
   type StoreSettings,
 } from "@/lib/settings-db";
+
+const paymentMethods = [
+  "Pix",
+  "Visa",
+  "Mastercard",
+  "Elo",
+  "American Express",
+  "Hipercard",
+  "Boleto",
+];
 
 export function Footer() {
   const [settings, setSettings] = useState<StoreSettings | null>(null);
@@ -205,14 +215,56 @@ export function Footer() {
         </nav>
       </div>
 
-      <div className="border-t border-white/10">
-        <div className="container-page flex flex-col items-center justify-between gap-2 py-6 text-xs text-[#D9D3DE] sm:flex-row">
-          <p>
-            © {new Date().getFullYear()} {storeName}. Todos os direitos reservados.
+      <section
+        className="w-full border-t border-white/10 bg-[#28232E] text-white"
+        aria-label="Informações institucionais e segurança"
+      >
+        <div className="container-page pt-6 text-center text-xs leading-5 text-white/60 sm:pt-7">
+          <p className="mx-auto max-w-4xl">
+            Preços e condições de pagamento exclusivos para compras neste site oficial, podendo
+            variar com o tempo da oferta. Evite comprar produtos mais baratos ou de outras lojas,
+            pois você pode estar sendo enganado(a) por um golpista. Caso você compre os mesmos
+            produtos em outras lojas, não nos responsabilizamos por quaisquer problemas.
           </p>
-          <p>Feito com cuidado, no seu tempo.</p>
         </div>
-      </div>
+
+        <div className="container-page grid gap-7 py-7 text-center sm:py-8 lg:grid-cols-[1fr_auto_1fr] lg:items-center lg:text-left">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Nós aceitamos</h2>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 lg:justify-start">
+              {paymentMethods.map((label) => (
+                <span key={label} className="text-[0.7rem] font-semibold text-white/75">
+                  {label}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="text-sm text-white/85 lg:text-center">
+            <p className="font-semibold text-white">
+              © 2026 Flor Leve. Todos os direitos reservados.
+            </p>
+          </div>
+
+          <div className="lg:text-right">
+            <h2 className="text-sm font-semibold text-white">Compra segura</h2>
+            <div className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-2 lg:justify-end">
+              <div className="inline-flex items-center gap-2 text-xs text-white/75">
+                <LockKeyhole className="size-4 text-white" aria-hidden="true" />
+                <span>
+                  <span className="block text-white">Ambiente seguro</span>
+                </span>
+              </div>
+              <div className="inline-flex items-center gap-2 text-xs text-white/75">
+                <ShieldCheck className="size-4 text-white" aria-hidden="true" />
+                <span>
+                  <span className="block text-white">Dados protegidos</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </footer>
   );
 }

@@ -106,6 +106,9 @@ function SettingsPage() {
         tiktok: form.tiktok ?? "",
         facebook: form.facebook ?? "",
         aboutText: form.aboutText ?? "",
+        paymentFeeCreditOneTime: Number(form.paymentFeeCreditOneTime ?? 0),
+        paymentFeeCreditInstallments: Number(form.paymentFeeCreditInstallments ?? 0),
+        paymentFeeDebit: Number(form.paymentFeeDebit ?? 0),
       });
       toast.success("Configurações salvas com sucesso.");
     } catch (error) {
@@ -202,6 +205,37 @@ function SettingsPage() {
                 </div>
               </div>
             </div>
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-[#ECE7F2] bg-white p-5">
+          <h2 className="mb-1 text-base font-semibold text-[#1D1921]">Financeiro</h2>
+          <p className="mb-4 text-sm text-[#6D7280]">
+            Taxas usadas para estimar a margem dos pedidos. Elas ficam congeladas em novos pedidos.
+          </p>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <Field
+              id="fee-credit-one-time"
+              label="Cartão de crédito à vista (%)"
+              value={String(form.paymentFeeCreditOneTime ?? 0)}
+              onChange={(value) =>
+                set({ paymentFeeCreditOneTime: Number(value.replace(",", ".")) || 0 })
+              }
+            />
+            <Field
+              id="fee-credit-installments"
+              label="Cartão de crédito parcelado (%)"
+              value={String(form.paymentFeeCreditInstallments ?? 0)}
+              onChange={(value) =>
+                set({ paymentFeeCreditInstallments: Number(value.replace(",", ".")) || 0 })
+              }
+            />
+            <Field
+              id="fee-debit"
+              label="Cartão de débito (%)"
+              value={String(form.paymentFeeDebit ?? 0)}
+              onChange={(value) => set({ paymentFeeDebit: Number(value.replace(",", ".")) || 0 })}
+            />
           </div>
         </section>
 

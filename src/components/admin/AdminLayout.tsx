@@ -7,7 +7,6 @@ import {
   LayoutDashboard,
   Menu,
   Package,
-  PackageCheck,
   Settings,
   ShieldCheck,
   ShoppingBag,
@@ -40,7 +39,6 @@ const navGroups: NavGroup[] = [
     items: [
       { label: "Produtos", href: "/admin/produtos", icon: Package },
       { label: "Categorias", href: "/admin/categorias", icon: FolderTree },
-      { label: "Estoque", href: "/admin/estoque", icon: PackageCheck },
     ],
   },
   {
@@ -180,7 +178,11 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                 <div className="hidden text-sm text-[#6D7280] md:block">
                   <span className="font-medium text-[#1D1921]">Admin</span>
                   <span className="mx-2 text-[#AD9DB7]">/</span>
-                  <span>{location.pathname === "/admin" ? "Dashboard" : "Painel"}</span>
+                  <span>
+                    {location.pathname === "/admin" || location.pathname === "/admin/dashboard"
+                      ? "Dashboard"
+                      : "Painel"}
+                  </span>
                 </div>
               </div>
 

@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { resolveProductImageUrl } from "@/lib/catalog-db";
 import { logUnknownError } from "@/lib/utils";
 
 type LoosableResult = {
@@ -24,17 +25,27 @@ const db = supabase as unknown as SupabaseClientLike;
 
 type ReviewRow = {
   id: string;
-  product_id: string;
+  product_id: string | null;
   customer_name: string | null;
   rating: number;
   comment: string | null;
+  title?: string | null;
+  email?: string | null;
+  status?: string | null;
   active: boolean;
+  verified?: boolean;
+  featured?: boolean;
+  photos?: string[] | null;
   likes: number;
   created_at: string;
   product?: {
     name: string | null;
     slug?: string | null;
-    image?: string | null;
+    product_images?: Array<{
+      storage_path: string;
+      is_primary: boolean;
+      sort_order: number;
+    }>;
   } | null;
 };
 
@@ -50,11 +61,18 @@ function toNumber(value: unknown): number {
 
 export type AdminReview = {
   id: string;
-  productId: string;
+  productId: string | null;
   productName: string;
+  productImage: string;
   customerName: string;
   rating: number;
   comment: string;
+  title: string;
+  email: string;
+  photos: string[];
+  status: string;
+  verified: boolean;
+  featured: boolean;
   active: boolean;
   likes: number;
   createdAt: string;
@@ -65,7 +83,7 @@ export async function getAdminReviews(): Promise<AdminReview[]> {
     const result = await db
       .from("reviews")
       .select(
-        "id, product_id, customer_name, rating, comment, active, likes, created_at, product:products(name)",
+        "id, product_id, customer_name, email, rating, title, comment, photos, status, verified, featured, active, likes, created_at, product:products(name, product_images(storage_path, is_primary, sort_order))",
       )
       .order("created_at", { ascending: false });
 
@@ -78,9 +96,16 @@ export async function getAdminReviews(): Promise<AdminReview[]> {
       id: row.id,
       productId: row.product_id,
       productName: row.product?.name ?? "Produto removido",
+      productImage: getProductImage(row.product?.product_images),
       customerName: row.customer_name ?? "Anônimo",
       rating: Math.round(toNumber(row.rating)),
       comment: row.comment ?? "",
+      title: row.title ?? "",
+      email: row.email ?? "",
+      photos: Array.isArray(row.photos) ? row.photos : [],
+      status: row.status ?? (row.active ? "approved" : "pending"),
+      verified: row.verified === true,
+      featured: row.featured === true,
       active: row.active,
       likes: toNumber(row.likes),
       createdAt: row.created_at,
@@ -92,24 +117,57 @@ export async function getAdminReviews(): Promise<AdminReview[]> {
 }
 
 export async function setReviewVisibility(reviewId: string, active: boolean): Promise<void> {
-  const result = await db.from("reviews").update({ active }).eq("id", reviewId);
+  const result = await db
+    .from("reviews")
+    .update({ active, status: active ? "approved" : "rejected" })
+    .eq("id", reviewId);
   if (result.error) {
     logUnknownError("reviews-admin-set-visibility", result.error);
     throw new Error("Não foi possível atualizar a avaliação.");
   }
 }
 
+export async function setReviewStatus(reviewId: string, status: "approved" | "rejected") {
+  const result = await db
+    .from("reviews")
+    .update({ status, active: status === "approved" })
+    .eq("id", reviewId);
+  if (result.error) {
+    logUnknownError("reviews-admin-set-status", result.error);
+    throw new Error("Não foi possível atualizar o status da avaliação.");
+  }
+}
+
+export async function toggleReviewFeatured(reviewId: string, featured: boolean): Promise<void> {
+  const result = await db.from("reviews").update({ featured }).eq("id", reviewId);
+  if (result.error) throw new Error("Não foi possível destacar a avaliação.");
+}
+
 export async function deleteReview(reviewId: string): Promise<void> {
+  const existing = await db.from("reviews").select("photos").eq("id", reviewId).maybeSingle();
   const result = await db.from("reviews").delete().eq("id", reviewId);
   if (result.error) {
     logUnknownError("reviews-admin-delete", result.error);
     throw new Error("Não foi possível excluir a avaliação.");
   }
+  const photos =
+    existing.data && typeof existing.data === "object" && "photos" in existing.data
+      ? (existing.data as { photos?: unknown }).photos
+      : [];
+  const paths = Array.isArray(photos)
+    ? photos
+        .map((photo) => getReviewPhotoPath(photo))
+        .filter((path): path is string => Boolean(path))
+    : [];
+  if (paths.length) {
+    const storageResult = await supabase.storage.from("review-images").remove(paths);
+    if (storageResult.error) logUnknownError("reviews-images-delete", storageResult.error);
+  }
 }
 
 export async function getPendingReviewsCount(): Promise<number> {
   try {
-    const result = await db.from("reviews").select("id").eq("active", false);
+    const result = await db.from("reviews").select("id").eq("status", "pending");
     if (result.error) return 0;
     return asArray<{ id: string }>(result.data).length;
   } catch (error) {
@@ -123,7 +181,7 @@ export async function getPublishedReviews(): Promise<AdminReview[]> {
     const result = await db
       .from("reviews")
       .select(
-        "id, product_id, customer_name, rating, comment, active, likes, created_at, product:products(name, slug)",
+        "id, product_id, customer_name, rating, comment, active, likes, created_at, product:products(name, slug, product_images(storage_path, is_primary, sort_order))",
       )
       .eq("active", true)
       .order("created_at", { ascending: false });
@@ -137,9 +195,16 @@ export async function getPublishedReviews(): Promise<AdminReview[]> {
       id: row.id,
       productId: row.product_id,
       productName: row.product?.name ?? "Produto removido",
+      productImage: getProductImage(row.product?.product_images),
       customerName: row.customer_name ?? "Anônimo",
       rating: Math.round(toNumber(row.rating)),
       comment: row.comment ?? "",
+      title: row.title ?? "",
+      email: row.email ?? "",
+      photos: Array.isArray(row.photos) ? row.photos : [],
+      status: row.status ?? "approved",
+      verified: row.verified === true,
+      featured: row.featured === true,
       active: true,
       likes: toNumber(row.likes),
       createdAt: row.created_at,
@@ -148,6 +213,45 @@ export async function getPublishedReviews(): Promise<AdminReview[]> {
     logUnknownError("reviews-public-load", error);
     return [];
   }
+}
+
+export type AdminProductOption = {
+  id: string;
+  name: string;
+  image: string;
+  active: boolean;
+};
+
+export async function getAdminProductOptions(): Promise<AdminProductOption[]> {
+  const result = await db
+    .from("products")
+    .select("id, name, status, product_images(storage_path, is_primary, sort_order)")
+    .order("name", { ascending: true });
+  if (result.error) {
+    logUnknownError("reviews-admin-products-load", result.error);
+    return [];
+  }
+  return asArray<{
+    id: string;
+    name: string;
+    status: string;
+    product_images?: Array<{ storage_path: string; is_primary: boolean; sort_order: number }>;
+  }>(result.data).map((product) => ({
+    id: product.id,
+    name: product.name,
+    image: getProductImage(product.product_images),
+    active: product.status === "active",
+  }));
+}
+
+function getProductImage(
+  images:
+    Array<{ storage_path: string; is_primary: boolean; sort_order: number }> | null | undefined,
+) {
+  const image = [...(images ?? [])].sort(
+    (a, b) => Number(b.is_primary) - Number(a.is_primary) || a.sort_order - b.sort_order,
+  )[0];
+  return image ? resolveProductImageUrl(image.storage_path) : "";
 }
 
 export type ReviewInput = {
@@ -175,9 +279,14 @@ export async function createReview(input: ReviewInput): Promise<void> {
 
 export async function updateProductReviewStats(productId: string): Promise<void> {
   try {
-    const result = await db.from("reviews").select("rating, active").eq("product_id", productId);
+    const result = await db
+      .from("reviews")
+      .select("rating, active, status")
+      .eq("product_id", productId);
     if (result.error) return;
-    const rows = asArray<{ rating: number; active: boolean }>(result.data).filter((r) => r.active);
+    const rows = asArray<{ rating: number; active: boolean; status?: string }>(result.data).filter(
+      (r) => r.active && (r.status === "approved" || !r.status),
+    );
     if (!rows.length) return;
     const avg = rows.reduce((s, r) => s + toNumber(r.rating), 0) / rows.length;
     const productResult = await db
@@ -188,4 +297,11 @@ export async function updateProductReviewStats(productId: string): Promise<void>
   } catch (error) {
     logUnknownError("reviews-product-stats", error);
   }
+}
+
+function getReviewPhotoPath(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  const marker = "/storage/v1/object/public/review-images/";
+  const index = value.indexOf(marker);
+  return index >= 0 ? decodeURIComponent(value.slice(index + marker.length)) : value;
 }

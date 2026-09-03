@@ -20,7 +20,7 @@ export function StoreReviewsSection({ reviews }: { reviews: StoreReview[] }) {
         </div>
 
         {visibleReviews.length ? (
-          <div className="mx-auto mt-10 grid max-w-6xl gap-10 md:grid-cols-3">
+          <div className="mx-auto mt-10 grid max-w-6xl grid-cols-1 gap-10 md:grid-cols-3">
             {visibleReviews.map((review) => (
               <StoreReviewItem key={review.id} review={review} />
             ))}
@@ -51,9 +51,15 @@ export function StoreReviewsSection({ reviews }: { reviews: StoreReview[] }) {
 function StoreReviewItem({ review }: { review: StoreReview }) {
   const rating = Math.max(1, Math.min(5, review.rating));
   return (
-    <article className="text-center">
+    <article className="flex flex-col items-center text-center">
       <div
-        className="flex justify-center gap-1 text-[#EAB308]"
+        className="grid size-16 shrink-0 place-items-center rounded-full border-2 border-[#EDE3F7] bg-[#F6F1FB] text-lg font-semibold text-[#6D28D9] shadow-[0_4px_14px_rgba(109,40,217,0.08)]"
+        aria-label={`Avatar de ${review.customerName}`}
+      >
+        {reviewInitials(review.customerName)}
+      </div>
+      <div
+        className="mt-4 flex justify-center gap-1 text-[#EAB308]"
         aria-label={`${rating} de 5 estrelas`}
       >
         {Array.from({ length: 5 }, (_, index) => (
@@ -65,12 +71,23 @@ function StoreReviewItem({ review }: { review: StoreReview }) {
           />
         ))}
       </div>
-      <blockquote className="mt-5 text-sm leading-7 text-[#746C7C] sm:text-base">
+      <blockquote className="mt-4 text-sm leading-7 text-[#746C7C] sm:text-base">
         “{review.comment}”
       </blockquote>
       <p className="mt-4 font-semibold text-[#28232E]">{review.customerName}</p>
     </article>
   );
+}
+
+function reviewInitials(name: string): string {
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("");
+  return initials || "CL";
 }
 
 function StoreReviewForm({ onSuccess }: { onSuccess: () => void }) {

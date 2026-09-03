@@ -51,7 +51,7 @@ const perks = [
   { icon: Truck, title: "Envio com rastreio", text: "Acompanhe seu pedido até a entrega" },
   { icon: ShieldCheck, title: "Pagamento seguro ", text: "Seus dados protegidos em toda a compra" },
   { icon: Sparkles, title: "5% OFF no Pix ", text: "Economize pagando à vista" },
-  { icon: BoxIcon, title: "Troca facilitada", text: " Solicitação simples e rápida" },
+  { icon: BoxIcon, title: "Troca fácil e rápida", text: "Solicitação simples e sem complicação" },
 ];
 
 function Home() {
@@ -141,18 +141,18 @@ function Home() {
       </section>
 
       <section className="border-y border-[#E5E1E8] bg-[#FFFDFC]">
-        <ul className="container-page w-full max-w-none grid gap-6 px-1 py-8 sm:grid-cols-2 sm:px-5 lg:grid-cols-4">
+        <ul className="container-page mx-auto grid w-full grid-cols-1 gap-5 px-4 py-9 sm:px-5 lg:grid-cols-4">
           {perks.map((p) => (
             <li
               key={p.title}
-              className="flex w-full items-center gap-3 rounded-2xl bg-[#F8F3FF]/60 p-3"
+              className="flex w-full items-center gap-4 rounded-2xl bg-[#F8F3FF]/60 p-4"
             >
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#EDE9FE] text-[#7C3AED]">
-                <p.icon className="size-5" />
+              <span className="grid size-12 shrink-0 place-items-center rounded-full bg-[#EDE9FE] text-[#7C3AED]">
+                <p.icon className="size-6" />
               </span>
               <span>
-                <span className="block text-sm font-semibold text-[#28232E]">{p.title}</span>
-                <span className="block text-xs text-[#746C7C]">{p.text}</span>
+                <span className="block text-base font-semibold text-[#28232E]">{p.title}</span>
+                <span className="block text-sm text-[#746C7C]">{p.text}</span>
               </span>
             </li>
           ))}

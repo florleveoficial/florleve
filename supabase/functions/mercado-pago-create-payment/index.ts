@@ -31,9 +31,17 @@ interface CreatePaymentRequest {
     city: string;
     state: string;
   };
-  paymentMethod: "pix" | "credit_card";
+  paymentMethod: "pix" | "credit_card" | "debit_card";
   cardToken?: string; // For credit card payments
+  paymentMethodId?: string;
+  issuerId?: string;
   installments?: number;
+  checkoutSessionId?: string;
+  utm_source?: string | null;
+  utm_medium?: string | null;
+  utm_campaign?: string | null;
+  utm_content?: string | null;
+  utm_term?: string | null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -42,9 +50,9 @@ async function fetchProductDetails(supabase: any, productId: string, variantId?:
     .from("products")
     .select(
       `
-       id, name, slug, price, stock, track_inventory, allow_backorder,
+       id, name, slug, price, cost_price, stock, track_inventory, allow_backorder,
        product_images(storage_path, is_primary, sort_order),
-       product_variants(id, title, sku, price, stock, is_active, option_values)
+       product_variants(id, title, sku, price, cost, stock, is_active, option_values)
     `,
     )
     .eq("id", productId)
@@ -176,7 +184,33 @@ serve(async (req) => {
     const idempotencyKey = req.headers.get("x-idempotency-key") || generateIdempotencyKey();
 
     const body: CreatePaymentRequest = await req.json();
-    const { items, customer, shipping, paymentMethod, cardToken, installments } = body;
+    const {
+      items,
+      customer,
+      shipping,
+      paymentMethod,
+      cardToken,
+      paymentMethodId,
+      issuerId,
+      installments,
+      checkoutSessionId,
+      utm_source,
+      utm_medium,
+      utm_campaign,
+      utm_content,
+      utm_term,
+    } = body;
+    const normalizedCardToken = cardToken?.trim();
+
+    if (paymentMethod === "credit_card" && !normalizedCardToken) {
+      return new Response(
+        JSON.stringify({ error: "Card token is required for credit card payments" }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
+    }
 
     console.log("[ORDER] iniciando criação", {
       authUserId: (user as { id: string }).id,
@@ -257,6 +291,12 @@ serve(async (req) => {
         unitPrice,
         totalPrice,
         variantOptions: variant?.option_values ?? null,
+        supplierCostUnit:
+          variant?.cost != null
+            ? Number(variant.cost)
+            : product.cost_price != null
+              ? Number(product.cost_price)
+              : null,
         productImage:
           product.product_images?.find((image: { is_primary?: boolean }) => image.is_primary)
             ?.storage_path ??
@@ -270,6 +310,30 @@ serve(async (req) => {
     const discount = 0; // Coupons not implemented yet
     const total = subtotal - discount + shippingCost;
     console.log("[ORDER] total calculado", { subtotal, discount, shippingCost, total });
+
+    const { data: feeSettings } = await supabase
+      .from("settings")
+      .select("payment_fee_credit_one_time, payment_fee_credit_installments, payment_fee_debit")
+      .eq("id", 1)
+      .maybeSingle();
+    const cardFee =
+      paymentMethod === "credit_card"
+        ? Number(
+            installments && installments >= 2
+              ? (feeSettings?.payment_fee_credit_installments ?? 5.31)
+              : (feeSettings?.payment_fee_credit_one_time ?? 4.98),
+          )
+        : paymentMethod === "debit_card"
+          ? Number(feeSettings?.payment_fee_debit ?? 1.99)
+          : null;
+    const paymentFeeLabel =
+      paymentMethod === "credit_card"
+        ? installments && installments >= 2
+          ? "Taxa cartão parcelado"
+          : "Taxa cartão crédito à vista"
+        : paymentMethod === "debit_card"
+          ? "Taxa cartão débito"
+          : null;
 
     // Upsert customer
     const customerId = user.id;
@@ -311,6 +375,16 @@ serve(async (req) => {
         shipping_cost: shippingCost,
         total,
         payment_method: paymentMethod,
+        card_installments: paymentMethod === "credit_card" ? (installments ?? 1) : null,
+        payment_fee_rate_snapshot: cardFee,
+        payment_fee_amount_snapshot:
+          cardFee == null ? null : Number(((total * cardFee) / 100).toFixed(2)),
+        payment_fee_label_snapshot: paymentFeeLabel,
+        utm_source: utm_source ?? null,
+        utm_medium: utm_medium ?? null,
+        utm_campaign: utm_campaign ?? null,
+        utm_content: utm_content ?? null,
+        utm_term: utm_term ?? null,
         payment_status: "pending",
         fulfillment_status: "processing",
         idempotency_key: idempotencyKey,
@@ -333,6 +407,14 @@ serve(async (req) => {
       customerId: order.customer_id,
       authUserId: (user as { id: string }).id,
     });
+    if (checkoutSessionId) {
+      const { error: sessionError } = await supabase
+        .from("checkout_sessions")
+        .update({ status: "converted", converted_order_id: order.id })
+        .eq("session_id", checkoutSessionId)
+        .eq("user_id", customerId);
+      if (sessionError) console.error("[CHECKOUT SESSION CONVERSION ERROR]", sessionError);
+    }
 
     const mercadoPagoOrderInfo = {
       order_id: order.id,
@@ -363,6 +445,11 @@ serve(async (req) => {
         line_total: item.totalPrice,
         variant_options: item.variantOptions,
         product_image: item.variantImage || item.productImage,
+        supplier_cost_unit_snapshot: item.supplierCostUnit,
+        supplier_cost_total_snapshot:
+          item.supplierCostUnit == null
+            ? null
+            : Number((item.supplierCostUnit * item.quantity).toFixed(2)),
       })),
     );
 
@@ -453,16 +540,20 @@ serve(async (req) => {
         console.error("MP Pix error:", mpResponse);
         throw new Error(mpResponse.message || "Failed to create PIX payment");
       }
-    } else if (paymentMethod === "credit_card") {
-      if (!cardToken) {
+    } else if (paymentMethod === "credit_card" || paymentMethod === "debit_card") {
+      if (!normalizedCardToken) {
         throw new Error("Card token is required for credit card payments");
+      }
+      if (!paymentMethodId) {
+        throw new Error("Payment method is required for card payments");
       }
 
       const mpPayload = {
         transaction_amount: total,
-        token: cardToken,
+        token: normalizedCardToken,
         description: `Pedido ${order.order_number} - Flor Leve`,
-        payment_method_id: "master", // Will be determined by token
+        payment_method_id: paymentMethodId,
+        issuer_id: issuerId || undefined,
         payer: {
           email: customer.email,
           first_name: customer.name.split(" ")[0],
@@ -487,7 +578,7 @@ serve(async (req) => {
           })),
         },
         metadata: mercadoPagoOrderInfo,
-        installments: installments || 1,
+        installments: paymentMethod === "debit_card" ? 1 : installments || 1,
         notification_url:
           Deno.env.get("MERCADO_PAGO_WEBHOOK_URL") ||
           `${Deno.env.get("SUPABASE_URL")}/functions/v1/mercado-pago-webhook`,
@@ -507,8 +598,20 @@ serve(async (req) => {
       mpResponse = await response.json();
 
       if (!response.ok) {
-        console.error("MP Card error:", mpResponse);
-        throw new Error(mpResponse.message || "Failed to process card payment");
+        console.error("MP Card error:", {
+          message: mpResponse.message,
+          status: mpResponse.status,
+          statusDetail: mpResponse.status_detail,
+          code: mpResponse.cause?.[0]?.code,
+        });
+        return new Response(
+          JSON.stringify({
+            error: "Não foi possível processar o cartão.",
+            status: mpResponse.status,
+            statusDetail: mpResponse.status_detail,
+          }),
+          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
       }
     }
 
@@ -518,9 +621,11 @@ serve(async (req) => {
         ? "approved"
         : mpResponse.status === "rejected"
           ? "rejected"
-          : mpResponse.status === "cancelled" || mpResponse.status === "canceled"
-            ? "cancelled"
-            : "pending";
+          : mpResponse.status === "in_process"
+            ? "in_process"
+            : mpResponse.status === "cancelled" || mpResponse.status === "canceled"
+              ? "cancelled"
+              : "pending";
     const { error: paymentLinkError } = await supabase
       .from("orders")
       .update({
@@ -528,6 +633,9 @@ serve(async (req) => {
         mercado_pago_status: mpResponse.status,
         mercado_pago_status_detail: mpResponse.status_detail,
         payment_status: paymentStatus,
+        payment_method_id: mpResponse.payment_method_id || paymentMethodId || null,
+        card_last_four: mpResponse.card?.last_four_digits || null,
+        card_installments: mpResponse.installments || null,
         ...(paymentStatus === "approved" ? { paid_at: new Date().toISOString() } : {}),
       })
       .eq("id", order.id);
@@ -557,6 +665,8 @@ serve(async (req) => {
       paymentId: mpResponse.id?.toString(),
       total,
       paymentMethod,
+      paymentStatus,
+      statusDetail: mpResponse.status_detail || null,
     };
 
     if (paymentMethod === "pix" && mpResponse.point_of_interaction?.transaction_data) {

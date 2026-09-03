@@ -4,13 +4,14 @@
  *
  * A integração real acontece via Supabase Edge Functions:
  * - mercado-pago-create-payment: cria pagamento PIX ou cartão
+ * - mercado-pago-create-boleto: cria pagamento por boleto
  * - mercado-pago-webhook: recebe notificações e atualiza status
  *
  * O frontend NÃO chama Mercado Pago diretamente para criar pagamentos.
  * Apenas renderiza o Payment Brick (cartão) e exibe QR Code PIX.
  */
 
-export type PaymentMethod = "pix" | "card";
+export type PaymentMethod = "pix" | "card" | "boleto";
 
 export type PreparePaymentInput = {
   items: Array<{ productId: string; variantId?: string | null; quantity: number }>;
@@ -33,7 +34,7 @@ export type PreparePaymentInput = {
     city: string;
     state: string;
   };
-  paymentMethod: "pix" | "card";
+  paymentMethod: PaymentMethod;
   cardToken?: string;
   installments?: number;
 };

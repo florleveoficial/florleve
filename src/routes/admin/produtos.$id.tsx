@@ -114,6 +114,7 @@ function EditProductPage() {
     name: product?.name ?? "",
     sku: product?.sku ?? "",
     price: String(product?.price ?? 0),
+    supplier_cost: String(product?.cost_price ?? ""),
     rating: String(product?.rating ?? 5),
     reviews: String(product?.reviews ?? 0),
     sold_count: String(product?.sold_count ?? ""),
@@ -207,6 +208,7 @@ function EditProductPage() {
           name: form.name.trim(),
           sku: form.sku.trim(),
           price: Number(form.price || 0),
+          cost_price: form.supplier_cost ? Number(form.supplier_cost) : null,
           rating: form.rating ? Number(form.rating) : 5,
           reviews: form.reviews ? Number(form.reviews) : 0,
           sold_count: form.sold_count ? Number(form.sold_count) : 0,
@@ -349,6 +351,21 @@ function EditProductPage() {
               onChange={(e) => setForm((prev) => ({ ...prev, price: e.target.value }))}
               className="mt-2"
             />
+          </div>
+          <div>
+            <Label htmlFor="supplier-cost">Custo do fornecedor</Label>
+            <Input
+              id="supplier-cost"
+              type="number"
+              step="0.01"
+              min="0"
+              value={form.supplier_cost}
+              onChange={(e) => setForm((prev) => ({ ...prev, supplier_cost: e.target.value }))}
+              className="mt-2"
+            />
+            <p className="mt-1 text-xs text-[#6D7280]">
+              Usado apenas para calcular sua margem. O cliente não vê este valor.
+            </p>
           </div>
           <div>
             <Label htmlFor="rating">Avaliação (0 a 5)</Label>

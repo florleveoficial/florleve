@@ -209,6 +209,46 @@
     font-weight: 600;
   }
 
+  .checkout-payment #cardPaymentBrick_container h1,
+  .checkout-payment #cardPaymentBrick_container h2,
+  .checkout-payment #cardPaymentBrick_container h3,
+  .checkout-payment #cardPaymentBrick_container h4,
+  .checkout-payment #cardPaymentBrick_container h5,
+  .checkout-payment #cardPaymentBrick_container h6 {
+    font-family: var(--font-sans);
+  }
+
+  .checkout-primary-action {
+    background-color: #22c55e !important;
+    border-color: #22c55e !important;
+    color: #ffffff !important;
+  }
+
+  .checkout-primary-action:hover {
+    background-color: #16a34a !important;
+    border-color: #16a34a !important;
+  }
+
+  .checkout-primary-action:active {
+    background-color: #15803d !important;
+    border-color: #15803d !important;
+  }
+
+  .checkout-primary-action:focus-visible {
+    --tw-ring-color: rgba(34, 197, 94, 0.3);
+  }
+
+  .checkout-primary-action:disabled {
+    background-color: #86efac !important;
+    border-color: #86efac !important;
+    color: #ffffff !important;
+    opacity: 0.7;
+  }
+
+  #avaliacoes-produto {
+    scroll-margin-top: 100px;
+  }
+
   a {
     transition:
       color 0.2s ease,
@@ -356,6 +396,7 @@
 
 .product-description img {
   display: block;
+  width: 100%;
   max-width: 100%;
   height: auto;
   margin: 24px auto;

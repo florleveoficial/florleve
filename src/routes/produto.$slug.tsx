@@ -6,14 +6,14 @@ import {
   ChevronDown,
   ChevronUp,
   CreditCard,
-  Heart,
   ShoppingBag,
   ShieldCheck,
   Star,
-  Truck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ProductCard } from "@/components/ProductCard";
+import { ProductReviewsSection } from "@/components/ProductReviewsSection";
+import { ProductTitle } from "@/components/ProductTitle";
 import {
   Accordion,
   AccordionContent,
@@ -35,6 +35,7 @@ import {
   resolveProductImageUrl,
 } from "@/lib/catalog-db";
 import { sanitizeRichText } from "@/lib/rich-text";
+import { getProductReviews } from "@/lib/product-reviews";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -46,11 +47,20 @@ export const Route = createFileRoute("/produto/$slug")({
       getPublicProducts(),
     ]);
     if (!product) throw notFound();
+    const productReviews = await getProductReviews(product.id).catch(() => []);
+    const productReviewCount = productReviews.length;
+    const productReviewAverage = productReviewCount
+      ? productReviews.reduce((sum, review) => sum + review.rating, 0) / productReviewCount
+      : 0;
     const descriptionHtml = await sanitizeRichText(
       product.description || product.shortDescription || "",
     );
     return {
-      product,
+      product: {
+        ...product,
+        rating: productReviewAverage,
+        reviews: productReviewCount,
+      },
       category: categories.find((item) => item.slug === product.category),
       related: [
         ...products.filter(
@@ -61,6 +71,7 @@ export const Route = createFileRoute("/produto/$slug")({
         ),
       ].slice(0, 8),
       descriptionHtml,
+      productReviews,
     };
   },
   head: ({ loaderData }) => {
@@ -115,8 +126,9 @@ const paymentBrands = [
 ] as const;
 
 function ProductPage() {
-  const { product, related, descriptionHtml } = Route.useLoaderData();
-  const { addToCart, toggleFavorite, isFavorite } = useStore();
+  const { product, related, descriptionHtml, productReviews } = Route.useLoaderData();
+  const navigate = Route.useNavigate();
+  const { addToCart } = useStore();
   const [activeImage, setActiveImage] = useState(0);
   const [displayedImage, setDisplayedImage] = useState<string | null>(null);
   const [mainCarouselRef, mainCarouselApi] = useEmblaCarousel({
@@ -130,6 +142,10 @@ function ProductPage() {
   const optionsData = product.variants?.options ?? [];
   const variantsData = product.variants?.variants ?? [];
   const hasVariants = !!product.hasVariants && optionsData.length > 0 && variantsData.length > 0;
+  const productReviewCount = productReviews.length;
+  const productReviewAverage = productReviewCount
+    ? productReviews.reduce((sum, review) => sum + review.rating, 0) / productReviewCount
+    : 0;
 
   const [selectedValues, setSelectedValues] = useState<Record<string, string>>({});
   const [selectionProductSlug, setSelectionProductSlug] = useState(product.slug);
@@ -174,7 +190,6 @@ function ProductPage() {
   }, [stockLimit]);
 
   const productDiscountPercent = getProductDiscountPercent(displayOldPrice ?? 0, displayPrice);
-  const favorite = isFavorite(product.slug);
   const soldLabel = (product.soldCount ?? 0) > 0 ? `${product.soldCount} vendidos` : null;
   const installmentValue = displayPrice / 12;
   const pixPrice = getPixPrice(displayPrice);
@@ -280,10 +295,12 @@ function ProductPage() {
         price: selectedVariant.price,
       });
       toast.success("Produto adicionado à sacola");
+      void navigate({ to: "/carrinho" });
       return;
     }
     addToCart(product.slug, quantity);
     toast.success("Produto adicionado à sacola");
+    void navigate({ to: "/carrinho" });
   }
 
   return (
@@ -355,31 +372,13 @@ function ProductPage() {
 
           {/* Card de compra */}
           <aside className="relative min-w-0 self-start lg:sticky lg:top-24">
-            <button
-              type="button"
-              onClick={() => {
-                toggleFavorite(product.slug);
-                toast(favorite ? "Removido dos favoritos" : "Adicionado aos favoritos");
-              }}
-              aria-pressed={favorite}
-              aria-label={favorite ? "Remover dos favoritos" : "Favoritar produto"}
-              className="absolute right-4 top-4 z-10 grid size-10 place-items-center rounded-full border border-[#E5E1E8] bg-white/95 shadow-sm transition-colors hover:border-[#7C3AED] hover:text-[#7C3AED]"
-            >
-              <Heart
-                className={cn(
-                  "size-5 transition-colors",
-                  favorite ? "fill-[#7C3AED] text-[#7C3AED]" : "text-[#746C7C]",
-                )}
-              />
-            </button>
-
             <div className="w-full rounded-none border-0 bg-white p-0 shadow-none">
-              <p className="pr-12 text-[13px] font-medium text-[#8A8299]">
+              <p className="text-[13px] font-medium text-[#8A8299]">
                 {soldLabel ? `Novo | ${soldLabel}` : "Novo"}
               </p>
 
-              <h1 className="mt-2 text-[21px] font-bold leading-snug text-[#1D1921] sm:text-2xl">
-                {product.name}
+              <h1 className="mt-2 font-sans text-[22px] font-bold leading-[1.2] tracking-[-0.02em] text-[#1D1921] sm:text-3xl">
+                <ProductTitle title={product.name} />
               </h1>
 
               <p className="mt-2 text-[13px] text-[#6D7280]">
@@ -400,21 +399,44 @@ function ProductPage() {
                 </p>
               ) : null}
 
-              <div className="mt-3 flex items-center gap-2">
+              <div
+                className="mt-3 flex cursor-pointer items-center gap-2"
+                role="button"
+                tabIndex={0}
+                onClick={() =>
+                  document.getElementById("avaliacoes-produto")?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start",
+                  })
+                }
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    document.getElementById("avaliacoes-produto")?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "start",
+                    });
+                  }
+                }}
+              >
                 <span className="flex" aria-hidden="true">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <Star
                       key={i}
                       className={cn(
                         "size-[17px]",
-                        i < Math.round(product.rating) ? "fill-gold text-gold" : "text-[#E3DDF0]",
+                        i < Math.round(productReviewAverage)
+                          ? "fill-gold text-gold"
+                          : "text-[#E3DDF0]",
                       )}
                     />
                   ))}
                 </span>
                 <span className="text-sm font-medium text-[#1D1921]">
                   {product.rating.toFixed(1).replace(".", ",")}{" "}
-                  <span className="font-normal text-[#6D7280]">({product.reviews} avaliações)</span>
+                  <span className="font-normal text-[#6D7280]">
+                    ({productReviewCount} avaliações)
+                  </span>
                 </span>
               </div>
 
@@ -620,7 +642,11 @@ function ProductPage() {
               <div className="mt-7">
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E3EDE7] bg-[#F7FAF8] p-3.5">
                   <div className="flex items-center gap-3">
-                    <Truck className="size-5 shrink-0 text-[#15803D]" />
+                    <img
+                      src="/cerreios.png"
+                      alt="Correios"
+                      className="size-8 shrink-0 object-contain"
+                    />
                     <div>
                       <p className="text-[13px] font-medium text-[#5A6570]">
                         Entrega via Correios ©
@@ -651,22 +677,22 @@ function ProductPage() {
                 </p>
               </div>
 
-              <div className="mt-5 grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-end gap-1.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-3">
+              <div className="mt-5 grid min-w-0 grid-cols-[108px_minmax(0,1fr)] items-end gap-1.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-3">
                 <div className="min-w-0">
                   <span className="mb-1.5 hidden text-[13px] font-medium text-[#5A6570] sm:block">
                     Quantidade:
                   </span>
-                  <div className="grid h-[52px] w-[72px] grid-cols-[minmax(0,1fr)_24px] grid-rows-2 overflow-hidden rounded-md border border-[#E9E1F1] bg-[#F7F6F8] sm:flex sm:h-[58px] sm:w-auto sm:items-center sm:rounded-lg sm:bg-[#FBF9FE] sm:px-1">
+                  <div className="flex h-12 w-[108px] items-center justify-center gap-0 overflow-hidden rounded-lg border border-[#E9E1F1] bg-[#FBF9FE] px-1">
                     <button
                       type="button"
                       aria-label="Diminuir quantidade"
                       disabled={quantity <= 1}
                       onClick={() => setQuantity((current) => Math.max(1, current - 1))}
-                      className="order-3 col-start-2 row-start-2 grid min-h-6 min-w-0 place-items-center rounded-none text-sm leading-none text-[#5F27B5] transition-colors hover:bg-[#F0E8FA] disabled:cursor-not-allowed disabled:text-[#C7C1CC] sm:order-none sm:col-auto sm:row-auto sm:size-12 sm:rounded-md sm:text-lg"
+                      className="grid size-10 shrink-0 place-items-center rounded-md text-xl leading-none text-[#5F27B5] transition-colors hover:bg-[#F0E8FA] disabled:cursor-not-allowed disabled:text-[#C7C1CC]"
                     >
                       −
                     </button>
-                    <span className="row-span-2 grid min-w-0 place-items-center text-sm font-semibold text-[#28232E] sm:block sm:w-8 sm:pt-0 sm:text-center">
+                    <span className="grid w-8 place-items-center text-lg font-semibold text-[#28232E]">
                       {quantity}
                     </span>
                     <button
@@ -674,7 +700,7 @@ function ProductPage() {
                       aria-label="Aumentar quantidade"
                       disabled={quantity >= stockLimit}
                       onClick={() => setQuantity((current) => Math.min(stockLimit, current + 1))}
-                      className="order-2 col-start-2 row-start-1 grid min-h-6 min-w-0 place-items-center rounded-none text-sm leading-none text-[#5F27B5] transition-colors hover:bg-[#F0E8FA] disabled:cursor-not-allowed disabled:text-[#C7C1CC] sm:order-none sm:col-auto sm:row-auto sm:size-12 sm:rounded-md sm:text-lg"
+                      className="grid size-10 shrink-0 place-items-center rounded-md text-xl leading-none text-[#5F27B5] transition-colors hover:bg-[#F0E8FA] disabled:cursor-not-allowed disabled:text-[#C7C1CC]"
                     >
                       +
                     </button>
@@ -723,15 +749,15 @@ function ProductPage() {
         ) : null}
 
         {/* Descrição, detalhes e como usar */}
-        <section className="mt-12 max-w-3xl">
+        <section className="mt-12 w-full max-w-none">
           <h2 className="text-lg font-semibold text-[#1D1921]">Descrição</h2>
-          <div className="mt-4 rounded-2xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.04)] sm:p-7">
+          <div className="-mx-5 mt-4 w-[calc(100%+2.5rem)] rounded-2xl border border-[#E9E1F1] bg-white p-4 shadow-[0_10px_24px_rgba(34,24,46,0.04)] sm:mx-0 sm:w-full sm:p-6">
             <div
               className="product-description"
               dangerouslySetInnerHTML={{ __html: descriptionHtml }}
             />
             {(product.descriptionImages ?? []).length ? (
-              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="mt-5 grid w-full grid-cols-1 gap-4">
                 {(product.descriptionImages ?? []).map((image) => (
                   <img
                     key={image}
@@ -745,6 +771,8 @@ function ProductPage() {
               </div>
             ) : null}
           </div>
+
+          <ProductReviewsSection productId={product.id} initialReviews={productReviews} />
 
           {related.length ? (
             <section className="mt-8 max-w-3xl" aria-labelledby="related-products-title">

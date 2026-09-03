@@ -394,7 +394,7 @@ export type CheckoutDraft = {
   coupon: string;
   cepStatus: "idle" | "loading" | "found" | "not_found" | "unavailable" | "manual";
   cepData: ShippingAddressData | null;
-  paymentMethod: "pix" | "card";
+  paymentMethod: "pix" | "card" | "boleto";
   cart: CartLine[];
 };
 
@@ -535,7 +535,12 @@ export function readCheckoutDraft(): CheckoutDraft | null {
       coupon: typeof draft.coupon === "string" ? draft.coupon : "",
       cepStatus,
       cepData: isShippingAddressData(draft.cepData) ? draft.cepData : null,
-      paymentMethod: draft.paymentMethod === "card" ? "card" : "pix",
+      paymentMethod:
+        draft.paymentMethod === "card"
+          ? "card"
+          : draft.paymentMethod === "boleto"
+            ? "boleto"
+            : "pix",
       cart: draft.cart,
     };
   } catch {

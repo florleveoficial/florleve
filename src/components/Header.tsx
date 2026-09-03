@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { Heart, Menu, Search, ShoppingBag, Truck, User, X } from "lucide-react";
+import { Clock3, Heart, Menu, Search, ShoppingBag, Truck, User, X } from "lucide-react";
 
 import { Logo } from "@/components/Logo";
 import { MobileHeaderDivider } from "@/components/MobileHeaderDivider";
+import { ProductTitle } from "@/components/ProductTitle";
 import { Input } from "@/components/ui/input";
 import { formatPrice, type Category, type Product } from "@/lib/catalog";
 import { getPublicCategories, searchCatalogProducts } from "@/lib/catalog-db";
@@ -17,6 +18,9 @@ const benefitItems = [
   },
 ];
 
+const SEARCH_HISTORY_KEY = "flor-leve-search-history";
+const MAX_SEARCH_HISTORY = 6;
+
 function CountBadge({ count }: { count: number }) {
   if (!count) return null;
 
@@ -27,12 +31,130 @@ function CountBadge({ count }: { count: number }) {
   );
 }
 
+function SearchHistoryDropdown({
+  history,
+  onSelect,
+  onClear,
+}: {
+  history: string[];
+  onSelect: (item: string) => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="absolute left-0 right-0 top-full z-[100] overflow-hidden rounded-b-xl border border-t-0 border-[#EAE4F2] bg-white shadow-[0_12px_28px_rgba(40,35,46,0.12)]">
+      <div className="flex items-center justify-between border-b border-[#F1ECF8] px-3 py-2">
+        <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7D728A]">
+          Histórico de pesquisa
+        </span>
+        <button
+          type="button"
+          onClick={onClear}
+          className="text-xs font-medium text-[#7C3AED] hover:underline"
+        >
+          Limpar
+        </button>
+      </div>
+      <div className="divide-y divide-[#F1ECF8]">
+        {history.map((item) => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => onSelect(item)}
+            className="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm text-[#28232E] transition-colors hover:bg-[#FBF9FE]"
+          >
+            <Clock3 className="size-4 shrink-0 text-[#A79EB5]" />
+            <span className="truncate">{item}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ProductSuggestionsDropdown({
+  suggestions,
+  loading,
+  error,
+  term,
+  onClose,
+  mobile = false,
+}: {
+  suggestions: Product[];
+  loading: boolean;
+  error: boolean;
+  term: string;
+  onClose: () => void;
+  mobile?: boolean;
+}) {
+  return (
+    <div
+      className={`${
+        mobile ? "left-4 right-4" : "left-0 right-0"
+      } absolute top-full z-[100] box-border min-w-0 max-w-full overflow-hidden rounded-b-xl border border-t-0 border-[#EAE4F2] bg-white shadow-[0_12px_28px_rgba(40,35,46,0.12)]`}
+    >
+      <div className="border-b border-[#F1ECF8] px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#7D728A]">
+        Produtos
+      </div>
+      {loading ? (
+        <p className="px-3 py-4 text-sm text-[#7D728A]">Buscando produtos...</p>
+      ) : error ? (
+        <p className="px-3 py-4 text-sm text-[#7D728A]">Não foi possível buscar produtos agora.</p>
+      ) : suggestions.length ? (
+        <>
+          <div className="divide-y divide-[#F1ECF8]">
+            {suggestions.map((product) => {
+              const image = product.image || product.galleryImages?.[0];
+              return (
+                <Link
+                  key={product.slug}
+                  to="/produto/$slug"
+                  params={{ slug: product.slug }}
+                  onClick={onClose}
+                  className="flex min-w-0 items-center gap-3 px-3 py-2.5 transition-colors hover:bg-[#FBF9FE]"
+                >
+                  <div className="grid size-12 shrink-0 place-items-center overflow-hidden bg-[#FAF8FC]">
+                    {image ? (
+                      <img src={image} alt="" className="size-full object-contain" loading="lazy" />
+                    ) : (
+                      <span className="px-1 text-center text-[9px] text-[#A79EB5]">
+                        Imagem indisponível
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="line-clamp-2 text-sm font-medium leading-snug text-[#28232E]">
+                      <ProductTitle title={product.name} />
+                    </p>
+                    <p className="mt-0.5 text-[13px] font-semibold text-[#7C3AED]">
+                      {formatPrice(product.price)}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+          <Link
+            to="/busca"
+            search={{ q: term.trim() }}
+            onClick={onClose}
+            className="flex items-center justify-center gap-2 border-t border-[#F1ECF8] px-3 py-3 text-sm font-semibold text-[#7C3AED] hover:bg-[#FBF9FE]"
+          >
+            Ver todos os produtos <span aria-hidden="true">›</span>
+          </Link>
+        </>
+      ) : (
+        <p className="px-3 py-4 text-sm text-[#7D728A]">Nenhum produto encontrado.</p>
+      )}
+    </div>
+  );
+}
+
 export function Header() {
   const location = useLocation();
   const navigate = useNavigate();
   const isHome = location.pathname === "/";
   const isProductPage = location.pathname.startsWith("/produto/");
-  const showMobileSearch = isHome || isProductPage;
+  const showMobileSearch = isHome || isProductPage || location.pathname === "/busca";
 
   const { cartCount, favorites } = useStore();
   const { user } = useAuth();
@@ -44,9 +166,23 @@ export function Header() {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [suggestionsError, setSuggestionsError] = useState(false);
+  const [searchHistory, setSearchHistory] = useState<string[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const searchAreaRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const desktopSearchAreaRef = useRef<HTMLDivElement>(null);
   const searchRequestRef = useRef(0);
+
+  useEffect(() => {
+    try {
+      const storedHistory = JSON.parse(localStorage.getItem(SEARCH_HISTORY_KEY) || "[]");
+      if (Array.isArray(storedHistory)) {
+        setSearchHistory(storedHistory.filter((item): item is string => typeof item === "string"));
+      }
+    } catch {
+      setSearchHistory([]);
+    }
+  }, []);
 
   useEffect(() => {
     getPublicCategories()
@@ -55,14 +191,10 @@ export function Header() {
   }, []);
 
   useEffect(() => {
-    if (!showMobileSearch || window.matchMedia("(min-width: 1024px)").matches) {
-      return;
-    }
-
     const q = term.trim();
     const requestId = ++searchRequestRef.current;
 
-    if (q.length < 2) {
+    if (q.length < 1) {
       setSuggestions([]);
       setSuggestionsLoading(false);
       setSuggestionsError(false);
@@ -94,12 +226,19 @@ export function Header() {
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
-      if (!searchAreaRef.current?.contains(event.target as Node)) {
+      if (
+        !searchAreaRef.current?.contains(event.target as Node) &&
+        !desktopSearchAreaRef.current?.contains(event.target as Node)
+      ) {
         setSuggestionsOpen(false);
+        setHistoryOpen(false);
       }
     };
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSuggestionsOpen(false);
+      if (event.key === "Escape") {
+        setSuggestionsOpen(false);
+        setHistoryOpen(false);
+      }
     };
 
     document.addEventListener("mousedown", handleOutsideClick);
@@ -119,6 +258,14 @@ export function Header() {
 
     setOpen(false);
     setSuggestionsOpen(false);
+    setHistoryOpen(false);
+
+    const nextHistory = [
+      q,
+      ...searchHistory.filter((item) => item.toLowerCase() !== q.toLowerCase()),
+    ].slice(0, MAX_SEARCH_HISTORY);
+    setSearchHistory(nextHistory);
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(nextHistory));
 
     navigate({
       to: "/busca",
@@ -154,28 +301,61 @@ export function Header() {
           {/* BOTÃO MOBILE */}
           <button
             type="button"
-            className="grid size-10 shrink-0 place-items-center p-2 text-[#28232E] transition-colors hover:text-primary lg:hidden"
+            className="-ml-2 grid size-10 shrink-0 place-items-center p-2 text-[#28232E] transition-colors hover:text-primary lg:hidden"
             aria-label={open ? "Fechar menu" : "Abrir menu"}
             onClick={() => setOpen(true)}
           >
-            <Menu className="size-5" />
+            <Menu className="size-[22px]" />
           </button>
 
           {/* LOGO */}
-          <Logo className="mr-auto [&_img]:h-9 [&_img]:w-[100px] lg:mr-0 lg:[&_img]:h-12 lg:[&_img]:w-[130px]" />
+          <Logo className="mr-auto [&_img]:h-11 [&_img]:w-[125px] lg:mr-0 lg:[&_img]:h-12 lg:[&_img]:w-[130px]" />
 
           {/* BUSCA DESKTOP */}
-          <form onSubmit={submit} className="ml-auto hidden max-w-md flex-1 lg:block" role="search">
+          <form
+            ref={desktopSearchAreaRef}
+            onSubmit={submit}
+            className="ml-auto hidden max-w-md flex-1 lg:block"
+            role="search"
+          >
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#746C7C]" />
 
               <Input
                 value={term}
-                onChange={(e) => setTerm(e.target.value)}
+                onFocus={() => {
+                  if (!term.trim() && searchHistory.length) setHistoryOpen(true);
+                }}
+                onChange={(e) => {
+                  setTerm(e.target.value);
+                  setHistoryOpen(false);
+                }}
                 placeholder="Buscar produtos..."
                 aria-label="Buscar produtos"
                 className="rounded-full border-[#E5E1E8] bg-[#FFFDFC] pl-9"
               />
+              {historyOpen && !term.trim() ? (
+                <SearchHistoryDropdown
+                  history={searchHistory}
+                  onSelect={(item) => {
+                    setTerm(item);
+                    setHistoryOpen(false);
+                  }}
+                  onClear={() => {
+                    setSearchHistory([]);
+                    setHistoryOpen(false);
+                    localStorage.removeItem(SEARCH_HISTORY_KEY);
+                  }}
+                />
+              ) : suggestionsOpen ? (
+                <ProductSuggestionsDropdown
+                  suggestions={suggestions}
+                  loading={suggestionsLoading}
+                  error={suggestionsError}
+                  term={term}
+                  onClose={() => setSuggestionsOpen(false)}
+                />
+              ) : null}
             </div>
           </form>
 
@@ -231,7 +411,13 @@ export function Header() {
                 <Input
                   ref={searchInputRef}
                   value={term}
-                  onChange={(e) => setTerm(e.target.value)}
+                  onFocus={() => {
+                    if (!term.trim() && searchHistory.length) setHistoryOpen(true);
+                  }}
+                  onChange={(e) => {
+                    setTerm(e.target.value);
+                    setHistoryOpen(false);
+                  }}
                   placeholder="Pesquisar..."
                   aria-label="Pesquisar produtos"
                   type="search"
@@ -264,7 +450,20 @@ export function Header() {
               </div>
             </form>
 
-            {suggestionsOpen ? (
+            {historyOpen && !term.trim() ? (
+              <SearchHistoryDropdown
+                history={searchHistory}
+                onSelect={(item) => {
+                  setTerm(item);
+                  setHistoryOpen(false);
+                }}
+                onClear={() => {
+                  setSearchHistory([]);
+                  setHistoryOpen(false);
+                  localStorage.removeItem(SEARCH_HISTORY_KEY);
+                }}
+              />
+            ) : suggestionsOpen ? (
               <div className="absolute left-4 right-4 top-full z-[100] box-border min-w-0 max-w-full overflow-hidden rounded-t-none rounded-b-xl border border-t-0 border-[#EAE4F2] bg-white opacity-100 shadow-[0_12px_28px_rgba(40,35,46,0.12)]">
                 <div className="border-b border-[#F1ECF8] px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#7D728A]">
                   Produtos
@@ -304,7 +503,7 @@ export function Header() {
                             </div>
                             <div className="min-w-0">
                               <p className="line-clamp-2 text-sm font-medium leading-snug text-[#28232E]">
-                                {product.name}
+                                <ProductTitle title={product.name} />
                               </p>
                               <p className="mt-0.5 text-[13px] font-semibold text-[#7C3AED]">
                                 {formatPrice(product.price)}

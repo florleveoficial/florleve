@@ -1,7 +1,8 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Heart, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { MediaSlot } from "@/components/MediaSlot";
+import { ProductTitle } from "@/components/ProductTitle";
 import { Button } from "@/components/ui/button";
 import { formatPrice, installment, type Product, type ProductVariant } from "@/lib/catalog";
 import { getPixPrice, getProductDiscountPercent } from "@/lib/checkout";
@@ -18,6 +19,11 @@ export function ProductCard({
   selectedVariant?: ProductVariant | null;
 }) {
   const { addToCart, toggleFavorite, isFavorite } = useStore();
+  const navigate = useNavigate();
+  const hasRequiredVariant =
+    !!product.hasVariants &&
+    (product.variants?.options?.length ?? 0) > 0 &&
+    (product.variants?.variants?.length ?? 0) > 0;
   const price =
     selectedVariant?.price != null && selectedVariant.price > 0
       ? selectedVariant.price
@@ -88,7 +94,7 @@ export function ProductCard({
           params={{ slug: product.slug }}
           className="line-clamp-2 text-sm font-medium leading-snug text-[#28232E] transition-colors hover:text-[#7C3AED]"
         >
-          {product.name}
+          <ProductTitle title={product.name} />
         </Link>
 
         <div className="mt-auto space-y-0.5 pt-2">
@@ -108,8 +114,27 @@ export function ProductCard({
           className="mt-3 w-full border-transparent bg-[#20C463] hover:bg-[#18A653]"
           disabled={product.isAvailable === false}
           onClick={() => {
-            addToCart(product.slug);
+            if (hasRequiredVariant && !selectedVariant) {
+              void navigate({
+                to: "/produto/$slug",
+                params: { slug: product.slug },
+              });
+              return;
+            }
+            addToCart(
+              product.slug,
+              1,
+              selectedVariant
+                ? {
+                    id: selectedVariant.id,
+                    title: selectedVariant.title,
+                    sku: selectedVariant.sku,
+                    price: selectedVariant.price,
+                  }
+                : undefined,
+            );
             toast.success("Produto adicionado à sacola");
+            void navigate({ to: "/carrinho" });
           }}
         >
           <ShoppingBag className="size-4" />

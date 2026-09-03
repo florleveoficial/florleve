@@ -84,6 +84,7 @@ function NewProductForm() {
         categoryId: categories[0]?.id ?? "",
         price: "129.90",
         compareAtPrice: "",
+        supplierCost: "",
         rating: "5.0",
         reviews: "",
         soldCount: "",
@@ -117,6 +118,12 @@ function NewProductForm() {
           ? d.compareAtPrice
           : d.compareAtPrice != null
             ? String(d.compareAtPrice)
+            : "",
+      supplierCost:
+        typeof d.supplierCost === "string"
+          ? d.supplierCost
+          : d.supplierCost != null
+            ? String(d.supplierCost)
             : "",
       rating: typeof d.rating === "string" ? d.rating : d.rating != null ? String(d.rating) : "5.0",
       reviews:
@@ -243,6 +250,7 @@ function NewProductForm() {
       categoryId: categories[0]?.id ?? "",
       price: "129.90",
       compareAtPrice: "",
+      supplierCost: "",
       rating: "5.0",
       reviews: "",
       soldCount: "",
@@ -335,6 +343,7 @@ function NewProductForm() {
           category_id: form.categoryId,
           price: priceValue,
           compare_at_price: form.compareAtPrice ? Number(form.compareAtPrice) : null,
+          cost_price: form.supplierCost ? Number(form.supplierCost) : null,
           stock: Number(form.stock || 0),
           low_stock_threshold: Number(form.lowStockThreshold || 0),
           track_inventory: true,
@@ -519,6 +528,21 @@ function NewProductForm() {
                   onChange={(e) => setForm((prev) => ({ ...prev, compareAtPrice: e.target.value }))}
                   className="mt-2"
                 />
+              </div>
+              <div>
+                <Label htmlFor="supplierCost">Custo do fornecedor</Label>
+                <Input
+                  id="supplierCost"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={form.supplierCost}
+                  onChange={(e) => setForm((prev) => ({ ...prev, supplierCost: e.target.value }))}
+                  className="mt-2"
+                />
+                <p className="mt-1 text-xs text-[#6D7280]">
+                  Usado apenas para calcular sua margem. O cliente não vê este valor.
+                </p>
               </div>
               <div>
                 <Label htmlFor="installments">Parcelas</Label>

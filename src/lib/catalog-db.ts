@@ -188,7 +188,7 @@ function toPublicCategory(row: {
 }
 
 const PRODUCT_COLUMNS =
-  "id, name, slug, sku, short_description, price, compare_at_price, cost_price, rating, reviews, is_featured, is_offer, is_new, is_best_seller, has_variants, checkout_url, is_available, sold_count, free_shipping, status, created_at, updated_at, categories!category_id(id, name, slug, image_path, active)";
+  "id, name, slug, sku, short_description, price, compare_at_price, rating, reviews, is_featured, is_offer, is_new, is_best_seller, has_variants, checkout_url, is_available, sold_count, free_shipping, status, created_at, updated_at, categories!category_id(id, name, slug, image_path, active)";
 
 const ADMIN_PRODUCT_COLUMNS =
   "id, name, slug, sku, short_description, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, status, rating, reviews, is_featured, is_offer, is_new, is_best_seller, has_variants, checkout_url, is_available, sold_count, free_shipping, created_at, updated_at, categories!category_id(name, slug)";
@@ -379,7 +379,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, name, slug, sku, short_description, description, description_images, price, compare_at_price, cost_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, rating, reviews, is_featured, is_offer, is_new, is_best_seller, has_variants, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
+        "id, name, slug, sku, short_description, description, description_images, price, compare_at_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, rating, reviews, is_featured, is_offer, is_new, is_best_seller, has_variants, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
       )
       .eq("slug", slug)
       .eq("status", "active")

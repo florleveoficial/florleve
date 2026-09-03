@@ -36,11 +36,13 @@ import { Route as AdminClientesRouteImport } from './routes/admin/clientes'
 import { Route as AdminColecoesRouteImport } from './routes/admin/colecoes'
 import { Route as AdminConfiguracoesRouteImport } from './routes/admin/configuracoes'
 import { Route as AdminCuponsRouteImport } from './routes/admin/cupons'
+import { Route as AdminDashboardRouteImport } from './routes/admin/dashboard'
 import { Route as AdminEstoqueRouteImport } from './routes/admin/estoque'
 import { Route as AdminPedidosRouteImport } from './routes/admin/pedidos'
 import { Route as AdminProdutosRouteImport } from './routes/admin/produtos'
 import { Route as CategoriaSlugRouteImport } from './routes/categoria.$slug'
 import { Route as ProdutoSlugRouteImport } from './routes/produto.$slug'
+import { Route as AdminPedidosIndexRouteImport } from './routes/admin/pedidos.index'
 import { Route as AdminPedidosIdRouteImport } from './routes/admin/pedidos.$id'
 import { Route as AdminProdutosIndexRouteImport } from './routes/admin/produtos.index'
 import { Route as AdminProdutosIdRouteImport } from './routes/admin/produtos.$id'
@@ -182,6 +184,11 @@ const AdminCuponsRoute = AdminCuponsRouteImport.update({
   path: '/cupons',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminDashboardRoute = AdminDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminEstoqueRoute = AdminEstoqueRouteImport.update({
   id: '/estoque',
   path: '/estoque',
@@ -206,6 +213,11 @@ const ProdutoSlugRoute = ProdutoSlugRouteImport.update({
   id: '/produto/$slug',
   path: '/produto/$slug',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminPedidosIndexRoute = AdminPedidosIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminPedidosRoute,
 } as any)
 const AdminPedidosIdRoute = AdminPedidosIdRouteImport.update({
   id: '/$id',
@@ -260,6 +272,7 @@ export interface FileRoutesByFullPath {
   '/admin/colecoes': typeof AdminColecoesRoute
   '/admin/configuracoes': typeof AdminConfiguracoesRoute
   '/admin/cupons': typeof AdminCuponsRoute
+  '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/estoque': typeof AdminEstoqueRoute
   '/admin/pedidos': typeof AdminPedidosRouteWithChildren
   '/admin/produtos': typeof AdminProdutosRouteWithChildren
@@ -270,6 +283,7 @@ export interface FileRoutesByFullPath {
   '/admin/produtos/$id': typeof AdminProdutosIdRoute
   '/admin/produtos/novo': typeof AdminProdutosNovoRoute
   '/conta/pedidos/$id': typeof ContaPedidosIdRoute
+  '/admin/pedidos/': typeof AdminPedidosIndexRoute
   '/admin/produtos/': typeof AdminProdutosIndexRoute
 }
 export interface FileRoutesByTo {
@@ -298,8 +312,8 @@ export interface FileRoutesByTo {
   '/admin/colecoes': typeof AdminColecoesRoute
   '/admin/configuracoes': typeof AdminConfiguracoesRoute
   '/admin/cupons': typeof AdminCuponsRoute
+  '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/estoque': typeof AdminEstoqueRoute
-  '/admin/pedidos': typeof AdminPedidosRouteWithChildren
   '/categoria/$slug': typeof CategoriaSlugRoute
   '/produto/$slug': typeof ProdutoSlugRoute
   '/admin': typeof AdminIndexRoute
@@ -307,6 +321,7 @@ export interface FileRoutesByTo {
   '/admin/produtos/$id': typeof AdminProdutosIdRoute
   '/admin/produtos/novo': typeof AdminProdutosNovoRoute
   '/conta/pedidos/$id': typeof ContaPedidosIdRoute
+  '/admin/pedidos': typeof AdminPedidosIndexRoute
   '/admin/produtos': typeof AdminProdutosIndexRoute
 }
 export interface FileRoutesById {
@@ -337,6 +352,7 @@ export interface FileRoutesById {
   '/admin/colecoes': typeof AdminColecoesRoute
   '/admin/configuracoes': typeof AdminConfiguracoesRoute
   '/admin/cupons': typeof AdminCuponsRoute
+  '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/estoque': typeof AdminEstoqueRoute
   '/admin/pedidos': typeof AdminPedidosRouteWithChildren
   '/admin/produtos': typeof AdminProdutosRouteWithChildren
@@ -347,6 +363,7 @@ export interface FileRoutesById {
   '/admin/produtos/$id': typeof AdminProdutosIdRoute
   '/admin/produtos/novo': typeof AdminProdutosNovoRoute
   '/conta/pedidos/$id': typeof ContaPedidosIdRoute
+  '/admin/pedidos/': typeof AdminPedidosIndexRoute
   '/admin/produtos/': typeof AdminProdutosIndexRoute
 }
 export interface FileRouteTypes {
@@ -378,6 +395,7 @@ export interface FileRouteTypes {
     | '/admin/colecoes'
     | '/admin/configuracoes'
     | '/admin/cupons'
+    | '/admin/dashboard'
     | '/admin/estoque'
     | '/admin/pedidos'
     | '/admin/produtos'
@@ -388,6 +406,7 @@ export interface FileRouteTypes {
     | '/admin/produtos/$id'
     | '/admin/produtos/novo'
     | '/conta/pedidos/$id'
+    | '/admin/pedidos/'
     | '/admin/produtos/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -416,8 +435,8 @@ export interface FileRouteTypes {
     | '/admin/colecoes'
     | '/admin/configuracoes'
     | '/admin/cupons'
+    | '/admin/dashboard'
     | '/admin/estoque'
-    | '/admin/pedidos'
     | '/categoria/$slug'
     | '/produto/$slug'
     | '/admin'
@@ -425,6 +444,7 @@ export interface FileRouteTypes {
     | '/admin/produtos/$id'
     | '/admin/produtos/novo'
     | '/conta/pedidos/$id'
+    | '/admin/pedidos'
     | '/admin/produtos'
   id:
     | '__root__'
@@ -454,6 +474,7 @@ export interface FileRouteTypes {
     | '/admin/colecoes'
     | '/admin/configuracoes'
     | '/admin/cupons'
+    | '/admin/dashboard'
     | '/admin/estoque'
     | '/admin/pedidos'
     | '/admin/produtos'
@@ -464,6 +485,7 @@ export interface FileRouteTypes {
     | '/admin/produtos/$id'
     | '/admin/produtos/novo'
     | '/conta/pedidos/$id'
+    | '/admin/pedidos/'
     | '/admin/produtos/'
   fileRoutesById: FileRoutesById
 }
@@ -681,6 +703,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminCuponsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/dashboard': {
+      id: '/admin/dashboard'
+      path: '/dashboard'
+      fullPath: '/admin/dashboard'
+      preLoaderRoute: typeof AdminDashboardRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/estoque': {
       id: '/admin/estoque'
       path: '/estoque'
@@ -715,6 +744,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/produto/$slug'
       preLoaderRoute: typeof ProdutoSlugRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/admin/pedidos/': {
+      id: '/admin/pedidos/'
+      path: '/'
+      fullPath: '/admin/pedidos/'
+      preLoaderRoute: typeof AdminPedidosIndexRouteImport
+      parentRoute: typeof AdminPedidosRoute
     }
     '/admin/pedidos/$id': {
       id: '/admin/pedidos/$id'
@@ -756,10 +792,12 @@ declare module '@tanstack/react-router' {
 
 interface AdminPedidosRouteChildren {
   AdminPedidosIdRoute: typeof AdminPedidosIdRoute
+  AdminPedidosIndexRoute: typeof AdminPedidosIndexRoute
 }
 
 const AdminPedidosRouteChildren: AdminPedidosRouteChildren = {
   AdminPedidosIdRoute: AdminPedidosIdRoute,
+  AdminPedidosIndexRoute: AdminPedidosIndexRoute,
 }
 
 const AdminPedidosRouteWithChildren = AdminPedidosRoute._addFileChildren(
@@ -791,6 +829,7 @@ interface AdminRouteChildren {
   AdminColecoesRoute: typeof AdminColecoesRoute
   AdminConfiguracoesRoute: typeof AdminConfiguracoesRoute
   AdminCuponsRoute: typeof AdminCuponsRoute
+  AdminDashboardRoute: typeof AdminDashboardRoute
   AdminEstoqueRoute: typeof AdminEstoqueRoute
   AdminPedidosRoute: typeof AdminPedidosRouteWithChildren
   AdminProdutosRoute: typeof AdminProdutosRouteWithChildren
@@ -806,6 +845,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminColecoesRoute: AdminColecoesRoute,
   AdminConfiguracoesRoute: AdminConfiguracoesRoute,
   AdminCuponsRoute: AdminCuponsRoute,
+  AdminDashboardRoute: AdminDashboardRoute,
   AdminEstoqueRoute: AdminEstoqueRoute,
   AdminPedidosRoute: AdminPedidosRouteWithChildren,
   AdminProdutosRoute: AdminProdutosRouteWithChildren,
