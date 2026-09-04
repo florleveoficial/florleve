@@ -307,17 +307,17 @@ function ProductPage() {
     <>
       <div
         className={cn(
-          "product-page container-page min-w-0 max-w-full overflow-x-hidden py-4 lg:py-10",
+          "product-page container-page min-w-0 max-w-full overflow-x-hidden py-4 lg:mx-auto lg:w-[calc(100%-48px)] lg:max-w-[1400px] lg:overflow-x-clip lg:px-6 lg:py-8",
           showStickyBuy && "pb-24 lg:pb-10",
         )}
       >
-        <div className="grid w-full min-w-0 max-w-full gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(390px,0.8fr)]">
+        <div className="grid w-full min-w-0 max-w-full gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(380px,0.9fr)] lg:gap-10">
           {/* Galeria */}
           <div className="min-w-0">
-            <div className="flex min-w-0 flex-col gap-2">
-              <div className="w-full min-w-0 max-w-full overflow-hidden rounded-none border-0 bg-white touch-pan-y">
+            <div className="flex min-w-0 flex-col gap-2 lg:flex-row-reverse lg:gap-3">
+              <div className="w-full min-w-0 max-w-full overflow-hidden rounded-none border-0 bg-white touch-pan-y lg:min-w-0 lg:flex-1 lg:rounded-2xl lg:border lg:border-[#EFEAF6]">
                 {gallery.length ? (
-                  <div ref={mainCarouselRef} className="overflow-hidden">
+                  <div ref={mainCarouselRef} className="overflow-hidden lg:max-h-[680px]">
                     <div className="flex">
                       {gallery.map((image, i) => (
                         <div key={`${image}-${i}`} className="min-w-0 shrink-0 grow-0 basis-full">
@@ -327,7 +327,7 @@ function ProductPage() {
                             loading={i === 0 ? "eager" : "lazy"}
                             decoding="async"
                             fetchPriority={i === 0 ? "high" : "auto"}
-                            className="block h-auto w-full object-contain"
+                            className="block h-auto w-full object-contain lg:mx-auto lg:h-[640px] lg:max-h-[680px] lg:w-auto lg:max-w-[90%]"
                           />
                         </div>
                       ))}
@@ -340,7 +340,7 @@ function ProductPage() {
                 )}
               </div>
 
-              <div className="scrollbar-hide flex min-w-0 items-center gap-2 overflow-x-auto py-1">
+              <div className="scrollbar-hide flex min-w-0 items-center gap-2 overflow-x-auto py-1 lg:max-h-[680px] lg:w-[76px] lg:shrink-0 lg:flex-col lg:items-stretch lg:gap-2.5 lg:overflow-x-hidden lg:overflow-y-auto lg:py-0">
                 {gallery.map((image, i) => (
                   <button
                     key={i}
@@ -353,7 +353,7 @@ function ProductPage() {
                     aria-label={`Ver imagem ${i + 1} de ${gallery.length}`}
                     aria-pressed={mainImage === image}
                     className={cn(
-                      "size-14 shrink-0 overflow-hidden rounded-md border bg-white p-0 transition-colors hover:border-[#C4B5FD] sm:size-16",
+                      "size-14 shrink-0 overflow-hidden rounded-md border bg-white p-0 transition-colors hover:border-[#C4B5FD] sm:size-16 lg:size-[68px] lg:rounded-lg",
                       mainImage === image ? "border-2 border-[#7C3AED]" : "border-[#EAE4F2]",
                     )}
                   >
@@ -371,13 +371,13 @@ function ProductPage() {
           </div>
 
           {/* Card de compra */}
-          <aside className="relative min-w-0 max-w-full self-start lg:col-start-2 lg:row-span-2 lg:sticky lg:top-24">
-            <div className="w-full rounded-[24px] border border-[#E9E1F1] bg-white p-5 shadow-[0_8px_24px_rgba(40,35,46,0.06)] sm:p-6">
+          <aside className="relative min-w-0 max-w-full self-start lg:col-start-2 lg:row-span-2 lg:sticky lg:top-[175px]">
+            <div className="w-full rounded-[24px] border border-[#E9E1F1] bg-white p-5 shadow-[0_8px_24px_rgba(40,35,46,0.06)] sm:p-6 lg:p-5">
               <p className="text-[13px] font-medium text-[#8A8299]">
                 {soldLabel ? `Novo | ${soldLabel}` : "Novo"}
               </p>
 
-              <h1 className="mt-2 font-sans text-[22px] font-bold leading-[1.2] tracking-[-0.02em] text-[#1D1921] sm:text-3xl">
+              <h1 className="mt-2 font-sans text-[22px] font-bold leading-[1.2] tracking-[-0.02em] text-[#1D1921] sm:text-3xl lg:text-[30px]">
                 <ProductTitle title={product.name} />
               </h1>
 
@@ -440,7 +440,7 @@ function ProductPage() {
                 </span>
               </div>
 
-              <div className="mt-4 border-t border-[#F1ECF8] pt-4">
+              <div className="mt-4 border-t border-[#F1ECF8] pt-4 lg:mt-3 lg:pt-3">
                 {displayOldPrice != null ? (
                   <p className="text-[15px] font-normal leading-tight text-[#9A93A6] line-through">
                     {formatPrice(displayOldPrice)}
@@ -464,7 +464,7 @@ function ProductPage() {
                 </p>
               </div>
 
-              <div className="mt-4">
+              <div className="mt-4 lg:mt-3">
                 <button
                   type="button"
                   onClick={() => setPaymentDetailsOpen((open) => !open)}
@@ -540,7 +540,7 @@ function ProductPage() {
                 ) : null}
               </div>
 
-              <div className="mt-4 min-w-0 rounded-md border border-[#E9E1F1] bg-[#F7F1FF] p-2.5">
+              <div className="mt-4 min-w-0 rounded-md border border-[#E9E1F1] bg-[#F7F1FF] p-2.5 lg:mt-3 lg:p-2">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <img src="/iconis-pix.png" alt="Pix" className="size-8 shrink-0 object-contain" />
                   <div className="min-w-0 flex-1">
@@ -564,7 +564,7 @@ function ProductPage() {
               </span>
 
               {hasVariants ? (
-                <div className="mt-6 space-y-4">
+                <div className="mt-6 space-y-4 lg:mt-4 lg:space-y-3">
                   {optionsData.map((option) => {
                     const optionIndex = optionsData.indexOf(option);
                     return (
@@ -639,8 +639,8 @@ function ProductPage() {
                 </div>
               ) : null}
 
-              <div className="mt-7">
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E3EDE7] bg-[#F7FAF8] p-3.5">
+              <div className="mt-7 lg:mt-4">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E3EDE7] bg-[#F7FAF8] p-3.5 lg:p-2.5">
                   <div className="flex min-w-0 items-center gap-3">
                     <img
                       src="/cerreios.png"
@@ -660,7 +660,7 @@ function ProductPage() {
                 </div>
               </div>
 
-              <div className="mt-4 space-y-2.5 rounded-lg border border-[#EFEAF6] p-3.5 text-[13px]">
+              <div className="mt-4 space-y-2.5 rounded-lg border border-[#EFEAF6] p-3.5 text-[13px] lg:mt-3 lg:space-y-2 lg:p-2.5">
                 <p className="flex items-start gap-2">
                   <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#16A34A]" />
                   <span className="min-w-0">
@@ -677,7 +677,7 @@ function ProductPage() {
                 </p>
               </div>
 
-              <div className="mt-5 grid min-w-0 grid-cols-[104px_minmax(0,1fr)] items-end gap-1.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-3">
+              <div className="mt-5 grid min-w-0 grid-cols-[104px_minmax(0,1fr)] items-end gap-1.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-3 lg:mt-4">
                 <div className="min-w-0">
                   <span className="mb-1.5 hidden text-[13px] font-medium text-[#5A6570] sm:block">
                     Quantidade:
@@ -719,7 +719,7 @@ function ProductPage() {
                 </button>
               </div>
 
-              <div className="mt-5">
+              <div className="mt-5 lg:mt-3">
                 <img
                   src="/iconpagamento.svg"
                   alt="Nós aceitamos AMEX, Boleto, Elo, Hipercard, Mastercard, Visa e Pix"
@@ -727,7 +727,7 @@ function ProductPage() {
                   height={92}
                   loading="lazy"
                   decoding="async"
-                  className="mx-auto w-full max-w-[352px]"
+                  className="mx-auto w-full max-w-[352px] lg:max-w-[300px]"
                 />
               </div>
             </div>
@@ -747,9 +747,9 @@ function ProductPage() {
           ) : null}
 
           {/* Descrição, detalhes e como usar */}
-          <section className="mt-12 w-full max-w-none text-left">
-            <h2 className="text-lg font-semibold text-[#1D1921]">Descrição</h2>
-            <div className="mt-4 w-full min-w-0 rounded-2xl border border-[#E9E1F1] bg-white p-4 shadow-[0_10px_24px_rgba(34,24,46,0.04)] sm:p-6">
+          <section className="mt-12 w-full max-w-none text-left lg:mt-8">
+            <h2 className="text-lg font-semibold text-[#1D1921] lg:text-[26px]">Descrição</h2>
+            <div className="mt-4 w-full min-w-0 rounded-2xl border border-[#E9E1F1] bg-white p-4 shadow-[0_10px_24px_rgba(34,24,46,0.04)] sm:p-6 lg:rounded-3xl lg:p-8">
               <div
                 className="product-description text-left"
                 dangerouslySetInnerHTML={{ __html: descriptionHtml }}
@@ -763,7 +763,7 @@ function ProductPage() {
                       alt={`Imagem da descrição de ${product.name}`}
                       loading="lazy"
                       decoding="async"
-                      className="h-auto w-full rounded-2xl border border-border object-contain"
+                      className="h-auto w-full rounded-2xl border border-border object-contain lg:mx-auto lg:max-w-[820px]"
                     />
                   ))}
                 </div>

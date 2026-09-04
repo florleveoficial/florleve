@@ -1,0 +1,99 @@
+import { cn } from "@/lib/utils";
+import { formatPrice } from "@/lib/catalog";
+
+// Box único de Order Bump usado no checkout (cartão/Pix/boleto) e no Preview
+// do Admin: o que o admin vê é exatamente o que o cliente vê.
+// Preview é só visual (estado local); no checkout a seleção entra no pedido
+// e o preço final é sempre recalculado no backend.
+export type OrderBumpOfferData = {
+  image: string;
+  title: string;
+  headline: string;
+  description: string;
+  originalPrice: number;
+  salePrice: number;
+  discountPercent: number;
+  showDiscount: boolean;
+  badgeText: string | null;
+  ctaText: string;
+};
+
+export function OrderBumpOffer({
+  offer,
+  checked,
+  onToggle,
+  disabled,
+  kicker,
+}: {
+  offer: OrderBumpOfferData;
+  checked: boolean;
+  onToggle: () => void;
+  disabled?: boolean | undefined;
+  kicker?: string | undefined;
+}) {
+  const savings = offer.originalPrice - offer.salePrice;
+  return (
+    <div className="min-w-0 overflow-hidden rounded-xl border border-[#E4D5F5] bg-[#FDFBFF] p-4">
+      {kicker ? (
+        <p className="mb-3 rounded-full bg-primary px-3 py-1.5 text-center text-[11px] font-bold uppercase tracking-wide text-white">
+          {kicker}
+        </p>
+      ) : null}
+      <div className="flex gap-3">
+        <div className="grid size-16 shrink-0 place-items-center rounded-lg bg-white p-1">
+          <img
+            src={offer.image || "/placeholder.svg"}
+            alt=""
+            className="max-h-full max-w-full object-contain"
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 text-sm font-semibold text-[#1D1921]">
+            {offer.title || "Oferta especial"}
+          </p>
+          <p className="mt-1 text-xs text-[#8A8299]">
+            De <span className="line-through">{formatPrice(offer.originalPrice)}</span> por{" "}
+            <span className="text-base font-bold text-[#1D1921]">
+              {formatPrice(offer.salePrice)}
+            </span>
+          </p>
+          {offer.showDiscount && offer.discountPercent > 0 ? (
+            <span className="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
+              {offer.badgeText || `${offer.discountPercent}% OFF`}
+            </span>
+          ) : savings > 0 ? (
+            <span className="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
+              Economize {formatPrice(savings)}
+            </span>
+          ) : null}
+        </div>
+      </div>
+      <div className="my-3 border-t border-dashed border-[#E4D5F5]" />
+      <p className="text-sm font-semibold text-[#1D1921]">{offer.headline || "Oferta especial"}</p>
+      {offer.description ? (
+        <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-[#6D7280]">
+          {offer.description}
+        </p>
+      ) : null}
+      <label
+        className={cn(
+          "mt-3 flex min-w-0 cursor-pointer items-start gap-2.5 rounded-xl border bg-white p-3 transition-colors",
+          checked ? "border-primary bg-[#FAF7FE]" : "border-[#E9E1F1] hover:border-[#CFC6DD]",
+          disabled && "cursor-not-allowed opacity-60",
+        )}
+      >
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          onChange={onToggle}
+          aria-label={offer.ctaText}
+          className="mt-0.5 size-5 shrink-0 rounded-[5px] accent-primary"
+        />
+        <span className="min-w-0 flex-1 break-words text-[13px] font-bold uppercase leading-snug tracking-wide text-[#1D1921]">
+          {offer.ctaText}
+        </span>
+      </label>
+    </div>
+  );
+}

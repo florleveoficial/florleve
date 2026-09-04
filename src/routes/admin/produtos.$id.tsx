@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Save, X } from "lucide-react";
+import { Download, Save, X } from "lucide-react";
 import { toast } from "sonner";
 import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
 import MediaGallery, { makeMediaUid, type MediaItem } from "@/components/admin/MediaGallery";
+import { ProductReviewSource } from "@/components/admin/ProductReviewSource";
 import VariantsSection from "@/components/admin/VariantsSection";
 import { SeoSection } from "@/components/admin/SeoSection";
 import { DescriptionEditor } from "@/components/DescriptionEditor";
@@ -184,7 +185,7 @@ function EditProductPage() {
   const priceNumber = Number(form.price || 0);
   const pricing = useMemo(
     () => simulatePrice(costNumber, priceRules),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     [costNumber, priceRules],
   );
   const currentProfit = priceNumber - costNumber;
@@ -398,13 +399,26 @@ function EditProductPage() {
         title="Editar produto"
         description="Atualize as informações deste produto."
         action={
-          <Button
-            onClick={() => void handlePublish(form.status === "active" ? "draft" : "active")}
-            disabled={publishing}
-            variant={form.status === "active" ? "outline" : undefined}
-          >
-            {publishing ? "Aguarde..." : form.status === "active" ? "Despublicar" : "Publicar"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() =>
+                document
+                  .getElementById("product-review-source")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+            >
+              <Download className="size-4" />
+              Importar avaliações
+            </Button>
+            <Button
+              onClick={() => void handlePublish(form.status === "active" ? "draft" : "active")}
+              disabled={publishing}
+              variant={form.status === "active" ? "outline" : undefined}
+            >
+              {publishing ? "Aguarde..." : form.status === "active" ? "Despublicar" : "Publicar"}
+            </Button>
+          </div>
         }
       />
 
@@ -728,6 +742,13 @@ function EditProductPage() {
               onData={setVariantsData}
             />
           </div>
+        </div>
+
+        <div className="mt-6" id="product-review-source">
+          <ProductReviewSource
+            productId={product.id}
+            products={[{ id: product.id, name: product.name, image: "", active: true }]}
+          />
         </div>
 
         <div className="mt-6">

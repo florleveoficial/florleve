@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatPrice, type Product } from "@/lib/catalog";
 import { getProductDiscountPercent } from "@/lib/checkout";
 import {
+  bumpCtaText,
   createOrderBump,
   deleteOrderBump,
   getAdminOrderBumps,
@@ -19,6 +20,7 @@ import {
   type OrderBumpAudience,
   type OrderBumpDiscountType,
 } from "@/lib/order-bumps-db";
+import { OrderBumpOffer } from "@/components/OrderBumpOffer";
 import { getPublicProducts } from "@/lib/catalog-db";
 import { useAuth } from "@/lib/auth";
 
@@ -606,47 +608,35 @@ function CheckRow({
 }
 
 function BumpPreview({ product, form }: { product: Product | undefined; form: FormState }) {
+  // Preview fiel: usa o MESMO box do checkout, só com estado local.
+  // Nada aqui cria pedido, cobrança ou altera o banco.
+  const [checked, setChecked] = useState(false);
   const image = form.useCustomImage && form.customImage ? form.customImage : product?.image;
-  const discount = product ? getProductDiscountPercent(product.price, Number(form.salePrice)) : 0;
+  const originalPrice = product?.price ?? 0;
+  const salePrice = Number(form.salePrice) || 0;
+  const discount = product ? getProductDiscountPercent(product.price, salePrice) : 0;
   return (
     <div className="h-fit rounded-xl border border-[#ECE7F2] bg-[#F7F5F9] p-4">
       <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
         <Eye className="size-4 text-[#6D28D9]" /> Preview
       </div>
-      <div className="overflow-hidden rounded-xl bg-[#343434] p-4 text-white">
-        <div className="flex gap-3">
-          <div className="grid size-20 shrink-0 place-items-center rounded bg-white">
-            <img
-              src={image || "/placeholder.svg"}
-              alt=""
-              className="max-h-full max-w-full object-contain"
-            />
-          </div>
-          <div className="min-w-0">
-            <p className="line-clamp-2 text-sm font-semibold">
-              {form.title || product?.name || "Nome do produto"}
-            </p>
-            <p className="mt-2 text-xs text-white/60 line-through">
-              {product ? formatPrice(product.price) : "R$ 0,00"}
-            </p>
-            <p className="text-lg font-bold">{formatPrice(Number(form.salePrice) || 0)}</p>
-          </div>
-        </div>
-        <div className="my-4 border-t border-dashed border-cyan-300/70" />
-        <p className="font-semibold">{form.headline || "Título promocional"}</p>
-        <p className="mt-2 text-sm text-white/80">{form.description || "Descrição da oferta"}</p>
-        <button
-          type="button"
-          className="mt-5 w-full rounded-full bg-cyan-400 px-3 py-3 text-sm font-bold text-white"
-        >
-          {form.buttonText || "APROVEITAR OFERTA"}
-        </button>
-      </div>
-      {form.showDiscount && (form.badgeText || discount > 0) ? (
-        <p className="mt-3 text-xs font-medium text-[#6D28D9]">
-          Badge: {form.badgeText || `${discount}% OFF`}
-        </p>
-      ) : null}
+      <OrderBumpOffer
+        offer={{
+          image: image || "/placeholder.svg",
+          title: form.title || product?.name || "Nome do produto",
+          headline: form.headline,
+          description: form.description,
+          originalPrice,
+          salePrice,
+          discountPercent: discount,
+          showDiscount: form.showDiscount,
+          badgeText: form.badgeText || null,
+          ctaText: bumpCtaText(form.buttonText),
+        }}
+        checked={checked}
+        onToggle={() => setChecked((current) => !current)}
+        kicker="🎉 Você tem 1 oferta!"
+      />
     </div>
   );
 }

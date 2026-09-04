@@ -29,6 +29,8 @@ type StoreValue = {
     orderBump?: { id: string; price: number },
   ) => void;
   removeFromCart: (slug: string, variantId?: string | null) => void;
+  // Remove SOMENTE a linha do order bump (nunca a linha normal do mesmo produto).
+  removeOrderBump: (slug: string, orderBumpId: string) => void;
   setQty: (slug: string, qty: number, variantId?: string | null) => void;
   clearCart: () => void;
   toggleFavorite: (slug: string) => void;
@@ -142,6 +144,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       removeFromCart: (slug, variantId) =>
         setCart((prev) =>
           prev.filter((l) => l.slug !== slug || (l.variantId ?? null) !== (variantId ?? null)),
+        ),
+      removeOrderBump: (slug, orderBumpId) =>
+        setCart((prev) =>
+          prev.filter((l) => l.slug !== slug || (l.orderBumpId ?? null) !== orderBumpId),
         ),
       setQty: (slug, qty, variantId) =>
         setCart((prev) =>

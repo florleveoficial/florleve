@@ -23,9 +23,10 @@ export type ProductReview = {
   verified: boolean;
   likes: number;
   createdAt: string;
+  source: string;
 };
 
-export type ReviewSort = "recent" | "oldest" | "highest" | "lowest";
+export type ReviewSort = "recent" | "oldest" | "highest" | "lowest" | "photos";
 
 function normalize(row: Record<string, unknown>): ProductReview {
   const photos = Array.isArray(row["photos"])
@@ -43,6 +44,7 @@ function normalize(row: Record<string, unknown>): ProductReview {
     verified: row["verified"] === true,
     likes: Math.max(0, Number(row["likes"]) || 0),
     createdAt: String(row["created_at"]),
+    source: typeof row["source"] === "string" && row["source"] ? row["source"] : "customer",
   };
 }
 
@@ -52,16 +54,25 @@ export async function getProductReviews(productId: string, sort: ReviewSort = "r
   const result = await db
     .from("reviews")
     .select(
-      "id, product_id, customer_name, rating, title, comment, photos, verified, likes, created_at",
+      "id, product_id, customer_name, rating, title, comment, photos, verified, likes, created_at, source",
     )
     .eq("product_id", productId)
     .eq("status", "approved")
     .eq("active", true)
     .order(order, { ascending });
   if (result.error) throw result.error;
-  return Array.isArray(result.data)
+  const list = Array.isArray(result.data)
     ? result.data.map((row) => normalize(row as Record<string, unknown>))
     : [];
+  // "Com fotos primeiro": ordenação no cliente (photos é JSONB).
+  if (sort === "photos") {
+    return [...list].sort(
+      (a, b) =>
+        b.photos.length - a.photos.length ||
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+  }
+  return list;
 }
 
 export async function submitProductReview(input: {

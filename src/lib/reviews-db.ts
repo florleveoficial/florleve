@@ -10,6 +10,7 @@ type LoosableResult = {
 type LooseBuilder = PromiseLike<LoosableResult> & {
   select: (columns?: string) => LooseBuilder;
   eq: (column: string, value: unknown) => LooseBuilder;
+  in: (column: string, values: unknown[]) => LooseBuilder;
   order: (column: string, options?: { ascending?: boolean }) => LooseBuilder;
   maybeSingle: () => LooseBuilder;
   single: () => LooseBuilder;
@@ -38,6 +39,9 @@ type ReviewRow = {
   photos?: string[] | null;
   likes: number;
   created_at: string;
+  source?: string | null;
+  is_imported?: boolean | null;
+  source_created_at?: string | null;
   product?: {
     name: string | null;
     slug?: string | null;
@@ -76,6 +80,9 @@ export type AdminReview = {
   active: boolean;
   likes: number;
   createdAt: string;
+  source: string;
+  isImported: boolean;
+  sourceCreatedAt: string | null;
 };
 
 export async function getAdminReviews(): Promise<AdminReview[]> {
@@ -83,7 +90,7 @@ export async function getAdminReviews(): Promise<AdminReview[]> {
     const result = await db
       .from("reviews")
       .select(
-        "id, product_id, customer_name, email, rating, title, comment, photos, status, verified, featured, active, likes, created_at, product:products(name, product_images(storage_path, is_primary, sort_order))",
+        "id, product_id, customer_name, email, rating, title, comment, photos, status, verified, featured, active, likes, created_at, source, is_imported, source_created_at, product:products(name, product_images(storage_path, is_primary, sort_order))",
       )
       .order("created_at", { ascending: false });
 
@@ -109,6 +116,9 @@ export async function getAdminReviews(): Promise<AdminReview[]> {
       active: row.active,
       likes: toNumber(row.likes),
       createdAt: row.created_at,
+      source: typeof row.source === "string" && row.source ? row.source : "customer",
+      isImported: row.is_imported === true,
+      sourceCreatedAt: typeof row.source_created_at === "string" ? row.source_created_at : null,
     }));
   } catch (error) {
     logUnknownError("reviews-admin-load", error);
@@ -127,7 +137,11 @@ export async function setReviewVisibility(reviewId: string, active: boolean): Pr
   }
 }
 
-export async function setReviewStatus(reviewId: string, status: "approved" | "rejected") {
+export async function setReviewStatus(
+  reviewId: string,
+  status: "approved" | "rejected",
+  productId?: string | null,
+) {
   const result = await db
     .from("reviews")
     .update({ status, active: status === "approved" })
@@ -136,6 +150,7 @@ export async function setReviewStatus(reviewId: string, status: "approved" | "re
     logUnknownError("reviews-admin-set-status", result.error);
     throw new Error("Não foi possível atualizar o status da avaliação.");
   }
+  if (productId) void updateProductReviewStats(productId);
 }
 
 export async function toggleReviewFeatured(reviewId: string, featured: boolean): Promise<void> {
@@ -143,13 +158,166 @@ export async function toggleReviewFeatured(reviewId: string, featured: boolean):
   if (result.error) throw new Error("Não foi possível destacar a avaliação.");
 }
 
-export async function deleteReview(reviewId: string): Promise<void> {
+async function productIdsForReviews(ids: string[]): Promise<string[]> {
+  const found = new Set<string>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const batch = ids.slice(i, i + 100);
+    const result = await db.from("reviews").select("product_id").in("id", batch);
+    if (result.error) continue;
+    for (const row of asArray<{ product_id: string | null }>(result.data)) {
+      if (row.product_id) found.add(row.product_id);
+    }
+  }
+  return [...found];
+}
+
+async function refreshStatsForProducts(productIds: string[]): Promise<void> {
+  await Promise.all(productIds.map((productId) => updateProductReviewStats(productId)));
+}
+
+// Aprova/rejeita em massa com UMA query (sem request por review). Afeta
+// somente status/active — source/is_imported/verified nunca mudam aqui.
+// Estatísticas recalculadas uma única vez por produto afetado.
+export async function bulkUpdateReviewStatus(
+  ids: string[],
+  status: "approved" | "rejected",
+): Promise<void> {
+  const uniqueIds = [...new Set(ids.filter(Boolean))];
+  if (!uniqueIds.length) return;
+  const productIds = await productIdsForReviews(uniqueIds);
+  for (let i = 0; i < uniqueIds.length; i += 100) {
+    const result = await db
+      .from("reviews")
+      .update({ status, active: status === "approved" })
+      .in("id", uniqueIds.slice(i, i + 100));
+    if (result.error) {
+      logUnknownError("reviews-admin-bulk-status", result.error);
+      throw new Error("Não foi possível atualizar as avaliações selecionadas.");
+    }
+  }
+  await refreshStatsForProducts(productIds);
+}
+
+// Exclui em massa em lotes de 100. Remove do Storage somente imagens do nosso
+// bucket; confirmação é responsabilidade da UI (nunca exclui sozinha).
+export async function bulkDeleteReviews(ids: string[]): Promise<number> {
+  const uniqueIds = [...new Set(ids.filter(Boolean))];
+  if (!uniqueIds.length) return 0;
+  const productIds = await productIdsForReviews(uniqueIds);
+  const photoPaths: string[] = [];
+  for (let i = 0; i < uniqueIds.length; i += 100) {
+    const batch = uniqueIds.slice(i, i + 100);
+    const existing = await db.from("reviews").select("photos").in("id", batch);
+    if (!existing.error) {
+      for (const row of asArray<{ photos?: unknown }>(existing.data)) {
+        if (!Array.isArray(row.photos)) continue;
+        for (const photo of row.photos) {
+          const path = getReviewPhotoPath(photo);
+          if (path) photoPaths.push(path);
+        }
+      }
+    }
+    const result = await db.from("reviews").delete().in("id", batch);
+    if (result.error) {
+      logUnknownError("reviews-admin-bulk-delete", result.error);
+      throw new Error("Não foi possível excluir as avaliações selecionadas.");
+    }
+  }
+  if (photoPaths.length) {
+    const storageResult = await supabase.storage.from("review-images").remove(photoPaths);
+    if (storageResult.error) logUnknownError("reviews-images-delete", storageResult.error);
+  }
+  await refreshStatsForProducts(productIds);
+  return uniqueIds.length;
+}
+
+export type AdminReviewChanges = {
+  customer_name?: string;
+  rating?: number;
+  comment?: string;
+  photos?: string[];
+  status?: "pending" | "approved" | "rejected";
+  source_created_at?: string | null;
+};
+
+// Atualização administrativa com allowlist explícita. Qualquer campo fora da
+// lista (id, product_id, source, source_review_id, source_product_id,
+// is_imported, verified, created_at, dedup_hash...) é ignorado e nunca chega
+// ao banco — review importada jamais vira review real por edição.
+export async function updateAdminReview(
+  reviewId: string,
+  changes: AdminReviewChanges,
+  productId?: string | null,
+): Promise<void> {
+  type ReviewPatch = {
+    customer_name?: string;
+    rating?: number;
+    comment?: string;
+    photos?: string[];
+    status?: string;
+    active?: boolean;
+    source_created_at?: string | null;
+  };
+  const patch: ReviewPatch = {};
+  if (typeof changes.customer_name === "string" && changes.customer_name.trim()) {
+    patch.customer_name = changes.customer_name.trim().slice(0, 120);
+  }
+  if (Number.isInteger(changes.rating)) {
+    patch.rating = Math.max(1, Math.min(5, Number(changes.rating)));
+  }
+  if (typeof changes.comment === "string") {
+    patch.comment = changes.comment.trim().slice(0, 2000);
+  }
+  if (Array.isArray(changes.photos)) {
+    patch.photos = changes.photos
+      .filter((photo): photo is string => typeof photo === "string" && Boolean(photo.trim()))
+      .map((photo) => photo.trim())
+      .slice(0, 5);
+  }
+  if (
+    changes.status === "pending" ||
+    changes.status === "approved" ||
+    changes.status === "rejected"
+  ) {
+    patch.status = changes.status;
+    patch.active = changes.status === "approved";
+  }
+  if (changes.source_created_at !== undefined) {
+    if (changes.source_created_at === null) {
+      patch.source_created_at = null;
+    } else {
+      const time = new Date(changes.source_created_at).getTime();
+      if (!Number.isFinite(time)) throw new Error("Data inválida.");
+      patch.source_created_at = new Date(time).toISOString();
+    }
+  }
+  if (!Object.keys(patch).length) throw new Error("Nenhuma alteração válida para salvar.");
+  const result = await db.from("reviews").update(patch).eq("id", reviewId);
+  if (result.error) {
+    logUnknownError("reviews-admin-update", result.error);
+    throw new Error("Não foi possível salvar as alterações.");
+  }
+  if (productId) void updateProductReviewStats(productId);
+}
+
+// Remove do Storage somente caminhos do nosso bucket (nunca URLs externas).
+export async function deleteReviewImages(paths: string[]): Promise<void> {
+  const relative = paths
+    .map((path) => getReviewPhotoPath(path))
+    .filter((path): path is string => Boolean(path));
+  if (!relative.length) return;
+  const storageResult = await supabase.storage.from("review-images").remove(relative);
+  if (storageResult.error) logUnknownError("reviews-images-delete", storageResult.error);
+}
+
+export async function deleteReview(reviewId: string, productId?: string | null): Promise<void> {
   const existing = await db.from("reviews").select("photos").eq("id", reviewId).maybeSingle();
   const result = await db.from("reviews").delete().eq("id", reviewId);
   if (result.error) {
     logUnknownError("reviews-admin-delete", result.error);
     throw new Error("Não foi possível excluir a avaliação.");
   }
+  if (productId) void updateProductReviewStats(productId);
   const photos =
     existing.data && typeof existing.data === "object" && "photos" in existing.data
       ? (existing.data as { photos?: unknown }).photos
@@ -208,6 +376,9 @@ export async function getPublishedReviews(): Promise<AdminReview[]> {
       active: true,
       likes: toNumber(row.likes),
       createdAt: row.created_at,
+      source: typeof row.source === "string" && row.source ? row.source : "customer",
+      isImported: row.is_imported === true,
+      sourceCreatedAt: null,
     }));
   } catch (error) {
     logUnknownError("reviews-public-load", error);
@@ -287,12 +458,17 @@ export async function updateProductReviewStats(productId: string): Promise<void>
     const rows = asArray<{ rating: number; active: boolean; status?: string }>(result.data).filter(
       (r) => r.active && (r.status === "approved" || !r.status),
     );
-    if (!rows.length) return;
-    const avg = rows.reduce((s, r) => s + toNumber(r.rating), 0) / rows.length;
-    const productResult = await db
-      .from("products")
-      .update({ rating: Number(avg.toFixed(1)), reviews: rows.length })
-      .eq("id", productId);
+    // Sem aprovadas: volta ao estado de produto novo (nunca deixa média velha).
+    const stats =
+      rows.length === 0
+        ? { rating: 5.0, reviews: 0 }
+        : {
+            rating: Number(
+              (rows.reduce((s, r) => s + toNumber(r.rating), 0) / rows.length).toFixed(1),
+            ),
+            reviews: rows.length,
+          };
+    const productResult = await db.from("products").update(stats).eq("id", productId);
     if (productResult.error) logUnknownError("reviews-product-stats", productResult.error);
   } catch (error) {
     logUnknownError("reviews-product-stats", error);
@@ -301,7 +477,10 @@ export async function updateProductReviewStats(productId: string): Promise<void>
 
 function getReviewPhotoPath(value: unknown): string | null {
   if (typeof value !== "string" || !value) return null;
+  // Remove do Storage somente caminhos do nosso bucket. URLs externas
+  // (ex.: CDN do marketplace em avaliações importadas) não são tocadas.
   const marker = "/storage/v1/object/public/review-images/";
   const index = value.indexOf(marker);
-  return index >= 0 ? decodeURIComponent(value.slice(index + marker.length)) : value;
+  if (index < 0) return null;
+  return decodeURIComponent(value.slice(index + marker.length)) || null;
 }

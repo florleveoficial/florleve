@@ -78,7 +78,14 @@ import {
 } from "@/lib/coupons-db";
 import { getStoreSettings, getWhatsAppUrl, type StoreSettings } from "@/lib/settings-db";
 import { getPublishedStoreReviews, type StoreReview } from "@/lib/store-reviews-db";
-import { getActiveOrderBumps, type OrderBump } from "@/lib/order-bumps-db";
+import {
+  bumpCtaText,
+  getAllActiveOrderBumps,
+  getEligibleBumps,
+  type CheckoutPaymentMethod,
+  type OrderBump,
+} from "@/lib/order-bumps-db";
+import { OrderBumpOffer } from "@/components/OrderBumpOffer";
 import { CardPayment, initMercadoPago } from "@mercadopago/sdk-react";
 import {
   getCheckoutAttribution,
@@ -102,7 +109,7 @@ export const Route = createFileRoute("/checkout")({
     const [products, storeReviews, orderBumps] = await Promise.all([
       getPublicProducts(),
       getPublishedStoreReviews(),
-      getActiveOrderBumps("pix").catch(() => [] as OrderBump[]),
+      getAllActiveOrderBumps().catch(() => [] as OrderBump[]),
     ]);
     return { products, storeReviews, orderBumps };
   },
@@ -190,7 +197,15 @@ function readStoredPixPayment(): PixPaymentData | null {
 
 function CheckoutPage() {
   const loader = Route.useLoaderData();
-  const { cart, setQty, removeFromCart, clearCart, addToCart, hydrated: cartHydrated } = useStore();
+  const {
+    cart,
+    setQty,
+    removeFromCart,
+    removeOrderBump,
+    clearCart,
+    addToCart,
+    hydrated: cartHydrated,
+  } = useStore();
   const initialDraft = readCheckoutDraft();
   const [form, setForm] = useState<CheckoutFormData>(() =>
     initialDraft?.form ? { ...readCheckoutForm(), ...initialDraft.form } : readCheckoutForm(),
@@ -298,6 +313,32 @@ function CheckoutPage() {
       }, 0),
     [items],
   );
+  // IDs dos order bumps marcados (linhas do carrinho com orderBumpId).
+  // A seleção sobrevive à troca de método de pagamento (mesma sessão).
+  const selectedBumpIds = useMemo(
+    () => new Set(cart.map((line) => line.orderBumpId).filter((id): id is string => Boolean(id))),
+    [cart],
+  );
+
+  const toggleOrderBump = useCallback(
+    (bump: OrderBump) => {
+      if (!bump.product) return;
+      const line = cart.find((l) => (l.orderBumpId ?? null) === bump.id);
+      if (line) {
+        // Remove SOMENTE a linha do bump (nunca a linha normal do produto).
+        removeOrderBump(line.slug, bump.id);
+        toast("Oferta removida do pedido.");
+      } else {
+        addToCart(bump.product.slug, 1, undefined, {
+          id: bump.id,
+          price: bump.sale_price,
+        });
+        toast.success("Oferta adicionada ao pedido.");
+      }
+    },
+    [addToCart, cart, removeOrderBump],
+  );
+
   const isEmpty = items.length === 0;
 
   const shippingCostValue = shippingMethod === "fast" ? FAST_SHIPPING_COST : 0;
@@ -1346,14 +1387,8 @@ function CheckoutPage() {
                   productId: item.product.id,
                   orderBumpId: item.line.orderBumpId ?? null,
                 }))}
-                onAddOrderBump={(bump) => {
-                  if (!bump.product) return;
-                  addToCart(bump.product.slug, 1, undefined, {
-                    id: bump.id,
-                    price: bump.sale_price,
-                  });
-                  toast.success("Oferta adicionada ao pedido.");
-                }}
+                selectedBumpIds={selectedBumpIds}
+                onToggleOrderBump={toggleOrderBump}
               />
             </div>
           </div>
@@ -1395,7 +1430,8 @@ function PixPaymentPanel({
   processing,
   orderBumps,
   cart,
-  onAddOrderBump,
+  selectedBumpIds,
+  onToggleOrderBump,
 }: {
   isOpen: boolean;
   onPaid: () => void;
@@ -1414,7 +1450,8 @@ function PixPaymentPanel({
   processing: boolean;
   orderBumps: OrderBump[];
   cart: Array<{ slug: string; productId?: string; orderBumpId?: string | null }>;
-  onAddOrderBump: (bump: OrderBump) => void;
+  selectedBumpIds: Set<string>;
+  onToggleOrderBump: (bump: OrderBump) => void;
 }) {
   const [status, setStatus] = useState("pending");
   const [remainingMs, setRemainingMs] = useState(24 * 60 * 60 * 1000);
@@ -1535,11 +1572,14 @@ function PixPaymentPanel({
             Valor no Pix: {formatPrice(getPixPrice(total))}
           </p>
           <PaymentSavings total={total} originalPrice={originalPrice} />
-          <OrderBumpOffers
-            orderBumps={orderBumps}
+          <OrderBumpSection
+            bumps={orderBumps}
             cart={cart}
             total={total}
-            onAdd={onAddOrderBump}
+            method="pix"
+            selectedBumpIds={selectedBumpIds}
+            onToggle={onToggleOrderBump}
+            disabled={processing || Boolean(pixData?.qrCode)}
           />
           <Button
             type="button"
@@ -2265,7 +2305,8 @@ function PaymentStep({
   onCardError,
   orderBumps,
   cart,
-  onAddOrderBump,
+  selectedBumpIds,
+  onToggleOrderBump,
 }: {
   method: "pix" | "card" | "boleto" | null;
   setMethod: (m: "pix" | "card" | "boleto") => void;
@@ -2288,7 +2329,8 @@ function PaymentStep({
   onCardError: (error: unknown) => void;
   orderBumps: OrderBump[];
   cart: Array<{ slug: string; productId?: string; orderBumpId?: string | null }>;
-  onAddOrderBump: (bump: OrderBump) => void;
+  selectedBumpIds: Set<string>;
+  onToggleOrderBump: (bump: OrderBump) => void;
 }) {
   const cardAmount = Number(total);
   const isCardAmountValid = Number.isFinite(cardAmount) && cardAmount > 0;
@@ -2314,6 +2356,15 @@ function PaymentStep({
             <div className="mb-3 flex justify-center">
               <img src="/1.png" alt="" className="h-auto w-[160px] max-w-full object-contain" />
             </div>
+            <OrderBumpSection
+              bumps={orderBumps}
+              cart={cart}
+              total={total}
+              method="card"
+              selectedBumpIds={selectedBumpIds}
+              onToggle={onToggleOrderBump}
+              disabled={processing}
+            />
             {!cardReady && !mercadoPagoInitError && isCardAmountValid ? (
               <PaymentBrickLoading />
             ) : null}
@@ -2350,7 +2401,8 @@ function PaymentStep({
             processing={processing}
             orderBumps={orderBumps}
             cart={cart}
-            onAddOrderBump={onAddOrderBump}
+            selectedBumpIds={selectedBumpIds}
+            onToggleOrderBump={onToggleOrderBump}
           />
         </PaymentMethodCard>
 
@@ -2362,7 +2414,15 @@ function PaymentStep({
           subtitle="Pague com boleto bancário."
           badge={false}
         >
-          <BoletoPaymentPanel data={boletoData} onGenerate={onBoletoSubmit} total={total} />
+          <BoletoPaymentPanel
+            data={boletoData}
+            onGenerate={onBoletoSubmit}
+            total={total}
+            orderBumps={orderBumps}
+            cart={cart}
+            selectedBumpIds={selectedBumpIds}
+            onToggleOrderBump={onToggleOrderBump}
+          />
         </PaymentMethodCard>
       </div>
 
@@ -2410,10 +2470,18 @@ function BoletoPaymentPanel({
   data,
   onGenerate,
   total,
+  orderBumps,
+  cart,
+  selectedBumpIds,
+  onToggleOrderBump,
 }: {
   data: BoletoPaymentData | null;
   onGenerate: () => Promise<void>;
   total: number;
+  orderBumps: OrderBump[];
+  cart: Array<{ slug: string; productId?: string; orderBumpId?: string | null }>;
+  selectedBumpIds: Set<string>;
+  onToggleOrderBump: (bump: OrderBump) => void;
 }) {
   const [generating, setGenerating] = useState(false);
 
@@ -2516,6 +2584,15 @@ function BoletoPaymentPanel({
             <span className="text-sm text-[#6B6472]">Valor no boleto</span>
             <span className="text-base font-bold text-[#28232E]">{formatPrice(total)}</span>
           </div>
+          <OrderBumpSection
+            bumps={orderBumps}
+            cart={cart}
+            total={total}
+            method="boleto"
+            selectedBumpIds={selectedBumpIds}
+            onToggle={onToggleOrderBump}
+            disabled={false}
+          />
           <Button
             type="button"
             className="checkout-primary-action mt-3 h-12 w-full font-semibold shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
@@ -2659,80 +2736,59 @@ function StableCardPayment({
   );
 }
 
-function OrderBumpOffers({
-  orderBumps,
+// Seção única de Order Bump usada por cartão, Pix e boleto: mesma seleção
+// (linhas do carrinho), mesma elegibilidade e o MESMO box do Preview do
+// Admin. Preço final sempre recalculado no backend — o frontend só envia o id.
+function OrderBumpSection({
+  bumps,
   cart,
   total,
-  onAdd,
+  method,
+  selectedBumpIds,
+  onToggle,
+  disabled,
 }: {
-  orderBumps: OrderBump[];
+  bumps: OrderBump[];
   cart: Array<{ slug: string; productId?: string; orderBumpId?: string | null }>;
   total: number;
-  onAdd: (bump: OrderBump) => void;
+  method: CheckoutPaymentMethod;
+  selectedBumpIds: Set<string>;
+  onToggle: (bump: OrderBump) => void;
+  disabled?: boolean;
 }) {
-  const cartSlugs = new Set(cart.map((line) => line.slug));
-  const cartProductIds = new Set(cart.flatMap((line) => (line.productId ? [line.productId] : [])));
-  const available = orderBumps.filter(
-    (bump) =>
-      bump.product &&
-      bump.audience_type !== "categories" &&
-      (!bump.hide_if_in_cart || !cartSlugs.has(bump.product.slug)) &&
-      (bump.audience_type !== "minimum_cart_value" || total >= bump.minimum_cart_value) &&
-      (bump.audience_type !== "products" ||
-        (bump.condition_product_ids ?? []).some((id) => cartProductIds.has(id))),
-  );
-  if (!available.length) return null;
+  const eligible = getEligibleBumps(bumps, cart, total, method);
+  const selected = bumps.filter((bump) => selectedBumpIds.has(bump.id) && bump.product);
+  const list = [...selected, ...eligible.filter((bump) => !selectedBumpIds.has(bump.id))];
+  if (!list.length) return null;
 
   return (
     <div className="mt-5">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <p className="rounded-full bg-[#343434] px-3 py-1.5 text-[11px] font-bold uppercase text-white">
-          🎉 Você tem {available.length} oferta{available.length === 1 ? "" : "s"}!
-        </p>
-        <span className="text-xs text-[#8A8299]">Adicione ao pedido</span>
-      </div>
-      <div className="flex snap-x gap-3 overflow-x-auto pb-2">
-        {available.slice(0, 4).map((bump) => {
+      <p className="mb-2 text-sm font-semibold text-[#28232E]">
+        🎉 Você tem {list.length} oferta{list.length === 1 ? "" : "s"}!
+      </p>
+      <div className="space-y-2.5">
+        {list.slice(0, 4).map((bump) => {
           const product = bump.product;
           if (!product) return null;
-          const discount = getProductDiscountPercent(product.price, bump.sale_price);
           return (
-            <article
+            <OrderBumpOffer
               key={bump.id}
-              className="min-w-[270px] max-w-[320px] snap-start overflow-hidden rounded-xl border border-cyan-300/70 bg-[#343434] p-4 text-white"
-            >
-              <div className="flex gap-3">
-                <div className="grid size-16 shrink-0 place-items-center rounded bg-white">
-                  <img
-                    src={bump.custom_image || product.image || "/placeholder.svg"}
-                    alt=""
-                    className="max-h-full max-w-full object-contain"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <p className="line-clamp-2 text-sm font-semibold">{bump.title || product.name}</p>
-                  <p className="mt-1 text-xs text-white/60 line-through">
-                    {formatPrice(product.price)}
-                  </p>
-                  <p className="text-base font-bold">{formatPrice(bump.sale_price)}</p>
-                </div>
-              </div>
-              <div className="my-3 border-t border-dashed border-cyan-300/70" />
-              <p className="text-sm font-semibold">{bump.headline || "Oferta especial"}</p>
-              <p className="mt-1 line-clamp-2 text-xs text-white/80">{bump.description}</p>
-              <Button
-                type="button"
-                className="mt-4 h-10 w-full rounded-full bg-cyan-400 text-xs font-bold text-white hover:bg-cyan-300"
-                onClick={() => onAdd(bump)}
-              >
-                {bump.button_text || "APROVEITAR OFERTA"}
-              </Button>
-              {bump.show_discount && discount > 0 ? (
-                <span className="mt-2 block text-center text-[10px] font-semibold text-cyan-200">
-                  {bump.badge_text || `${discount}% OFF`}
-                </span>
-              ) : null}
-            </article>
+              offer={{
+                image: bump.custom_image || product.image || "/placeholder.svg",
+                title: bump.title || product.name,
+                headline: bump.headline,
+                description: bump.description,
+                originalPrice: product.price,
+                salePrice: bump.sale_price,
+                discountPercent: getProductDiscountPercent(product.price, bump.sale_price),
+                showDiscount: bump.show_discount,
+                badgeText: bump.badge_text,
+                ctaText: bumpCtaText(bump.button_text),
+              }}
+              checked={selectedBumpIds.has(bump.id)}
+              onToggle={() => onToggle(bump)}
+              disabled={disabled}
+            />
           );
         })}
       </div>
@@ -3038,7 +3094,7 @@ function SummaryAside({
               const hasPromotion = normalPrice != null && normalPrice > unit;
               return (
                 <li
-                  key={`${product.slug}-${line.variantId ?? "default"}`}
+                  key={`${product.slug}-${line.variantId ?? "default"}-${line.orderBumpId ?? "regular"}`}
                   className="flex min-w-0 gap-3 py-4"
                 >
                   <div className="w-14 min-w-0 shrink-0 sm:w-16">
@@ -3055,6 +3111,11 @@ function SummaryAside({
                     <p className="line-clamp-2 break-words text-[13px] font-semibold leading-snug text-[#1D1921]">
                       <ProductTitle title={product.name} />
                     </p>
+                    {line.orderBumpId ? (
+                      <span className="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-primary">
+                        Oferta especial
+                      </span>
+                    ) : null}
                     {line.variantTitle ? (
                       <p className="mt-1 text-[11px] text-[#7B7185]">
                         <VariantColorLabel

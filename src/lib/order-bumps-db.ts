@@ -158,3 +158,76 @@ function attachProducts(bumps: OrderBump[], products: Product[]) {
   const byId = new Map(products.map((product) => [product.id, product]));
   return bumps.map((bump) => ({ ...bump, product: byId.get(bump.product_id) })) as OrderBump[];
 }
+
+// Texto do CTA: preserva personalização do Admin; quando está vazio ou com o
+// valor padrão herdado, apresenta a versão de ação ("SIM! QUERO...").
+export function bumpCtaText(buttonText: string | null | undefined): string {
+  const normalized = (buttonText ?? "").trim();
+  if (!normalized || normalized.toUpperCase() === "APROVEITAR OFERTA") {
+    return "SIM! QUERO APROVEITAR ESTA OFERTA.";
+  }
+  return normalized;
+}
+
+export type CheckoutPaymentMethod = "pix" | "card" | "boleto";
+
+export type CheckoutCartLine = {
+  slug: string;
+  productId?: string;
+  orderBumpId?: string | null;
+};
+
+// Todos os bumps ativos (sem filtro de pagamento) para o checkout filtrar
+// por método no cliente. Preços continuam validados no backend.
+export async function getAllActiveOrderBumps(): Promise<OrderBump[]> {
+  const { data, error } = await db
+    .from("order_bumps")
+    .select("*")
+    .eq("active", true)
+    .order("position", { ascending: true });
+  if (error) throw error;
+
+  const rows = (data ?? []) as OrderBump[];
+  if (!rows.length) return [];
+  const { data: conditions } = await db
+    .from("order_bump_products")
+    .select("order_bump_id, product_id")
+    .in(
+      "order_bump_id",
+      rows.map((row) => row.id),
+    );
+  const conditionMap = new Map<string, string[]>();
+  for (const condition of conditions ?? []) {
+    const current = conditionMap.get(condition.order_bump_id) ?? [];
+    current.push(condition.product_id);
+    conditionMap.set(condition.order_bump_id, current);
+  }
+  rows.forEach((row) => {
+    row.condition_product_ids = conditionMap.get(row.id) ?? [];
+  });
+  const products = await getProductsForBumps(rows);
+  return attachProducts(rows, products);
+}
+
+// Bumps elegíveis para um método de pagamento. Linhas de bump no carrinho
+// NÃO contam como "produto já no carrinho" (senão o bump sumiria ao marcar).
+export function getEligibleBumps(
+  bumps: OrderBump[],
+  cart: CheckoutCartLine[],
+  total: number,
+  method: CheckoutPaymentMethod,
+): OrderBump[] {
+  const regularSlugs = new Set(cart.filter((line) => !line.orderBumpId).map((line) => line.slug));
+  const cartProductIds = new Set(cart.flatMap((line) => (line.productId ? [line.productId] : [])));
+  return bumps.filter(
+    (bump) =>
+      bump.product &&
+      Array.isArray(bump.payment_methods) &&
+      bump.payment_methods.includes(method) &&
+      bump.audience_type !== "categories" &&
+      (!bump.hide_if_in_cart || !regularSlugs.has(bump.product.slug)) &&
+      (bump.audience_type !== "minimum_cart_value" || total >= bump.minimum_cart_value) &&
+      (bump.audience_type !== "products" ||
+        (bump.condition_product_ids ?? []).some((id) => cartProductIds.has(id))),
+  );
+}

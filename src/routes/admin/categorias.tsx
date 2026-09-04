@@ -50,6 +50,191 @@ export const Route = createFileRoute("/admin/categorias")({
   component: CategoriesPage,
 });
 
+type CategoryRow = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  image_path: string | null;
+  sort_order: number | null;
+  active: boolean;
+};
+
+// Controle de ordem reutilizado pela tabela desktop e pelos cards mobile:
+// mesma regra de negócio (setas + input com commit no blur).
+function CategoryOrderControl({
+  orderDisplay,
+  max,
+  canPrev,
+  canNext,
+  onPrev,
+  onNext,
+  onCommit,
+}: {
+  orderDisplay: number;
+  max: number;
+  canPrev: boolean;
+  canNext: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+  onCommit: (targetIndex: number) => void;
+}) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <div className="flex flex-col">
+        <button
+          type="button"
+          disabled={!canPrev}
+          onClick={onPrev}
+          aria-label="Mover para cima"
+          className="grid size-5 place-items-center rounded text-[#7D728A] hover:bg-[#F3E8FF] hover:text-[#6D28D9] disabled:opacity-30"
+        >
+          <ArrowUp className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          disabled={!canNext}
+          onClick={onNext}
+          aria-label="Mover para baixo"
+          className="grid size-5 place-items-center rounded text-[#7D728A] hover:bg-[#F3E8FF] hover:text-[#6D28D9] disabled:opacity-30"
+        >
+          <ArrowDown className="size-3.5" />
+        </button>
+      </div>
+      <input
+        type="number"
+        min={1}
+        max={max}
+        defaultValue={orderDisplay}
+        key={`${orderDisplay}-${max}`}
+        onBlur={(event) => {
+          const target = Number(event.target.value);
+          if (Number.isInteger(target) && target >= 1 && target <= max) {
+            onCommit(target - 1);
+          }
+        }}
+        aria-label="Posição da categoria"
+        className="w-[70px] rounded-lg border border-[#E9E1F1] px-2 py-1.5 text-center text-sm text-[#1D1921] focus:border-[#C4B5FD] focus:outline-none"
+      />
+    </div>
+  );
+}
+
+// Card mobile (somente <640px): mesmos dados e ações da tabela desktop.
+function CategoryCard({
+  category,
+  orderDisplay,
+  max,
+  canPrev,
+  canNext,
+  onPrev,
+  onNext,
+  onCommitOrder,
+  onEdit,
+  onDelete,
+}: {
+  category: CategoryRow;
+  orderDisplay: number;
+  max: number;
+  canPrev: boolean;
+  canNext: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+  onCommitOrder: (targetIndex: number) => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const description = category.description?.trim() ?? "";
+  const longDescription = description.length > 140;
+  return (
+    <article className="min-w-0 rounded-2xl border border-[#F0EAF7] bg-white p-4">
+      <div className="flex min-w-0 items-center gap-3">
+        {category.image_path ? (
+          <img
+            src={resolveProductImageUrl(category.image_path)}
+            alt={category.name}
+            loading="lazy"
+            className="size-11 shrink-0 rounded-xl border border-[#F0EAF7] object-cover"
+          />
+        ) : (
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-[#F0EAF7] bg-[#F7F3FB] text-[#C4B8D6]">
+            <ImagePlus className="size-4" />
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="break-words text-[15px] font-semibold leading-snug text-[#1D1921]">
+            {category.name}
+          </p>
+          <p className="mt-0.5 truncate text-xs text-[#8A8299]">{category.slug}</p>
+        </div>
+      </div>
+
+      <div className="mt-3 flex items-center gap-2">
+        <span className="text-xs font-medium text-[#6D7280]">Ordem:</span>
+        <CategoryOrderControl
+          orderDisplay={orderDisplay}
+          max={max}
+          canPrev={canPrev}
+          canNext={canNext}
+          onPrev={onPrev}
+          onNext={onNext}
+          onCommit={onCommitOrder}
+        />
+      </div>
+
+      {description ? (
+        <div className="mt-3">
+          <p className="text-xs font-medium text-[#6D7280]">Descrição</p>
+          <p
+            className={
+              expanded
+                ? "mt-1 whitespace-pre-line break-words text-sm leading-relaxed text-[#4B4656]"
+                : "mt-1 line-clamp-3 break-words text-sm leading-relaxed text-[#4B4656]"
+            }
+          >
+            {description}
+          </p>
+          {longDescription ? (
+            <button
+              type="button"
+              onClick={() => setExpanded((current) => !current)}
+              className="mt-1 text-xs font-semibold text-primary hover:underline"
+            >
+              {expanded ? "Ver menos" : "Ver mais"}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="mt-3">
+        <StatusBadge status={category.active ? "Ativa" : "Inativa"} />
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#F4EFFA] pt-3">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onEdit}
+          className="h-11 w-full rounded-full"
+        >
+          <Pencil className="size-4" />
+          Editar
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onDelete}
+          className="h-11 w-full rounded-full text-red-600 hover:bg-red-50 hover:text-red-700"
+        >
+          <Trash2 className="size-4" />
+          Excluir
+        </Button>
+      </div>
+    </article>
+  );
+}
+
 function CategoriesPage() {
   const initialData = Route.useLoaderData();
   const [data, setData] = useState(initialData);
@@ -256,7 +441,7 @@ function CategoriesPage() {
           <Button
             type="button"
             onClick={openCreate}
-            className="rounded-full bg-[#6D28D9] hover:bg-[#5B21B6]"
+            className="w-full rounded-full bg-[#6D28D9] hover:bg-[#5B21B6] sm:w-auto"
           >
             <Plus className="size-4" />
             Nova categoria
@@ -264,8 +449,8 @@ function CategoriesPage() {
         }
       />
 
-      <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
-        <div className="relative max-w-md">
+      <div className="overflow-x-hidden rounded-3xl border border-[#E9E1F1] bg-white p-4 shadow-[0_10px_24px_rgba(34,24,46,0.03)] sm:p-5">
+        <div className="relative w-full sm:max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7D728A]" />
           <Input
             value={search}
@@ -275,7 +460,7 @@ function CategoriesPage() {
           />
         </div>
 
-        <div className="mt-6 overflow-x-auto">
+        <div className="mt-6 hidden overflow-x-auto sm:block">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-[#F9F6FB] text-[#5D5868]">
               <tr>
@@ -310,39 +495,15 @@ function CategoriesPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <div className="flex flex-col">
-                          <button
-                            type="button"
-                            disabled={fullIndex <= 0}
-                            onClick={() => void handleReorder(category.id, fullIndex - 1)}
-                            className="grid size-5 place-items-center rounded text-[#7D728A] hover:bg-[#F3E8FF] hover:text-[#6D28D9] disabled:opacity-30"
-                          >
-                            <ArrowUp className="size-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={fullIndex >= data.length - 1}
-                            onClick={() => void handleReorder(category.id, fullIndex + 1)}
-                            className="grid size-5 place-items-center rounded text-[#7D728A] hover:bg-[#F3E8FF] hover:text-[#6D28D9] disabled:opacity-30"
-                          >
-                            <ArrowDown className="size-3.5" />
-                          </button>
-                        </div>
-                        <input
-                          type="number"
-                          min={1}
-                          max={data.length}
-                          value={orderDisplay}
-                          onBlur={(event) => {
-                            const target = Number(event.target.value);
-                            if (Number.isInteger(target) && target >= 1 && target <= data.length) {
-                              void handleReorder(category.id, target - 1);
-                            }
-                          }}
-                          className="w-14 rounded-lg border border-[#E9E1F1] px-2 py-1.5 text-center text-sm text-[#1D1921] focus:border-[#C4B5FD] focus:outline-none"
-                        />
-                      </div>
+                      <CategoryOrderControl
+                        orderDisplay={orderDisplay}
+                        max={data.length}
+                        canPrev={fullIndex > 0}
+                        canNext={fullIndex < data.length - 1}
+                        onPrev={() => void handleReorder(category.id, fullIndex - 1)}
+                        onNext={() => void handleReorder(category.id, fullIndex + 1)}
+                        onCommit={(targetIndex) => void handleReorder(category.id, targetIndex)}
+                      />
                     </td>
                     <td className="px-4 py-3 text-[#4B4656]">{category.slug}</td>
                     <td className="px-4 py-3 text-[#4B4656] max-w-xs">
@@ -375,6 +536,28 @@ function CategoriesPage() {
             </tbody>
           </table>
         </div>
+
+        <div className="mt-4 space-y-3 sm:hidden">
+          {filteredData.map((category) => {
+            const fullIndex = data.findIndex((item) => item.id === category.id);
+            const orderDisplay = fullIndex >= 0 ? fullIndex + 1 : (category.sort_order ?? 0) + 1;
+            return (
+              <CategoryCard
+                key={category.id}
+                category={category}
+                orderDisplay={orderDisplay}
+                max={data.length}
+                canPrev={fullIndex > 0}
+                canNext={fullIndex < data.length - 1}
+                onPrev={() => void handleReorder(category.id, fullIndex - 1)}
+                onNext={() => void handleReorder(category.id, fullIndex + 1)}
+                onCommitOrder={(targetIndex) => void handleReorder(category.id, targetIndex)}
+                onEdit={() => openEdit(category)}
+                onDelete={() => void removeCategory(category.id)}
+              />
+            );
+          })}
+        </div>
       </div>
 
       <Dialog
@@ -384,7 +567,7 @@ function CategoriesPage() {
           if (!open) resetForm();
         }}
       >
-        <DialogContent className="max-w-xl rounded-[28px] border-[#E9E1F1] bg-white p-6">
+        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-[28px] border-[#E9E1F1] bg-white p-6">
           <DialogTitle className="text-2xl font-semibold text-[#1D1921]">
             {editingId ? "Editar categoria" : "Nova categoria"}
           </DialogTitle>
@@ -530,7 +713,7 @@ function CategoriesPage() {
       </Dialog>
 
       <Dialog open={showUrlDialog} onOpenChange={setShowUrlDialog}>
-        <DialogContent className="max-w-md rounded-[24px] border-[#E9E1F1] bg-white p-6">
+        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-[24px] border-[#E9E1F1] bg-white p-6">
           <DialogHeader>
             <DialogTitle className="text-xl font-semibold text-[#1D1921]">
               Adicionar por URL

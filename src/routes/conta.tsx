@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  Navigate,
+  Outlet,
+  useRouterState,
+  useSearch,
+} from "@tanstack/react-router";
 import { Check, Heart, LogOut, MapPin, Package, ShieldCheck, Truck, User } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -912,6 +919,15 @@ function fulfillmentLabel(status: string) {
 
 function ContaPage() {
   const { user, loading } = useAuth();
+  // Retorno pós-login do Admin: somente rotas /admin (evita open redirect).
+  // Leitura flexível para não tornar `search` obrigatório nas rotas filhas.
+  const search = useSearch({ strict: false }) as Record<string, unknown>;
+  const redirect = typeof search["redirect"] === "string" ? search["redirect"] : null;
+  const safeRedirect = redirect?.startsWith("/admin") ? redirect : null;
+
+  if (!loading && user && safeRedirect) {
+    return <Navigate to={safeRedirect} replace />;
+  }
 
   return (
     <div className="container-page pt-3 pb-12 md:py-12">

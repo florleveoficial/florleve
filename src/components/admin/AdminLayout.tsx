@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
   BarChart3,
@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
+import { RequireAdmin } from "@/components/admin/RequireAdmin";
 
 type NavItem = {
   label: string;
@@ -105,123 +106,140 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   const { displayName, signOut } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  return (
-    <div className="min-h-screen bg-[#F7F5F9] text-[#1D1921]">
-      <div className="flex min-h-screen">
-        <aside
-          className={cn(
-            "fixed inset-y-0 left-0 z-40 w-[260px] border-r border-[#E9E1F1] bg-white transition-transform lg:static lg:translate-x-0",
-            sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
-          )}
-        >
-          <div className="flex h-full flex-col px-4 py-5">
-            <div className="mb-8 flex items-center justify-between gap-3 px-2">
-              <div className="flex items-center gap-3">
-                <div className="grid size-9 place-items-center rounded-xl bg-[#F3E8FF] text-[#6D28D9] shadow-sm">
-                  <Crown className="size-4" />
-                </div>
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7D728A]">
-                    Flor Leve
-                  </p>
-                  <p className="text-sm font-semibold text-[#1D1921]">Admin</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="grid size-8 place-items-center rounded-lg border border-[#E9E1F1] text-[#4B4656] lg:hidden"
-                aria-label="Fechar menu"
-                onClick={() => setSidebarOpen(false)}
-              >
-                <X className="size-4" />
-              </button>
-            </div>
+  // Drawer mobile: trava o scroll da página atrás e restaura ao fechar.
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [sidebarOpen]);
 
-            <nav className="space-y-5">
-              {navGroups.map((group) => (
-                <div key={group.label ?? "top"}>
-                  {group.label ? (
-                    <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#B0A6BC]">
-                      {group.label}
+  // Trocar de rota fecha o drawer mobile.
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [location.pathname]);
+
+  return (
+    <RequireAdmin>
+      <div className="min-h-screen bg-[#F7F5F9] text-[#1D1921]">
+        <div className="flex min-h-screen">
+          <aside
+            className={cn(
+              "fixed inset-y-0 left-0 z-40 w-[260px] border-r border-[#E9E1F1] bg-white transition-transform max-lg:h-dvh lg:static lg:translate-x-0",
+              sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
+            )}
+          >
+            <div className="flex h-full flex-col px-4 py-5 max-lg:min-h-0">
+              <div className="mb-8 flex shrink-0 items-center justify-between gap-3 px-2 max-lg:mb-5">
+                <div className="flex items-center gap-3">
+                  <div className="grid size-9 place-items-center rounded-xl bg-[#F3E8FF] text-[#6D28D9] shadow-sm">
+                    <Crown className="size-4" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7D728A]">
+                      Flor Leve
                     </p>
-                  ) : null}
-                  <div className="space-y-0.5">
-                    {group.items.map((item) => (
-                      <SidebarItem
-                        key={item.href}
-                        item={item}
-                        active={
-                          location.pathname === item.href ||
-                          location.pathname.startsWith(`${item.href}/`)
-                        }
-                      />
-                    ))}
+                    <p className="text-sm font-semibold text-[#1D1921]">Admin</p>
                   </div>
                 </div>
-              ))}
-            </nav>
-
-            <div className="mt-auto space-y-2 border-t border-[#EFE8F7] pt-4">
-              <Link
-                to="/"
-                className="flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-[#4B4656] transition-colors hover:bg-[#F7F3FB] hover:text-[#2B1F36]"
-              >
-                <Store className="size-4 text-[#666076]" />
-                Ver loja
-              </Link>
-              <button
-                type="button"
-                onClick={() => void signOut()}
-                className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-medium text-[#4B4656] transition-colors hover:bg-[#F7F3FB] hover:text-[#2B1F36]"
-              >
-                <ShieldCheck className="size-4 text-[#666076]" />
-                Sair
-              </button>
-            </div>
-          </div>
-        </aside>
-
-        <div className="flex-1">
-          <header className="sticky top-0 z-20 border-b border-[#E9E1F1] bg-white/90 backdrop-blur-md">
-            <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
-              <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  className="grid size-9 place-items-center rounded-lg border border-[#E9E1F1] text-[#4B4656] lg:hidden"
-                  aria-label="Abrir menu"
-                  onClick={() => setSidebarOpen(true)}
+                  className="grid size-8 place-items-center rounded-lg border border-[#E9E1F1] text-[#4B4656] lg:hidden"
+                  aria-label="Fechar menu"
+                  onClick={() => setSidebarOpen(false)}
                 >
-                  <Menu className="size-4" />
+                  <X className="size-4" />
                 </button>
-
-                <div className="hidden text-sm text-[#6D7280] md:block">
-                  <span className="font-medium text-[#1D1921]">Admin</span>
-                  <span className="mx-2 text-[#AD9DB7]">/</span>
-                  <span>
-                    {location.pathname === "/admin" || location.pathname === "/admin/dashboard"
-                      ? "Dashboard"
-                      : "Painel"}
-                  </span>
-                </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <div className="flex items-center gap-2 rounded-full border border-[#E9E1F1] bg-white px-2 py-1">
-                  <div className="grid size-8 place-items-center rounded-full bg-[#F3E8FF] text-[11px] font-semibold text-[#6D28D9]">
-                    {displayName.slice(0, 2).toUpperCase()}
+              <nav className="space-y-5 max-lg:min-h-0 max-lg:flex-1 max-lg:overflow-x-hidden max-lg:overflow-y-auto max-lg:pb-[calc(24px+env(safe-area-inset-bottom))] max-lg:[-webkit-overflow-scrolling:touch]">
+                {navGroups.map((group) => (
+                  <div key={group.label ?? "top"}>
+                    {group.label ? (
+                      <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#B0A6BC]">
+                        {group.label}
+                      </p>
+                    ) : null}
+                    <div className="space-y-0.5">
+                      {group.items.map((item) => (
+                        <SidebarItem
+                          key={item.href}
+                          item={item}
+                          active={
+                            location.pathname === item.href ||
+                            location.pathname.startsWith(`${item.href}/`)
+                          }
+                        />
+                      ))}
+                    </div>
                   </div>
-                  <span className="hidden pr-1 text-sm font-medium text-[#1D1921] sm:block">
-                    {displayName}
-                  </span>
-                </div>
+                ))}
+              </nav>
+
+              <div className="mt-auto shrink-0 space-y-2 border-t border-[#EFE8F7] pt-4">
+                <Link
+                  to="/"
+                  className="flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-[#4B4656] transition-colors hover:bg-[#F7F3FB] hover:text-[#2B1F36]"
+                >
+                  <Store className="size-4 text-[#666076]" />
+                  Ver loja
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-medium text-[#4B4656] transition-colors hover:bg-[#F7F3FB] hover:text-[#2B1F36]"
+                >
+                  <ShieldCheck className="size-4 text-[#666076]" />
+                  Sair
+                </button>
               </div>
             </div>
-          </header>
+          </aside>
 
-          <main className="p-4 sm:p-6">{children}</main>
+          <div className="flex-1">
+            <header className="sticky top-0 z-20 border-b border-[#E9E1F1] bg-white/90 backdrop-blur-md">
+              <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    className="grid size-9 place-items-center rounded-lg border border-[#E9E1F1] text-[#4B4656] lg:hidden"
+                    aria-label="Abrir menu"
+                    onClick={() => setSidebarOpen(true)}
+                  >
+                    <Menu className="size-4" />
+                  </button>
+
+                  <div className="hidden text-sm text-[#6D7280] md:block">
+                    <span className="font-medium text-[#1D1921]">Admin</span>
+                    <span className="mx-2 text-[#AD9DB7]">/</span>
+                    <span>
+                      {location.pathname === "/admin" || location.pathname === "/admin/dashboard"
+                        ? "Dashboard"
+                        : "Painel"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 rounded-full border border-[#E9E1F1] bg-white px-2 py-1">
+                    <div className="grid size-8 place-items-center rounded-full bg-[#F3E8FF] text-[11px] font-semibold text-[#6D28D9]">
+                      {displayName.slice(0, 2).toUpperCase()}
+                    </div>
+                    <span className="hidden pr-1 text-sm font-medium text-[#1D1921] sm:block">
+                      {displayName}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </header>
+
+            <main className="p-4 sm:p-6">{children}</main>
+          </div>
         </div>
       </div>
-    </div>
+    </RequireAdmin>
   );
 }
 

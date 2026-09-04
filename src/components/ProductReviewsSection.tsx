@@ -131,6 +131,7 @@ export function ProductReviewsSection({
               <option value="oldest">Mais antigas</option>
               <option value="highest">Maior nota</option>
               <option value="lowest">Menor nota</option>
+              <option value="photos">Com fotos primeiro</option>
             </select>
           </label>
         </div>
