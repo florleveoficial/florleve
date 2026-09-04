@@ -145,7 +145,7 @@ function RootComponent() {
           >
             {minimalShell ? null : <Header />}
             <main
-              className={`${minimalShell ? "min-h-screen" : "flex-1 pt-[156px] lg:pt-[159px]"} ${pathname.startsWith("/produto/") ? "min-w-0 overflow-x-clip" : ""}`}
+              className={`${minimalShell ? "min-h-screen" : `flex-1 ${pathname === "/conta" ? "pt-[108px] md:pt-[156px] lg:pt-[159px]" : "pt-[156px] lg:pt-[159px]"}`} ${pathname.startsWith("/produto/") ? "min-w-0 overflow-x-clip" : ""}`}
             >
               {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
               <Outlet />

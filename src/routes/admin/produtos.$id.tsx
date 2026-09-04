@@ -13,6 +13,9 @@ import { Label } from "@/components/ui/label";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { generateSeoDescription, generateSeoTitle } from "@/lib/seo";
 import { getErrorMessage, logUnknownError } from "@/lib/utils";
+import { getPriceRules, simulatePrice, type PriceRule } from "@/lib/suppliers";
+import { formatPrice } from "@/lib/catalog";
+import { supabase } from "@/integrations/supabase/client";
 import {
   clearProductVariants,
   loadProductVariants,
@@ -31,17 +34,53 @@ import {
   updateProduct,
 } from "@/lib/catalog-db";
 
+export type SupplierLink = {
+  id: string;
+  supplier_product_id: string;
+  supplier_url: string | null;
+  last_cost: number | null;
+  last_sync_at: string | null;
+  sync_status: string;
+  sync_error: string | null;
+  supplier_name: string | null;
+  supplier_slug: string | null;
+};
+
 export const Route = createFileRoute("/admin/produtos/$id")({
   ssr: false,
   loader: async ({ params }) => {
-    const [product, categories] = await Promise.all([
+    const [product, categories, priceRules] = await Promise.all([
       getAdminProductById(params.id),
       getAdminCategories(),
+      getPriceRules().catch(() => [] as PriceRule[]),
     ]);
     const variants = product
       ? await loadProductVariants(product.id)
       : { options: [], variants: [] };
-    return { product, categories, variants };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: supplierLink } = await (supabase as any)
+      .from("supplier_products")
+      .select(
+        "id, supplier_product_id, supplier_url, last_cost, last_sync_at, sync_status, sync_error, suppliers(name, slug)",
+      )
+      .eq("product_id", params.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const link: SupplierLink | null = supplierLink
+      ? {
+          id: supplierLink.id,
+          supplier_product_id: supplierLink.supplier_product_id,
+          supplier_url: supplierLink.supplier_url,
+          last_cost: supplierLink.last_cost == null ? null : Number(supplierLink.last_cost),
+          last_sync_at: supplierLink.last_sync_at,
+          sync_status: supplierLink.sync_status,
+          sync_error: supplierLink.sync_error,
+          supplier_name: supplierLink.suppliers?.name ?? null,
+          supplier_slug: supplierLink.suppliers?.slug ?? null,
+        }
+      : null;
+    return { product, categories, variants, priceRules, supplierLink: link };
   },
   head: () => ({
     meta: [
@@ -54,8 +93,9 @@ export const Route = createFileRoute("/admin/produtos/$id")({
 
 function EditProductPage() {
   const navigate = useNavigate();
-  const { product, categories, variants } = Route.useLoaderData();
+  const { product, categories, variants, priceRules, supplierLink } = Route.useLoaderData();
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [variantsData, setVariantsData] = useState<VariantSectionData>(() => ({
     enabled: !!product?.has_variants,
     options: variants.options.map((option) => ({
@@ -140,6 +180,30 @@ function EditProductPage() {
   );
   const [processingDescriptionImages, setProcessingDescriptionImages] = useState(false);
 
+  const costNumber = Number(form.supplier_cost) || 0;
+  const priceNumber = Number(form.price || 0);
+  const pricing = useMemo(
+    () => simulatePrice(costNumber, priceRules),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [costNumber, priceRules],
+  );
+  const currentProfit = priceNumber - costNumber;
+  const currentMargin = priceNumber > 0 ? (currentProfit / priceNumber) * 100 : 0;
+
+  const handlePublish = async (nextStatus: "active" | "draft") => {
+    if (!product || publishing) return;
+    setPublishing(true);
+    try {
+      await updateProduct(product.id, { status: nextStatus });
+      setForm((prev) => ({ ...prev, status: nextStatus }));
+      toast.success(nextStatus === "active" ? "Produto publicado." : "Produto despublicado.");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setPublishing(false);
+    }
+  };
+
   if (!product) {
     return (
       <AdminLayout>
@@ -203,6 +267,8 @@ function EditProductPage() {
         form.description.trim() || form.short_description.trim() || form.name.trim();
       const description = await sanitizeRichText(rawDescription);
 
+      const previousCost = product.cost_price == null ? null : Number(product.cost_price);
+      const nextCost = form.supplier_cost ? Number(form.supplier_cost) : null;
       try {
         await updateProduct(product.id, {
           name: form.name.trim(),
@@ -231,6 +297,37 @@ function EditProductPage() {
         });
       } catch (error) {
         throw new Error(`Erro ao salvar os dados do produto: ${getErrorMessage(error)}`);
+      }
+
+      if (previousCost !== nextCost) {
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          await (supabase as any).from("sync_logs").insert({
+            kind: "price",
+            action: "cost_changed",
+            entity: "product",
+            entity_id: product.id,
+            success: true,
+            message: `Custo ${previousCost ?? "—"} → ${nextCost ?? "—"}`,
+          });
+        } catch (logError) {
+          logUnknownError("product-cost-log", logError);
+        }
+        if (pricing.belowMinMargin) {
+          try {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            await (supabase as any).from("sync_logs").insert({
+              kind: "price",
+              action: "margin_alert",
+              entity: "product",
+              entity_id: product.id,
+              success: false,
+              message: "Margem abaixo do mínimo configurado.",
+            });
+          } catch (logError) {
+            logUnknownError("product-margin-log", logError);
+          }
+        }
       }
 
       try {
@@ -297,7 +394,55 @@ function EditProductPage() {
 
   return (
     <AdminLayout>
-      <PageHeader title="Editar produto" description="Atualize as informações deste produto." />
+      <PageHeader
+        title="Editar produto"
+        description="Atualize as informações deste produto."
+        action={
+          <Button
+            onClick={() => void handlePublish(form.status === "active" ? "draft" : "active")}
+            disabled={publishing}
+            variant={form.status === "active" ? "outline" : undefined}
+          >
+            {publishing ? "Aguarde..." : form.status === "active" ? "Despublicar" : "Publicar"}
+          </Button>
+        }
+      />
+
+      {supplierLink ? (
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-[#E9E1F1] bg-[#FAF7FF] px-4 py-3 text-xs text-[#6D7280]">
+          <span>
+            Fornecedor:{" "}
+            <strong className="text-[#1D1921]">{supplierLink.supplier_name ?? "—"}</strong>
+          </span>
+          <span>
+            ID externo:{" "}
+            <strong className="font-mono text-[#1D1921]">{supplierLink.supplier_product_id}</strong>
+          </span>
+          <span>
+            Última sincronização:{" "}
+            <strong className="text-[#1D1921]">
+              {supplierLink.last_sync_at
+                ? new Date(supplierLink.last_sync_at).toLocaleString("pt-BR")
+                : "nunca"}
+            </strong>
+          </span>
+          {supplierLink.sync_status === "error" ? (
+            <span className="font-medium text-[#B91C1C]">
+              Erro: {supplierLink.sync_error ?? "falha na sincronização"}
+            </span>
+          ) : null}
+          {supplierLink.supplier_url ? (
+            <a
+              href={supplierLink.supplier_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[#6D28D9] hover:underline"
+            >
+              Abrir URL original
+            </a>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="rounded-3xl border border-[#E9E1F1] bg-white p-6">
         <div className="mb-6">
@@ -438,6 +583,15 @@ function EditProductPage() {
             </select>
           </div>
           <div className="md:col-span-2">
+            <Label htmlFor="short-description">Descrição curta</Label>
+            <Input
+              id="short-description"
+              value={form.short_description}
+              onChange={(e) => setForm((prev) => ({ ...prev, short_description: e.target.value }))}
+              className="mt-2"
+            />
+          </div>
+          <div className="md:col-span-2">
             <Label>Descrição</Label>
             <DescriptionEditor
               value={form.description}
@@ -503,6 +657,62 @@ function EditProductPage() {
               Produto em alta (aparece na página inicial)
             </label>
           </div>
+        </div>
+
+        <div className="mt-6 rounded-3xl border border-[#E9E1F1] bg-white p-5">
+          <h2 className="text-lg font-semibold text-[#1D1921]">Precificação</h2>
+          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+            <div className="flex justify-between rounded-xl bg-[#FAF8FC] px-3 py-2">
+              <dt className="text-[#6D7280]">Custo do produto</dt>
+              <dd className="font-semibold">{formatPrice(costNumber)}</dd>
+            </div>
+            <div className="flex justify-between rounded-xl bg-[#FAF8FC] px-3 py-2">
+              <dt className="text-[#6D7280]">Frete</dt>
+              <dd className="text-[#9B929F]">Não informado pelo fornecedor</dd>
+            </div>
+            <div className="flex justify-between rounded-xl bg-[#FAF8FC] px-3 py-2">
+              <dt className="text-[#6D7280]">Impostos/encargos</dt>
+              <dd className="text-[#9B929F]">A calcular</dd>
+            </div>
+            <div className="flex justify-between rounded-xl bg-[#F3E8FF] px-3 py-2">
+              <dt className="font-semibold text-[#6D28D9]">Custo total estimado</dt>
+              <dd className="font-bold text-[#6D28D9]">{formatPrice(costNumber)}</dd>
+            </div>
+            <div className="flex justify-between rounded-xl bg-[#FAF8FC] px-3 py-2">
+              <dt className="text-[#6D7280]">Preço de venda atual</dt>
+              <dd className="font-semibold">{formatPrice(priceNumber)}</dd>
+            </div>
+            <div className="flex justify-between rounded-xl bg-[#FAF8FC] px-3 py-2">
+              <dt className="text-[#6D7280]">Regra aplicável</dt>
+              <dd className="font-medium">{pricing.rule?.name ?? "Padrão (×2)"}</dd>
+            </div>
+            <div className="flex justify-between rounded-xl bg-[#ECFDF5] px-3 py-2">
+              <dt className="font-semibold text-[#047857]">Preço sugerido</dt>
+              <dd className="font-bold text-[#047857]">{formatPrice(pricing.finalPrice)}</dd>
+            </div>
+            <div className="flex justify-between rounded-xl bg-[#FAF8FC] px-3 py-2">
+              <dt className="text-[#6D7280]">Lucro / margem atuais</dt>
+              <dd className="font-medium">
+                {formatPrice(Math.round(currentProfit * 100) / 100)} ·{" "}
+                {(Math.round(currentMargin * 100) / 100).toFixed(2).replace(".", ",")}%
+              </dd>
+            </div>
+          </dl>
+          {pricing.belowMinMargin ? (
+            <p className="mt-3 rounded-xl bg-[#FEF2F2] p-3 text-xs font-medium text-[#B91C1C]">
+              Margem abaixo do mínimo configurado.
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-4"
+            onClick={() =>
+              setForm((prev) => ({ ...prev, price: String(pricing.finalPrice.toFixed(2)) }))
+            }
+          >
+            Aplicar preço sugerido ({formatPrice(pricing.finalPrice)})
+          </Button>
         </div>
 
         <div className="mt-6 rounded-3xl border border-[#E9E1F1] bg-gradient-to-br from-white to-[#FAF7FF] p-5">

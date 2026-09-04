@@ -39,7 +39,13 @@ import { Route as AdminConfiguracoesRouteImport } from './routes/admin/configura
 import { Route as AdminCuponsRouteImport } from './routes/admin/cupons'
 import { Route as AdminDashboardRouteImport } from './routes/admin/dashboard'
 import { Route as AdminEstoqueRouteImport } from './routes/admin/estoque'
+import { Route as AdminFornecedoresRouteImport } from './routes/admin/fornecedores'
+import { Route as AdminImportarRouteImport } from './routes/admin/importar'
+import { Route as AdminIntegracoesRouteImport } from './routes/admin/integracoes'
+import { Route as AdminLogsRouteImport } from './routes/admin/logs'
+import { Route as AdminOrderBumpsRouteImport } from './routes/admin/order-bumps'
 import { Route as AdminPedidosRouteImport } from './routes/admin/pedidos'
+import { Route as AdminPrecificacaoRouteImport } from './routes/admin/precificacao'
 import { Route as AdminProdutosRouteImport } from './routes/admin/produtos'
 import { Route as CategoriaSlugRouteImport } from './routes/categoria.$slug'
 import { Route as ProdutoSlugRouteImport } from './routes/produto.$slug'
@@ -200,9 +206,39 @@ const AdminEstoqueRoute = AdminEstoqueRouteImport.update({
   path: '/estoque',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminFornecedoresRoute = AdminFornecedoresRouteImport.update({
+  id: '/fornecedores',
+  path: '/fornecedores',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminImportarRoute = AdminImportarRouteImport.update({
+  id: '/importar',
+  path: '/importar',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminIntegracoesRoute = AdminIntegracoesRouteImport.update({
+  id: '/integracoes',
+  path: '/integracoes',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminLogsRoute = AdminLogsRouteImport.update({
+  id: '/logs',
+  path: '/logs',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminOrderBumpsRoute = AdminOrderBumpsRouteImport.update({
+  id: '/order-bumps',
+  path: '/order-bumps',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminPedidosRoute = AdminPedidosRouteImport.update({
   id: '/pedidos',
   path: '/pedidos',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPrecificacaoRoute = AdminPrecificacaoRouteImport.update({
+  id: '/precificacao',
+  path: '/precificacao',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminProdutosRoute = AdminProdutosRouteImport.update({
@@ -281,7 +317,13 @@ export interface FileRoutesByFullPath {
   '/admin/cupons': typeof AdminCuponsRoute
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/estoque': typeof AdminEstoqueRoute
+  '/admin/fornecedores': typeof AdminFornecedoresRoute
+  '/admin/importar': typeof AdminImportarRoute
+  '/admin/integracoes': typeof AdminIntegracoesRoute
+  '/admin/logs': typeof AdminLogsRoute
+  '/admin/order-bumps': typeof AdminOrderBumpsRoute
   '/admin/pedidos': typeof AdminPedidosRouteWithChildren
+  '/admin/precificacao': typeof AdminPrecificacaoRoute
   '/admin/produtos': typeof AdminProdutosRouteWithChildren
   '/categoria/$slug': typeof CategoriaSlugRoute
   '/produto/$slug': typeof ProdutoSlugRoute
@@ -322,6 +364,12 @@ export interface FileRoutesByTo {
   '/admin/cupons': typeof AdminCuponsRoute
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/estoque': typeof AdminEstoqueRoute
+  '/admin/fornecedores': typeof AdminFornecedoresRoute
+  '/admin/importar': typeof AdminImportarRoute
+  '/admin/integracoes': typeof AdminIntegracoesRoute
+  '/admin/logs': typeof AdminLogsRoute
+  '/admin/order-bumps': typeof AdminOrderBumpsRoute
+  '/admin/precificacao': typeof AdminPrecificacaoRoute
   '/categoria/$slug': typeof CategoriaSlugRoute
   '/produto/$slug': typeof ProdutoSlugRoute
   '/admin': typeof AdminIndexRoute
@@ -363,7 +411,13 @@ export interface FileRoutesById {
   '/admin/cupons': typeof AdminCuponsRoute
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/estoque': typeof AdminEstoqueRoute
+  '/admin/fornecedores': typeof AdminFornecedoresRoute
+  '/admin/importar': typeof AdminImportarRoute
+  '/admin/integracoes': typeof AdminIntegracoesRoute
+  '/admin/logs': typeof AdminLogsRoute
+  '/admin/order-bumps': typeof AdminOrderBumpsRoute
   '/admin/pedidos': typeof AdminPedidosRouteWithChildren
+  '/admin/precificacao': typeof AdminPrecificacaoRoute
   '/admin/produtos': typeof AdminProdutosRouteWithChildren
   '/categoria/$slug': typeof CategoriaSlugRoute
   '/produto/$slug': typeof ProdutoSlugRoute
@@ -407,7 +461,13 @@ export interface FileRouteTypes {
     | '/admin/cupons'
     | '/admin/dashboard'
     | '/admin/estoque'
+    | '/admin/fornecedores'
+    | '/admin/importar'
+    | '/admin/integracoes'
+    | '/admin/logs'
+    | '/admin/order-bumps'
     | '/admin/pedidos'
+    | '/admin/precificacao'
     | '/admin/produtos'
     | '/categoria/$slug'
     | '/produto/$slug'
@@ -448,6 +508,12 @@ export interface FileRouteTypes {
     | '/admin/cupons'
     | '/admin/dashboard'
     | '/admin/estoque'
+    | '/admin/fornecedores'
+    | '/admin/importar'
+    | '/admin/integracoes'
+    | '/admin/logs'
+    | '/admin/order-bumps'
+    | '/admin/precificacao'
     | '/categoria/$slug'
     | '/produto/$slug'
     | '/admin'
@@ -488,7 +554,13 @@ export interface FileRouteTypes {
     | '/admin/cupons'
     | '/admin/dashboard'
     | '/admin/estoque'
+    | '/admin/fornecedores'
+    | '/admin/importar'
+    | '/admin/integracoes'
+    | '/admin/logs'
+    | '/admin/order-bumps'
     | '/admin/pedidos'
+    | '/admin/precificacao'
     | '/admin/produtos'
     | '/categoria/$slug'
     | '/produto/$slug'
@@ -736,11 +808,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminEstoqueRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/fornecedores': {
+      id: '/admin/fornecedores'
+      path: '/fornecedores'
+      fullPath: '/admin/fornecedores'
+      preLoaderRoute: typeof AdminFornecedoresRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/importar': {
+      id: '/admin/importar'
+      path: '/importar'
+      fullPath: '/admin/importar'
+      preLoaderRoute: typeof AdminImportarRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/integracoes': {
+      id: '/admin/integracoes'
+      path: '/integracoes'
+      fullPath: '/admin/integracoes'
+      preLoaderRoute: typeof AdminIntegracoesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/logs': {
+      id: '/admin/logs'
+      path: '/logs'
+      fullPath: '/admin/logs'
+      preLoaderRoute: typeof AdminLogsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/order-bumps': {
+      id: '/admin/order-bumps'
+      path: '/order-bumps'
+      fullPath: '/admin/order-bumps'
+      preLoaderRoute: typeof AdminOrderBumpsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/pedidos': {
       id: '/admin/pedidos'
       path: '/pedidos'
       fullPath: '/admin/pedidos'
       preLoaderRoute: typeof AdminPedidosRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/precificacao': {
+      id: '/admin/precificacao'
+      path: '/precificacao'
+      fullPath: '/admin/precificacao'
+      preLoaderRoute: typeof AdminPrecificacaoRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/produtos': {
@@ -851,7 +965,13 @@ interface AdminRouteChildren {
   AdminCuponsRoute: typeof AdminCuponsRoute
   AdminDashboardRoute: typeof AdminDashboardRoute
   AdminEstoqueRoute: typeof AdminEstoqueRoute
+  AdminFornecedoresRoute: typeof AdminFornecedoresRoute
+  AdminImportarRoute: typeof AdminImportarRoute
+  AdminIntegracoesRoute: typeof AdminIntegracoesRoute
+  AdminLogsRoute: typeof AdminLogsRoute
+  AdminOrderBumpsRoute: typeof AdminOrderBumpsRoute
   AdminPedidosRoute: typeof AdminPedidosRouteWithChildren
+  AdminPrecificacaoRoute: typeof AdminPrecificacaoRoute
   AdminProdutosRoute: typeof AdminProdutosRouteWithChildren
   AdminIndexRoute: typeof AdminIndexRoute
 }
@@ -868,7 +988,13 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminCuponsRoute: AdminCuponsRoute,
   AdminDashboardRoute: AdminDashboardRoute,
   AdminEstoqueRoute: AdminEstoqueRoute,
+  AdminFornecedoresRoute: AdminFornecedoresRoute,
+  AdminImportarRoute: AdminImportarRoute,
+  AdminIntegracoesRoute: AdminIntegracoesRoute,
+  AdminLogsRoute: AdminLogsRoute,
+  AdminOrderBumpsRoute: AdminOrderBumpsRoute,
   AdminPedidosRoute: AdminPedidosRouteWithChildren,
+  AdminPrecificacaoRoute: AdminPrecificacaoRoute,
   AdminProdutosRoute: AdminProdutosRouteWithChildren,
   AdminIndexRoute: AdminIndexRoute,
 }

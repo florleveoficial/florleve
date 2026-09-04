@@ -20,16 +20,6 @@ import {
   type StoreSettings,
 } from "@/lib/settings-db";
 
-const paymentMethods = [
-  "Pix",
-  "Visa",
-  "Mastercard",
-  "Elo",
-  "American Express",
-  "Hipercard",
-  "Boleto",
-];
-
 type FooterSectionId = "categories" | "institutional" | "account" | "help";
 
 export function Footer() {
@@ -298,12 +288,12 @@ export function Footer() {
         <div className="container-page grid gap-7 py-7 text-center sm:py-8 lg:grid-cols-[1fr_auto_1fr] lg:items-center lg:text-left">
           <div>
             <h2 className="text-sm font-semibold text-white">Nós aceitamos</h2>
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 lg:justify-start">
-              {paymentMethods.map((label) => (
-                <span key={label} className="text-[0.7rem] font-semibold text-white/75">
-                  {label}
-                </span>
-              ))}
+            <div className="relative mt-3 h-12 w-full max-w-[420px] overflow-hidden">
+              <img
+                src="/icone-roda.png"
+                alt="Meios de pagamento: American Express, Visa, Mastercard, Elo, Hipercard e Boleto"
+                className="absolute left-0 top-1/2 w-full max-w-none -translate-y-1/2"
+              />
             </div>
           </div>
 

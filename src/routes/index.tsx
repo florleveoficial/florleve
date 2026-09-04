@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, BoxIcon, ShieldCheck, Sparkles, Truck } from "lucide-react";
+import { ArrowRight, BoxIcon, ShieldCheck, Sparkles, Star, Truck } from "lucide-react";
 import { CategoriesSection } from "@/components/CategoriesSection";
 import { MediaSlot } from "@/components/MediaSlot";
 import { ProductCard } from "@/components/ProductCard";
@@ -82,8 +82,8 @@ function Home() {
   return (
     <div>
       <section className="bg-[radial-gradient(circle_at_top_left,rgba(167,139,250,0.18),transparent_30%),linear-gradient(180deg,#F8F3FF_0%,#FFFDFC_100%)]">
-        <div className="container-page grid items-center gap-10 pt-14 pb-0 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10 lg:py-20">
-          <div className="space-y-6">
+        <div className="container-page grid items-center gap-10 pt-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10 lg:pt-8 lg:pb-8">
+          <div className="order-1 space-y-6 lg:order-none">
             <h1 className="max-w-xl text-4xl leading-[1.02] text-[#28232E] sm:text-5xl lg:text-[4rem]">
               Beleza que combina com você
             </h1>
@@ -101,29 +101,67 @@ function Home() {
                 </Link>
               </Button>
             </div>
-            <dl className="flex flex-wrap gap-8 pt-6">
+
+            <dl className="mt-10 grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center">
               <div>
-                <dt className="text-[0.7rem] uppercase tracking-[0.12em] text-[#746C7C]">
+                <dt className="text-[0.6rem] uppercase tracking-[0.1em] text-[#6D28D9] sm:text-xs">
                   Clientes felizes
                 </dt>
-                <dd className="mt-2 text-2xl font-semibold text-[#28232E]">12 mil+</dd>
+                <dd className="mt-2 text-2xl font-semibold leading-none text-[#28232E] sm:text-3xl">
+                  12 mil+
+                </dd>
               </div>
-              <div>
-                <dt className="text-[0.7rem] uppercase tracking-[0.12em] text-[#746C7C]">
+
+              <span className="mx-3 h-16 w-px bg-[#EDE9FE] sm:mx-5" />
+
+              <div className="text-center">
+                <dt className="text-[0.6rem] uppercase tracking-[0.1em] text-[#6D28D9] sm:text-xs">
                   Avaliação média
                 </dt>
-                <dd className="mt-2 text-2xl font-semibold text-[#28232E]">4,8</dd>
+                <dd className="mt-2">
+                  <span className="block text-2xl font-semibold leading-none text-[#17142B] sm:text-3xl">
+                    4,8
+                  </span>
+                  <span
+                    className="relative mt-2 inline-flex text-[#E5E0EB]"
+                    aria-label="4,8 de 5 estrelas"
+                  >
+                    <span className="flex" aria-hidden="true">
+                      {Array.from({ length: 5 }, (_, index) => (
+                        <Star key={index} className="size-3.5 sm:size-4" fill="currentColor" />
+                      ))}
+                    </span>
+                    <span
+                      className="absolute inset-y-0 left-0 flex w-[96%] overflow-hidden text-[#F2A900]"
+                      aria-hidden="true"
+                    >
+                      {Array.from({ length: 5 }, (_, index) => (
+                        <Star
+                          key={index}
+                          className="size-3.5 shrink-0 sm:size-4"
+                          fill="currentColor"
+                        />
+                      ))}
+                    </span>
+                  </span>
+                  <span className="mt-2 block text-xs text-[#8A8299]">4,8 de 5</span>
+                </dd>
               </div>
+
+              <span className="mx-3 h-16 w-px bg-[#EDE9FE] sm:mx-5" />
+
               <div>
-                <dt className="text-[0.7rem] uppercase tracking-[0.12em] text-[#746C7C]">
+                <dt className="text-[0.6rem] uppercase tracking-[0.1em] text-[#6D28D9] sm:text-xs">
                   Produtos
                 </dt>
-                <dd className="mt-2 text-2xl font-semibold text-[#28232E]">{products.length}</dd>
+                <dd className="mt-2 text-2xl font-semibold leading-none text-[#28232E] sm:text-3xl">
+                  {products.length}
+                </dd>
               </div>
             </dl>
           </div>
 
-          <div className="relative w-screen max-w-none overflow-hidden md:ml-0 md:w-full ml-[calc(50%_-_50vw)]">
+          <div className="order-3 relative ml-[calc(50%_-_50vw)] w-screen max-w-none overflow-hidden md:ml-0 md:w-full lg:order-none">
             {heroBanner?.link ? (
               <a
                 href={heroBanner.link}
@@ -141,7 +179,7 @@ function Home() {
       </section>
 
       <section className="border-y border-[#E5E1E8] bg-[#FFFDFC]">
-        <ul className="container-page mx-auto grid w-full grid-cols-1 gap-5 px-4 py-9 sm:px-5 lg:grid-cols-4">
+        <ul className="container-page mx-auto grid w-full grid-cols-1 gap-5 px-4 py-9 sm:px-5 lg:grid-cols-4 lg:py-8">
           {perks.map((p) => (
             <li
               key={p.title}

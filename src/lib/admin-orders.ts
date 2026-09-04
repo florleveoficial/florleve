@@ -17,6 +17,8 @@ export type OrderItem = {
   product_image: string | null;
   supplier_cost_unit_snapshot: number | null;
   supplier_cost_total_snapshot: number | null;
+  source?: string | null;
+  order_bump_id?: string | null;
 };
 
 export type Order = {
@@ -52,6 +54,14 @@ export type Order = {
   boleto_expiration?: string | null;
   tracking_code: string | null;
   tracking_carrier: string | null;
+  tracking_url?: string | null;
+  supplier_status?: string | null;
+  supplier_order_id?: string | null;
+  supplier_cost?: number | null;
+  supplier_payment_status?: string | null;
+  supplier_created_at?: string | null;
+  supplier_paid_at?: string | null;
+  supplier_paid_by?: string | null;
   internal_note: string | null;
   created_at: string;
   updated_at: string;
@@ -231,12 +241,16 @@ export function buildOrderTimeline(order: Order, history: OrderHistoryEvent[]) {
   const events = [...history].sort((a, b) => a.created_at.localeCompare(b.created_at));
   const paymentEvent = [...events].reverse().find((event) => event.event_type === "payment");
   const paid = order.payment_status === "approved";
-  // The current schema has no supplier-notification field or integration.
-  const notified = false;
   const shipped =
     ["shipping", "shipped", "delivered"].includes(order.fulfillment_status) ||
     Boolean(order.shipped_at);
   const delivered = order.fulfillment_status === "delivered" || Boolean(order.delivered_at);
+  const supplierEvents = events.filter(
+    (event) => event.event_type === "supplier" || event.event_type === "supplier_payment",
+  );
+  const supplierProcessed =
+    Boolean(order.supplier_created_at) || (order.supplier_status ?? "to_buy") !== "to_buy";
+  const supplierPaid = (order.supplier_payment_status ?? "pending") === "paid";
   return [
     {
       number: 1,
@@ -256,24 +270,43 @@ export function buildOrderTimeline(order: Order, history: OrderHistoryEvent[]) {
     },
     {
       number: 3,
-      title: "Notificado ao fornecedor",
-      complete: notified,
-      current: paid && !notified,
-      date: null,
-      detail: notified ? "Registrado no pedido" : "Pendente",
+      title: "Liberado para fulfillment",
+      complete: paid,
+      current: !paid,
+      date: paid ? order.paid_at : null,
+      detail: paid ? "Pronto para processar" : "Aguardando pagamento",
     },
     {
       number: 4,
+      title: "Pedido processado no fornecedor",
+      complete: supplierProcessed,
+      current: paid && !supplierProcessed,
+      date: order.supplier_created_at,
+      detail: supplierProcessed
+        ? (order.supplier_order_id ?? getSupplierStatusLabel(order.supplier_status))
+        : "Aguardando ação manual",
+    },
+    {
+      number: 5,
+      title: "Fornecedor pago",
+      complete: supplierPaid,
+      current: supplierProcessed && !supplierPaid,
+      date:
+        supplierEvents.find((event) => event.event_type === "supplier_payment")?.created_at ?? null,
+      detail: getSupplierPaymentStatusLabel(order.supplier_payment_status),
+    },
+    {
+      number: 6,
       title: "Etiqueta gerada",
       complete: Boolean(order.tracking_code),
-      current: notified && !order.tracking_code,
+      current: supplierPaid && !order.tracking_code,
       date: null,
       detail: order.tracking_code
         ? order.tracking_carrier || "Etiqueta registrada"
         : "Aguardando fornecedor",
     },
     {
-      number: 5,
+      number: 7,
       title: "Enviado",
       complete: shipped,
       current: Boolean(order.tracking_code) && !shipped,
@@ -283,7 +316,7 @@ export function buildOrderTimeline(order: Order, history: OrderHistoryEvent[]) {
     ...(delivered
       ? [
           {
-            number: 6,
+            number: 8,
             title: "Entregue",
             complete: true,
             current: false,
@@ -293,6 +326,142 @@ export function buildOrderTimeline(order: Order, history: OrderHistoryEvent[]) {
         ]
       : []),
   ];
+}
+
+export function formatCpf(value: string | null | undefined): string {
+  const digits = String(value ?? "")
+    .replace(/\D/g, "")
+    .slice(0, 11);
+  if (digits.length !== 11) return String(value ?? "").trim() || "—";
+  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+}
+
+export function maskCpf(value: string | null | undefined): string {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  if (digits.length !== 11) return String(value ?? "").trim() || "—";
+  return `${digits.slice(0, 3)}.***.***-${digits.slice(9)}`;
+}
+
+export function formatPhoneBR(value: string | null | undefined): string {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  if (digits.length === 13) {
+    return `+${digits.slice(0, 2)} (${digits.slice(2, 4)}) ${digits.slice(4, 9)}-${digits.slice(9)}`;
+  }
+  if (digits.length === 12) {
+    return `+${digits.slice(0, 2)} (${digits.slice(2, 4)}) ${digits.slice(4, 8)}-${digits.slice(8)}`;
+  }
+  if (digits.length === 11) {
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+  }
+  if (digits.length === 10) {
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  }
+  return String(value ?? "").trim() || "—";
+}
+
+export function formatCep(value: string | null | undefined): string {
+  const digits = String(value ?? "")
+    .replace(/\D/g, "")
+    .slice(0, 8);
+  if (digits.length !== 8) return String(value ?? "").trim() || "—";
+  return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+}
+
+export type ParsedShippingAddress = {
+  recipient: string;
+  zipCode: string;
+  street: string;
+  number: string;
+  complement: string;
+  district: string;
+  city: string;
+  state: string;
+};
+
+export function parseShippingAddress(
+  address: ShippingAddress | null | undefined,
+): ParsedShippingAddress {
+  const a = (address || {}) as Record<string, unknown>;
+  const str = (key: string, fallback?: string) =>
+    String(a[key] ?? (fallback ? a[fallback] : "") ?? "").trim();
+  return {
+    recipient: str("recipient", "name"),
+    zipCode: str("zipCode", "cep"),
+    street: str("street", "address"),
+    number: str("number"),
+    complement: str("complement"),
+    district: str("district", "neighborhood"),
+    city: str("city"),
+    state: str("state").toUpperCase(),
+  };
+}
+
+export function buildFullAddressText(
+  address: ShippingAddress | null | undefined,
+  buyerName: string | null | undefined,
+): string {
+  const a = parseShippingAddress(address);
+  const lines = [
+    a.recipient || String(buyerName ?? "").trim(),
+    [a.street, a.number].filter(Boolean).join(", "),
+    a.complement ? `Complemento: ${a.complement}` : "",
+    a.district,
+    [a.city, a.state].filter(Boolean).join(" - "),
+    a.zipCode ? `CEP ${formatCep(a.zipCode)}` : "",
+    "Brasil",
+  ].filter(Boolean);
+  return lines.join("\n");
+}
+
+export function buildSupplierCopyText(order: Order): string {
+  const a = parseShippingAddress(order.shipping_address);
+  const lines = [
+    `Nome: ${order.full_name || "—"}`,
+    `CPF: ${formatCpf(order.cpf)}`,
+    `Telefone: ${formatPhoneBR(order.phone)}`,
+    `CEP: ${formatCep(a.zipCode)}`,
+    `Endereço: ${a.street || "—"}`,
+    `Número: ${a.number || "—"}`,
+  ];
+  if (a.complement) lines.push(`Complemento: ${a.complement}`);
+  lines.push(
+    `Bairro: ${a.district || "—"}`,
+    `Cidade: ${a.city || "—"}`,
+    `Estado: ${a.state || "—"}`,
+    "País: Brasil",
+  );
+  return lines.join("\n");
+}
+
+export function getSupplierPaymentStatusLabel(value: string | null | undefined): string {
+  return (
+    (
+      {
+        pending: "Aguardando pagamento no fornecedor",
+        paid: "Fornecedor pago",
+        refunded: "Reembolsado",
+        cancelled: "Cancelado",
+      } as Record<string, string>
+    )[String(value ?? "")] ||
+    String(value ?? "") ||
+    "Aguardando pagamento no fornecedor"
+  );
+}
+
+export function getSupplierStatusLabel(value: string | null | undefined): string {
+  return (
+    (
+      {
+        to_buy: "A comprar",
+        purchased: "Comprado",
+        supplier_shipped: "Enviado pelo fornecedor",
+        delivered: "Entregue",
+        cancelled: "Cancelado",
+      } as Record<string, string>
+    )[String(value ?? "")] ||
+    String(value ?? "") ||
+    "A comprar"
+  );
 }
 
 export function addressLines(address: ShippingAddress | null | undefined): string[] {

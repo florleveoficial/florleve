@@ -114,7 +114,7 @@ function CartPage() {
                       imageSrc={resolveVariantProductImage(product, variant) || undefined}
                       alt={product.name}
                       fit="contain"
-                      className="!bg-white"
+                      className="!border-0 !bg-white !bg-none !shadow-none"
                     />
                   </div>
 
@@ -280,7 +280,7 @@ function RecommendedProducts({
                 imageSrc={product.image ?? undefined}
                 alt={product.name}
                 fit="contain"
-                className="!bg-white"
+                className="!border-0 !bg-white !bg-none !shadow-none"
               />
             </Link>
           );
@@ -293,7 +293,7 @@ function RecommendedProducts({
               <div className="relative p-3">
                 {productLink}
                 {discount ? (
-                  <span className="absolute left-5 top-5 rounded-full bg-[#7C3AED] px-2.5 py-1.5 text-xs font-bold leading-none text-white">
+                  <span className="absolute left-5 top-5 z-20 rounded-full bg-[#7C3AED] px-2.5 py-1.5 text-xs font-bold leading-none text-white">
                     {discount}% OFF
                   </span>
                 ) : null}

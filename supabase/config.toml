@@ -1,4 +1,4 @@
-project_id = "utaqzxpjxfmnkkuxxkdh"
+project_id = "sgfjzdukbtssvgycfzkr"
 
 [functions.mercado-pago-webhook]
 verify_jwt = false

@@ -34,15 +34,45 @@ import {
 
 export const Route = createFileRoute("/admin/pedidos/")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>): { supplier?: string | undefined } => {
+    const value = search["supplier"];
+    return {
+      supplier: typeof value === "string" && SUPPLIER_FILTERS.includes(value) ? value : undefined,
+    };
+  },
   head: () => ({ meta: [{ title: "Pedidos — Flor Leve Admin" }] }),
   component: OrdersPage,
 });
+
+export type SupplierFilter =
+  | "all"
+  | "awaiting_supplier"
+  | "awaiting_supplier_payment"
+  | "supplier_paid_waiting_shipment"
+  | "shipped";
+
+const SUPPLIER_FILTERS = [
+  "all",
+  "awaiting_supplier",
+  "awaiting_supplier_payment",
+  "supplier_paid_waiting_shipment",
+  "shipped",
+];
+
+const SUPPLIER_FILTER_LABELS: Record<SupplierFilter, string> = {
+  all: "Fornecedor: todos",
+  awaiting_supplier: "Aguardando fornecedor",
+  awaiting_supplier_payment: "Aguardando pgto. fornecedor",
+  supplier_paid_waiting_shipment: "Pago, aguardando envio",
+  shipped: "Enviados",
+};
 
 const PAGE_SIZE = 10;
 
 type Filters = {
   period: PeriodFilter;
   status: StatusFilter;
+  supplier: SupplierFilter;
   search: string;
   dateFrom: string;
   dateTo: string;
@@ -51,13 +81,20 @@ type Filters = {
 const initialFilters: Filters = {
   period: "all",
   status: "all",
+  supplier: "all",
   search: "",
   dateFrom: "",
   dateTo: "",
 };
 
 function OrdersPage() {
-  const [filters, setFilters] = useState<Filters>(initialFilters);
+  const { supplier: supplierParam } = Route.useSearch();
+  const [filters, setFilters] = useState<Filters>(() => ({
+    ...initialFilters,
+    supplier: (supplierParam && SUPPLIER_FILTERS.includes(supplierParam)
+      ? supplierParam
+      : "all") as SupplierFilter,
+  }));
   const [orders, setOrders] = useState<Order[]>([]);
   const [metrics, setMetrics] = useState({ sales: 0, shipping: 0, confirmed: 0, waiting: 0 });
   const [page, setPage] = useState(1);
@@ -226,6 +263,18 @@ function OrdersPage() {
               </FilterButton>
             ))}
           </div>
+          <select
+            value={filters.supplier}
+            onChange={(event) => updateFilters({ supplier: event.target.value as SupplierFilter })}
+            className="h-10 shrink-0 rounded-xl border border-[#E8E2EA] bg-white px-3 text-sm text-[#5E5665]"
+            aria-label="Filtrar por fornecedor"
+          >
+            {(Object.keys(SUPPLIER_FILTER_LABELS) as SupplierFilter[]).map((value) => (
+              <option key={value} value={value}>
+                {SUPPLIER_FILTER_LABELS[value]}
+              </option>
+            ))}
+          </select>
           <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#E8E2EA] bg-[#FCFBFC] px-3 py-2 text-sm text-[#8B8294]">
             <Search className="size-4 shrink-0" />
             <input
@@ -623,7 +672,11 @@ type FilterQuery = {
   gte: (column: string, value: string) => FilterQuery;
   lte: (column: string, value: string) => FilterQuery;
   in: (column: string, values: string[]) => FilterQuery;
-  eq: (column: string, value: string) => FilterQuery;
+  eq: (column: string, value: string | null) => FilterQuery;
+  neq: (column: string, value: string) => FilterQuery;
+  not: (column: string, operator: string, value: string) => FilterQuery;
+  or: (filters: string) => FilterQuery;
+  is: (column: string, value: null) => FilterQuery;
 };
 
 function applyDateFilter<T extends FilterQuery>(
@@ -652,6 +705,18 @@ function applyFilters<T extends FilterQuery>(
     filtered = filtered.in("payment_status", ["refunded", "charged_back"]);
   if (filters.status === "rejected") filtered = filtered.eq("payment_status", "rejected");
   if (filters.status === "abandoned") filtered = filtered.eq("payment_status", "cancelled");
+  if (filters.supplier === "awaiting_supplier")
+    filtered = filtered
+      .eq("payment_status", "approved")
+      .or("supplier_status.eq.to_buy,supplier_status.is.null");
+  if (filters.supplier === "awaiting_supplier_payment")
+    filtered = filtered.neq("supplier_status", "to_buy").eq("supplier_payment_status", "pending");
+  if (filters.supplier === "supplier_paid_waiting_shipment")
+    filtered = filtered
+      .eq("supplier_payment_status", "paid")
+      .not("fulfillment_status", "in", "(shipping,shipped,delivered)");
+  if (filters.supplier === "shipped")
+    filtered = filtered.in("fulfillment_status", ["shipping", "shipped"]);
   return filtered as T;
 }
 async function getSearchOrderIds(search: string): Promise<string[] | null> {

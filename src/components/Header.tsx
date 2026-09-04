@@ -278,10 +278,10 @@ export function Header() {
       {/* =====================================================
           HEADER
       ====================================================== */}
-      <header className="fixed inset-x-0 top-0 z-50 border-b-0 bg-[rgba(255,253,252,0.96)] backdrop-blur-md lg:border-b lg:border-[#E5E1E8]">
+      <header className="fixed inset-x-0 top-0 z-50 border-b-0 bg-[rgba(255,253,252,0.96)] backdrop-blur-md">
         {/* BARRA FRETE */}
         <div className="h-[31px] bg-primary text-white lg:h-auto">
-          <div className="container-page flex h-full items-center justify-center gap-2 py-0 text-[11px] font-medium leading-none sm:text-[12px] lg:h-auto lg:gap-3 lg:py-2 lg:text-[11px]">
+          <div className="container-page flex h-full items-center justify-center gap-2 py-0 text-[11px] font-medium leading-none sm:text-[12px] lg:h-auto lg:gap-3 lg:py-2.5 lg:text-xs">
             {benefitItems.map(({ icon: Icon, label }) => (
               <div key={label} className="flex items-center gap-1.5">
                 <Icon className="size-3.5" />
@@ -296,7 +296,7 @@ export function Header() {
         <div
           className={`container-page flex min-w-0 items-center gap-2 ${
             isHome ? "pt-3 pb-2" : "py-2.5"
-          } lg:gap-4 lg:py-4`}
+          } lg:gap-6 lg:py-5`}
         >
           {/* BOTÃO MOBILE */}
           <button
@@ -309,17 +309,17 @@ export function Header() {
           </button>
 
           {/* LOGO */}
-          <Logo className="min-w-0 flex-1 [&_img]:h-10 [&_img]:w-[110px] [&_img]:max-w-full lg:mr-0 lg:flex-none lg:[&_img]:h-12 lg:[&_img]:w-[130px]" />
+          <Logo className="min-w-0 flex-1 [&_img]:h-10 [&_img]:w-[110px] [&_img]:max-w-full lg:mr-0 lg:flex-none lg:[&_img]:h-14 lg:[&_img]:w-[150px]" />
 
           {/* BUSCA DESKTOP */}
           <form
             ref={desktopSearchAreaRef}
             onSubmit={submit}
-            className="ml-auto hidden max-w-md flex-1 lg:block"
+            className="ml-auto hidden max-w-lg flex-1 lg:block"
             role="search"
           >
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#746C7C]" />
+              <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-[#746C7C]" />
 
               <Input
                 value={term}
@@ -332,7 +332,7 @@ export function Header() {
                 }}
                 placeholder="Buscar produtos..."
                 aria-label="Buscar produtos"
-                className="rounded-full border-[#E5E1E8] bg-[#FFFDFC] pl-9"
+                className="h-12 rounded-full border-[#E5E1E8] bg-[#FFFDFC] pl-11"
               />
               {historyOpen && !term.trim() ? (
                 <SearchHistoryDropdown
@@ -360,13 +360,13 @@ export function Header() {
           </form>
 
           {/* ÍCONES */}
-          <div className="ml-auto flex shrink-0 items-center gap-0 lg:ml-0 lg:gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-0 lg:ml-0 lg:gap-2">
             <Link
               to="/favoritos"
               aria-label="Favoritos"
-              className="relative grid size-9 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF] lg:size-10"
+              className="relative grid size-9 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF] lg:size-11"
             >
-              <Heart className="size-5" />
+              <Heart className="size-5 lg:size-[22px]" />
 
               <CountBadge count={favorites.length} />
             </Link>
@@ -374,9 +374,9 @@ export function Header() {
             <Link
               to="/carrinho"
               aria-label="Sacola de compras"
-              className="relative grid size-9 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF] lg:size-10"
+              className="relative grid size-9 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF] lg:size-11"
             >
-              <ShoppingBag className="size-5" />
+              <ShoppingBag className="size-5 lg:size-[22px]" />
 
               <CountBadge count={cartCount} />
             </Link>
@@ -384,9 +384,9 @@ export function Header() {
             <Link
               to="/conta"
               aria-label={user ? "Minha conta" : "Entrar ou criar conta"}
-              className="relative grid size-9 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF] lg:size-10"
+              className="relative grid size-9 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF] lg:size-11"
             >
-              <User className="size-5" />
+              <User className="size-5 lg:size-[22px]" />
 
               {user ? (
                 <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-primary ring-2 ring-[#FFFDFC]" />
@@ -530,8 +530,6 @@ export function Header() {
           </div>
         ) : null}
 
-        <MobileHeaderDivider />
-
         {/* =====================================================
             MENU DESKTOP
         ====================================================== */}
@@ -627,6 +625,8 @@ export function Header() {
             </li>
           </ul>
         </nav>
+
+        <MobileHeaderDivider />
       </header>
 
       {/* =====================================================

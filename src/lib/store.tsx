@@ -8,6 +8,8 @@ export type CartLine = {
   variantTitle?: string | null;
   variantSku?: string | null;
   variantPrice?: number | null;
+  orderBumpId?: string | null;
+  orderBumpPrice?: number | null;
 };
 
 export type AddToCartVariant = {
@@ -20,7 +22,12 @@ export type AddToCartVariant = {
 type StoreValue = {
   cart: CartLine[];
   favorites: string[];
-  addToCart: (slug: string, qty?: number, variant?: AddToCartVariant) => void;
+  addToCart: (
+    slug: string,
+    qty?: number,
+    variant?: AddToCartVariant,
+    orderBump?: { id: string; price: number },
+  ) => void;
   removeFromCart: (slug: string, variantId?: string | null) => void;
   setQty: (slug: string, qty: number, variantId?: string | null) => void;
   clearCart: () => void;
@@ -95,14 +102,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       favorites,
       cartCount: cart.reduce((sum, l) => sum + l.qty, 0),
       hydrated,
-      addToCart: (slug, qty = 1, variant) =>
+      addToCart: (slug, qty = 1, variant, orderBump) =>
         setCart((prev) => {
           const found = prev.find(
-            (l) => l.slug === slug && (l.variantId ?? null) === (variant?.id ?? null),
+            (l) =>
+              l.slug === slug &&
+              (l.variantId ?? null) === (variant?.id ?? null) &&
+              (l.orderBumpId ?? null) === (orderBump?.id ?? null),
           );
           if (found)
             return prev.map((l) =>
-              l.slug === slug && (l.variantId ?? null) === (variant?.id ?? null)
+              l.slug === slug &&
+              (l.variantId ?? null) === (variant?.id ?? null) &&
+              (l.orderBumpId ?? null) === (orderBump?.id ?? null)
                 ? { ...l, qty: l.qty + qty }
                 : l,
             );
@@ -116,8 +128,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                   variantTitle: variant.title,
                   variantSku: variant.sku,
                   variantPrice: variant.price,
+                  orderBumpId: orderBump?.id ?? null,
+                  orderBumpPrice: orderBump?.price ?? null,
                 }
-              : { slug, qty },
+              : {
+                  slug,
+                  qty,
+                  orderBumpId: orderBump?.id ?? null,
+                  orderBumpPrice: orderBump?.price ?? null,
+                },
           ];
         }),
       removeFromCart: (slug, variantId) =>

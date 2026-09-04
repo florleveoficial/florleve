@@ -1,0 +1,160 @@
+import { supabase } from "@/integrations/supabase/client";
+import type { Product } from "@/lib/catalog";
+import { getPublicProducts } from "@/lib/catalog-db";
+
+export type OrderBumpDiscountType = "percentage" | "fixed" | "custom";
+export type OrderBumpAudience = "all" | "products" | "categories" | "minimum_cart_value";
+
+export type OrderBump = {
+  id: string;
+  product_id: string;
+  title: string;
+  headline: string;
+  description: string;
+  custom_image: string | null;
+  discount_type: OrderBumpDiscountType;
+  discount_value: number;
+  sale_price: number;
+  button_text: string;
+  badge_text: string | null;
+  show_discount: boolean;
+  position: number;
+  active: boolean;
+  payment_methods: string[];
+  audience_type: OrderBumpAudience;
+  minimum_cart_value: number;
+  hide_if_in_cart: boolean;
+  created_at: string;
+  updated_at: string;
+  condition_product_ids?: string[];
+  product: Product | undefined;
+};
+
+type OrderBumpPayload = Omit<
+  OrderBump,
+  "id" | "created_at" | "updated_at" | "product" | "condition_product_ids"
+>;
+
+// The generated Supabase schema predates the Order Bump migration.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
+
+export async function getAdminOrderBumps(): Promise<OrderBump[]> {
+  const { data, error } = await db
+    .from("order_bumps")
+    .select("*")
+    .order("position", { ascending: true })
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+
+  const rows = (data ?? []) as OrderBump[];
+  if (rows.length) {
+    const { data: conditions } = await db
+      .from("order_bump_products")
+      .select("order_bump_id, product_id")
+      .in(
+        "order_bump_id",
+        rows.map((row) => row.id),
+      );
+    const conditionMap = new Map<string, string[]>();
+    for (const condition of conditions ?? []) {
+      const current = conditionMap.get(condition.order_bump_id) ?? [];
+      current.push(condition.product_id);
+      conditionMap.set(condition.order_bump_id, current);
+    }
+    rows.forEach((row) => {
+      row.condition_product_ids = conditionMap.get(row.id) ?? [];
+    });
+  }
+  const products = await getProductsForBumps(rows);
+  return attachProducts(rows, products);
+}
+
+export async function getActiveOrderBumps(paymentMethod = "pix"): Promise<OrderBump[]> {
+  const { data, error } = await db
+    .from("order_bumps")
+    .select("*")
+    .eq("active", true)
+    .contains("payment_methods", [paymentMethod])
+    .order("position", { ascending: true });
+  if (error) throw error;
+
+  const rows = (data ?? []) as OrderBump[];
+  if (!rows.length) return [];
+  const { data: conditions } = await db
+    .from("order_bump_products")
+    .select("order_bump_id, product_id")
+    .in(
+      "order_bump_id",
+      rows.map((row) => row.id),
+    );
+  const conditionMap = new Map<string, string[]>();
+  for (const condition of conditions ?? []) {
+    const current = conditionMap.get(condition.order_bump_id) ?? [];
+    current.push(condition.product_id);
+    conditionMap.set(condition.order_bump_id, current);
+  }
+  rows.forEach((row) => {
+    row.condition_product_ids = conditionMap.get(row.id) ?? [];
+  });
+  const products = await getProductsForBumps(rows);
+  return attachProducts(rows, products);
+}
+
+export async function createOrderBump(payload: OrderBumpPayload, conditionProductIds: string[]) {
+  const { data, error } = await db.from("order_bumps").insert(payload).select("*").single();
+  if (error) throw error;
+  await replaceConditions(data.id, conditionProductIds);
+  return data as OrderBump;
+}
+
+export async function updateOrderBump(
+  id: string,
+  payload: Partial<OrderBumpPayload>,
+  conditionProductIds: string[],
+) {
+  const { data, error } = await db
+    .from("order_bumps")
+    .update(payload)
+    .eq("id", id)
+    .select("*")
+    .single();
+  if (error) throw error;
+  await replaceConditions(id, conditionProductIds);
+  return data as OrderBump;
+}
+
+export async function deleteOrderBump(id: string) {
+  const { error } = await db.from("order_bumps").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function setOrderBumpActive(id: string, active: boolean) {
+  const { error } = await db.from("order_bumps").update({ active }).eq("id", id);
+  if (error) throw error;
+}
+
+async function replaceConditions(orderBumpId: string, productIds: string[]) {
+  const { error: deleteError } = await db
+    .from("order_bump_products")
+    .delete()
+    .eq("order_bump_id", orderBumpId);
+  if (deleteError) throw deleteError;
+  if (!productIds.length) return;
+
+  const { error } = await db
+    .from("order_bump_products")
+    .insert(productIds.map((productId) => ({ order_bump_id: orderBumpId, product_id: productId })));
+  if (error) throw error;
+}
+
+async function getProductsForBumps(bumps: OrderBump[]) {
+  const products = await getPublicProducts();
+  const ids = new Set(bumps.map((bump) => bump.product_id));
+  return products.filter((product) => ids.has(product.id));
+}
+
+function attachProducts(bumps: OrderBump[], products: Product[]) {
+  const byId = new Map(products.map((product) => [product.id, product]));
+  return bumps.map((bump) => ({ ...bump, product: byId.get(bump.product_id) })) as OrderBump[];
+}

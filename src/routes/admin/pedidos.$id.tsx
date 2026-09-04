@@ -4,8 +4,9 @@ import {
   Check,
   Clipboard,
   CreditCard,
+  Eye,
+  EyeOff,
   Loader2,
-  MapPin,
   Package,
   Phone,
   Save,
@@ -20,10 +21,14 @@ import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { resolveProductImageUrl } from "@/lib/catalog-db";
 import {
-  addressLines,
+  buildFullAddressText,
   buildOrderTimeline,
+  buildSupplierCopyText,
+  formatCep,
+  formatCpf,
   formatCurrencyBRL,
   formatLongOrderDate,
+  formatPhoneBR,
   formatRelativeDate,
   DEFAULT_PAYMENT_FEE_SETTINGS,
   getPaymentFee,
@@ -33,6 +38,10 @@ import {
   getOrderStatusLabel,
   getOrderStatusStyle,
   getPaymentMethodLabel,
+  getSupplierPaymentStatusLabel,
+  getSupplierStatusLabel,
+  maskCpf,
+  parseShippingAddress,
   type Order,
   type OrderHistoryEvent,
   type OrderItem,
@@ -54,6 +63,11 @@ function OrderDetailPage() {
   const [deliveryStatus, setDeliveryStatus] = useState("processing");
   const [trackingCarrier, setTrackingCarrier] = useState("correios");
   const [trackingCode, setTrackingCode] = useState("");
+  const [trackingUrl, setTrackingUrl] = useState("");
+  const [supplierStatus, setSupplierStatus] = useState("to_buy");
+  const [supplierOrderId, setSupplierOrderId] = useState("");
+  const [supplierCost, setSupplierCost] = useState("");
+  const [supplierPaymentStatus, setSupplierPaymentStatus] = useState("pending");
   const [internalNote, setInternalNote] = useState("");
   const [feeSettings, setFeeSettings] = useState<PaymentFeeSettings>(DEFAULT_PAYMENT_FEE_SETTINGS);
   const [currentCosts, setCurrentCosts] = useState<{
@@ -122,6 +136,13 @@ function OrderDetailPage() {
       setDeliveryStatus(next.fulfillment_status || "processing");
       setTrackingCarrier(next.tracking_carrier || "correios");
       setTrackingCode(next.tracking_code || "");
+      setTrackingUrl(next.tracking_url || "");
+      setSupplierStatus(next.supplier_status || "to_buy");
+      setSupplierOrderId(next.supplier_order_id || "");
+      setSupplierPaymentStatus(next.supplier_payment_status || "pending");
+      setSupplierCost(
+        next.supplier_cost == null ? "" : String(Number(next.supplier_cost).toFixed(2)),
+      );
       setInternalNote(next.internal_note || "");
 
       const productIds = [...new Set(orderItems.map((item) => item.product_id))];
@@ -184,6 +205,117 @@ function OrderDetailPage() {
     void loadOrder();
   }, [id, loadOrder]);
 
+  async function updateSupplierFields(
+    fields: Record<string, string | number | null>,
+    successMessage: string,
+  ) {
+    if (!order) return;
+    setSaving(true);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error: supplierError } = await (supabase as any)
+      .from("orders")
+      .update(fields)
+      .eq("id", id)
+      .select("*")
+      .single();
+    setSaving(false);
+    if (supplierError) {
+      console.error("[SUPPLIER UPDATE ERROR]", {
+        code: supplierError.code,
+        message: supplierError.message,
+      });
+      toast.error("Não foi possível salvar as alterações.");
+      return;
+    }
+    setOrder({ ...order, ...(data as Order), order_items: order.order_items ?? [] });
+    toast.success(successMessage);
+    void loadOrder();
+  }
+
+  function processSupplier() {
+    if (!order) return;
+    if (order.payment_status !== "approved") {
+      toast.error("O pagamento do cliente ainda não foi aprovado.");
+      return;
+    }
+    if (
+      order.supplier_created_at ||
+      (order.supplier_status && order.supplier_status !== "to_buy")
+    ) {
+      toast.error("Este pedido já foi processado no fornecedor.");
+      return;
+    }
+    if (!supplierOrderId.trim()) {
+      toast.error("Informe o pedido no fornecedor antes de processar.");
+      return;
+    }
+    void updateSupplierFields(
+      {
+        supplier_status: "purchased",
+        supplier_order_id: supplierOrderId.trim(),
+        supplier_created_at: new Date().toISOString(),
+      },
+      "Pedido processado no fornecedor.",
+    );
+  }
+
+  async function markSupplierPaid() {
+    if (!order) return;
+    if (!supplierOrderId.trim()) {
+      toast.error("Informe o pedido no fornecedor antes de marcar como pago.");
+      return;
+    }
+    if (
+      !window.confirm(
+        "Confirme somente se o pagamento foi realmente realizado no fornecedor. Não marque sem confirmação real.",
+      )
+    ) {
+      return;
+    }
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    setSaving(true);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error: paidError } = await (supabase as any)
+      .from("orders")
+      .update({
+        supplier_payment_status: "paid",
+        supplier_paid_at: new Date().toISOString(),
+        supplier_paid_by: user?.id ?? null,
+      })
+      .eq("id", id)
+      .select("*")
+      .single();
+    if (paidError) {
+      console.error("[SUPPLIER PAID ERROR]", {
+        code: paidError.code,
+        message: paidError.message,
+      });
+      setSaving(false);
+      toast.error("Não foi possível salvar as alterações.");
+      return;
+    }
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (supabase as any).from("sync_logs").insert({
+        kind: "supplier_payment",
+        action: "supplier_marked_paid",
+        entity: "order",
+        entity_id: id,
+        success: true,
+        message: `Fornecedor marcado como pago por ${user?.email ?? "admin"}.`,
+      });
+    } catch (logError) {
+      console.error("[SUPPLIER PAID LOG ERROR]", logError);
+    }
+    setSupplierPaymentStatus("paid");
+    setOrder({ ...order, ...(data as Order), order_items: order.order_items ?? [] });
+    setSaving(false);
+    toast.success("Fornecedor marcado como pago.");
+    void loadOrder();
+  }
+
   async function saveDelivery() {
     if (!order) return;
     setSaving(true);
@@ -194,6 +326,14 @@ function OrderDetailPage() {
         fulfillment_status: deliveryStatus,
         tracking_carrier: trackingCarrier,
         tracking_code: trackingCode.trim() || null,
+        tracking_url: trackingUrl.trim() || null,
+        supplier_status: supplierStatus,
+        supplier_order_id: supplierOrderId.trim() || null,
+        supplier_payment_status: supplierPaymentStatus,
+        supplier_cost:
+          supplierCost.trim() === "" || Number.isNaN(Number(supplierCost.replace(",", ".")))
+            ? null
+            : Number(Number(supplierCost.replace(",", ".")).toFixed(2)),
         internal_note: internalNote.trim() || null,
       })
       .eq("id", id)
@@ -201,12 +341,33 @@ function OrderDetailPage() {
       .single();
     setSaving(false);
     if (saveError) {
-      console.error("[ORDER UPDATE ERROR]", saveError);
-      toast.error("Não foi possível salvar o pedido.");
+      // Campos de fulfillment dependem da migration
+      // 20260904090000_order_fulfillment_dropshipping.sql aplicada no remoto.
+      console.error("[ORDER UPDATE ERROR]", {
+        code: saveError.code,
+        message: saveError.message,
+        details: saveError.details,
+        hint: saveError.hint,
+      });
+      toast.error("Não foi possível salvar as alterações.");
       return;
     }
+    if ((trackingCode.trim() || "") !== (order.tracking_code || "")) {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await (supabase as any).from("tracking_events").insert({
+          order_id: id,
+          code: trackingCode.trim() || null,
+          carrier: trackingCarrier,
+          url: trackingUrl.trim() || null,
+          status: trackingCode.trim() ? "registered" : "removed",
+        });
+      } catch (trackingError) {
+        console.error("[TRACKING EVENT ERROR]", trackingError);
+      }
+    }
     setOrder({ ...order, ...(data as Order), order_items: order.order_items ?? [] });
-    toast.success("Pedido atualizado com sucesso.");
+    toast.success("Alterações salvas com sucesso.");
     void loadOrder();
   }
 
@@ -238,6 +399,7 @@ function OrderDetailPage() {
               {formatRelativeDate(order.created_at)}
             </p>
           </header>
+          <StatusStrip order={order} />
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,0.8fr)]">
             <div className="space-y-5">
               <TimelineCard order={order} history={history} />
@@ -245,6 +407,7 @@ function OrderDetailPage() {
             </div>
             <div className="space-y-5">
               <BuyerCard order={order} />
+              <DeliveryCard order={order} />
               <PaymentCard order={order} />
               <ValueBreakdown order={order} feeSettings={feeSettings} currentCosts={currentCosts} />
               <TrafficCard />
@@ -257,6 +420,22 @@ function OrderDetailPage() {
             setCarrier={setTrackingCarrier}
             tracking={trackingCode}
             setTracking={setTrackingCode}
+            trackingUrl={trackingUrl}
+            setTrackingUrl={setTrackingUrl}
+            supplierStatus={supplierStatus}
+            setSupplierStatus={setSupplierStatus}
+            supplierOrderId={supplierOrderId}
+            setSupplierOrderId={setSupplierOrderId}
+            supplierCost={supplierCost}
+            setSupplierCost={setSupplierCost}
+            supplierPaidAt={order.supplier_paid_at ?? null}
+            supplierPaymentStatus={supplierPaymentStatus}
+            setSupplierPaymentStatus={setSupplierPaymentStatus}
+            paymentApproved={order.payment_status === "approved"}
+            supplierProcessed={supplierStatus !== "to_buy"}
+            supplierPaid={supplierPaymentStatus === "paid"}
+            onProcessSupplier={processSupplier}
+            onMarkSupplierPaid={markSupplierPaid}
             note={internalNote}
             setNote={setInternalNote}
             saving={saving}
@@ -265,6 +444,64 @@ function OrderDetailPage() {
         </>
       )}
     </AdminLayout>
+  );
+}
+
+function StatusStrip({ order }: { order: Order }) {
+  const shipped = ["shipping", "shipped", "delivered"].includes(order.fulfillment_status ?? "");
+  const blocks = [
+    {
+      label: "Pagamento do cliente",
+      value: getOrderStatusLabel(order.payment_status),
+      tone:
+        order.payment_status === "approved"
+          ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#047857]"
+          : "border-[#FED7AA] bg-[#FFF7ED] text-[#C2410C]",
+    },
+    {
+      label: "Fulfillment",
+      value:
+        order.payment_status === "approved"
+          ? (order.supplier_status ?? "to_buy") === "to_buy"
+            ? "Pronto para processar"
+            : "Em processamento"
+          : "Aguardando pagamento",
+      tone: "border-[#EDE9FE] bg-[#FAF5FF] text-[#6D28D9]",
+    },
+    {
+      label: "Pedido fornecedor",
+      value: order.supplier_order_id
+        ? order.supplier_order_id
+        : getSupplierStatusLabel(order.supplier_status),
+      tone: "border-[#E5E7EB] bg-[#F9FAFB] text-[#4B5563]",
+    },
+    {
+      label: "Pagamento fornecedor",
+      value: getSupplierPaymentStatusLabel(order.supplier_payment_status),
+      tone:
+        (order.supplier_payment_status ?? "pending") === "paid"
+          ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#047857]"
+          : "border-[#FED7AA] bg-[#FFF7ED] text-[#C2410C]",
+    },
+    {
+      label: "Entrega",
+      value: shipped ? "Enviado" : "Não enviado",
+      tone: shipped
+        ? "border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]"
+        : "border-[#E5E7EB] bg-[#F9FAFB] text-[#4B5563]",
+    },
+  ];
+  return (
+    <div className="mb-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+      {blocks.map((block) => (
+        <div key={block.label} className={`rounded-xl border px-3 py-2.5 ${block.tone}`}>
+          <p className="text-[10px] font-semibold uppercase tracking-wide opacity-70">
+            {block.label}
+          </p>
+          <p className="mt-0.5 truncate text-sm font-semibold">{block.value}</p>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -301,52 +538,79 @@ function TimelineCard({ order, history }: { order: Order; history: OrderHistoryE
 function ItemsCard({ order }: { order: Order }) {
   const items = order.order_items ?? [];
   const count = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+  const bumpItems = items.filter((item) => item.source === "order_bump" || item.order_bump_id);
+  const bumpTotal = bumpItems.reduce(
+    (sum, item) => sum + Number(item.line_total ?? item.total_price ?? 0),
+    0,
+  );
   return (
     <Card title="Itens do pedido" aside={`${count} ${count === 1 ? "unidade" : "unidades"}`}>
       <div className="divide-y divide-[#F0ECF2]">
-        {items.map((item) => (
-          <div key={item.id} className="flex min-w-0 gap-3 py-4 first:pt-0 last:pb-0">
-            <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#F7F3F8]">
-              {item.product_image ? (
-                <img
-                  src={resolveProductImageUrl(item.product_image)}
-                  alt={item.product_name}
-                  className="size-full object-cover"
-                />
-              ) : (
-                <Package className="size-6 text-[#A49BAA]" />
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold leading-snug text-[#302938]">
-                {item.product_name}
-              </p>
-              {item.variant_name || item.variant_options ? (
-                <p className="mt-1 text-xs text-[#6E6573]">
-                  {[item.variant_name, formatVariantOptions(item.variant_options)]
-                    .filter(Boolean)
-                    .join(" · ")}
+        {items.map((item) => {
+          const isBump = item.source === "order_bump" || Boolean(item.order_bump_id);
+          const original = Number(item.original_price ?? 0);
+          const unit = Number(item.unit_price ?? 0);
+          const itemDiscount = original > unit ? (original - unit) * Number(item.quantity || 0) : 0;
+          return (
+            <div key={item.id} className="flex min-w-0 gap-3 py-4 first:pt-0 last:pb-0">
+              <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#F7F3F8]">
+                {item.product_image ? (
+                  <img
+                    src={resolveProductImageUrl(item.product_image)}
+                    alt={item.product_name}
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <Package className="size-6 text-[#A49BAA]" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold leading-snug text-[#302938]">
+                  {item.product_name}
                 </p>
-              ) : null}
-              <p className="mt-1 text-[11px] text-[#9B929F]">
-                SKU {item.sku || "—"} · x{item.quantity}
-              </p>
+                {isBump ? (
+                  <span className="mt-1 inline-block rounded-full bg-[#F3E8FF] px-2 py-0.5 text-[10px] font-bold text-[#6D28D9]">
+                    Order Bump
+                  </span>
+                ) : null}
+                {item.variant_name || item.variant_options ? (
+                  <p className="mt-1 text-xs text-[#6E6573]">
+                    {[item.variant_name, formatVariantOptions(item.variant_options)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                ) : null}
+                <p className="mt-1 text-[11px] text-[#9B929F]">
+                  SKU {item.sku || "—"} · x{item.quantity}
+                </p>
+                {itemDiscount > 0 ? (
+                  <p className="mt-1 text-[11px] font-medium text-[#16A34A]">
+                    Desconto no item: - {formatCurrencyBRL(itemDiscount)}
+                  </p>
+                ) : null}
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="font-mono text-sm font-semibold text-[#302938]">
+                  {formatCurrencyBRL(item.line_total ?? item.total_price)}
+                </p>
+                <p className="mt-1 text-[11px] text-[#9B929F]">
+                  {formatCurrencyBRL(item.unit_price)} un.
+                </p>
+              </div>
             </div>
-            <div className="shrink-0 text-right">
-              <p className="font-mono text-sm font-semibold text-[#302938]">
-                {formatCurrencyBRL(item.line_total ?? item.total_price)}
-              </p>
-              <p className="mt-1 text-[11px] text-[#9B929F]">
-                {formatCurrencyBRL(item.unit_price)} un.
-              </p>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <div className="mt-5 space-y-2 border-t border-[#EEEAF1] pt-4 text-sm">
         <MoneyLine label="Subtotal dos itens" value={formatCurrencyBRL(order.subtotal)} />
         {Number(order.discount) > 0 ? (
           <MoneyLine label="Desconto" value={`- ${formatCurrencyBRL(order.discount)}`} />
+        ) : null}
+        {bumpItems.length ? (
+          <MoneyLine
+            label={`Order bumps (${bumpItems.length})`}
+            value={formatCurrencyBRL(bumpTotal)}
+          />
         ) : null}
         <MoneyLine
           label="Frete"
@@ -367,13 +631,14 @@ function formatVariantOptions(options: Record<string, unknown> | null): string {
 
 function BuyerCard({ order }: { order: Order }) {
   const [copied, setCopied] = useState<string | null>(null);
+  const [cpfVisible, setCpfVisible] = useState(false);
   async function copy(label: string, value: string) {
     if (!value) return;
     await navigator.clipboard.writeText(value);
     setCopied(label);
     window.setTimeout(() => setCopied(null), 1400);
   }
-  const address = addressLines(order.shipping_address);
+  const cpfDigits = String(order.cpf ?? "").replace(/\D/g, "");
   return (
     <Card title="Comprador">
       <div className="flex items-start gap-3">
@@ -395,33 +660,156 @@ function BuyerCard({ order }: { order: Order }) {
             copied={copied}
             onCopy={() => void copy("e-mail", order.email)}
           />
+          <div className="flex min-w-0 items-center gap-2 py-1.5">
+            <span className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate font-mono text-sm text-[#655D6B]">
+              {cpfDigits
+                ? cpfVisible
+                  ? formatCpf(cpfDigits)
+                  : maskCpf(cpfDigits)
+                : "Não informado"}
+            </span>
+            {cpfDigits ? (
+              <button
+                type="button"
+                onClick={() => setCpfVisible((visible) => !visible)}
+                aria-label={cpfVisible ? "Ocultar CPF" : "Revelar CPF"}
+                className="inline-flex shrink-0 items-center rounded-md border border-[#E8E2EA] px-2 py-1 text-[10px] font-medium text-[#6E6573] hover:bg-[#FAF7FC]"
+              >
+                {cpfVisible ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
+              </button>
+            ) : null}
+            <CopyButton copied={copied === "cpf"} onClick={() => void copy("cpf", cpfDigits)} />
+          </div>
           <CopyRow
             icon={Phone}
-            value={order.phone || "Não informado"}
+            value={order.phone ? formatPhoneBR(order.phone) : "Não informado"}
             label="telefone"
             copied={copied}
-            onCopy={() => void copy("telefone", order.phone || "")}
+            onCopy={() => void copy("telefone", String(order.phone ?? "").replace(/\D/g, ""))}
           />
         </div>
-      </div>
-      <div className="mt-4 flex gap-2 border-t border-[#F0ECF2] pt-4 text-sm text-[#655D6B]">
-        <MapPin className="mt-0.5 size-4 shrink-0 text-[#9B929F]" />
-        <div className="min-w-0 flex-1">
-          {address.length ? (
-            address.map((line) => <p key={line}>{line}</p>)
-          ) : (
-            <p>Endereço não informado</p>
-          )}
-        </div>
-        {address.length ? (
-          <CopyButton
-            copied={copied === "endereço"}
-            onClick={() => void copy("endereço", address.join(", "))}
-          />
-        ) : null}
       </div>
       <p className="mt-4 text-[11px] text-[#9B929F]">ID interno: {order.customer_id || "—"}</p>
     </Card>
+  );
+}
+
+function DeliveryCard({ order }: { order: Order }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  async function copy(label: string, value: string) {
+    if (!value) return;
+    await navigator.clipboard.writeText(value);
+    setCopied(label);
+    window.setTimeout(() => setCopied(null), 1400);
+  }
+  const address = parseShippingAddress(order.shipping_address);
+  const cityUf = [address.city, address.state].filter(Boolean).join(" / ");
+  const fullAddressText = buildFullAddressText(order.shipping_address, order.full_name);
+  const supplierText = buildSupplierCopyText(order);
+  return (
+    <Card title="Dados de entrega">
+      <div className="space-y-1">
+        <FieldRow
+          label="Destinatário"
+          value={address.recipient || order.full_name || "Não informado"}
+          copied={copied === "destinatário"}
+          onCopy={() => void copy("destinatário", address.recipient || order.full_name || "")}
+        />
+        <FieldRow
+          label="CEP"
+          value={address.zipCode ? formatCep(address.zipCode) : "Não informado"}
+          copied={copied === "cep"}
+          onCopy={() =>
+            void copy("cep", String(address.zipCode).replace(/\D/g, "") || address.zipCode)
+          }
+        />
+        <FieldRow
+          label="Endereço"
+          value={address.street || "Não informado"}
+          copied={copied === "endereço"}
+          onCopy={() => void copy("endereço", address.street)}
+        />
+        <FieldRow
+          label="Número"
+          value={address.number || "Não informado"}
+          copied={copied === "número"}
+          onCopy={() => void copy("número", address.number)}
+        />
+        <FieldRow
+          label="Complemento"
+          value={address.complement || "—"}
+          copied={copied === "complemento"}
+          onCopy={() => void copy("complemento", address.complement)}
+        />
+        <FieldRow
+          label="Bairro"
+          value={address.district || "Não informado"}
+          copied={copied === "bairro"}
+          onCopy={() => void copy("bairro", address.district)}
+        />
+        <FieldRow
+          label="Cidade / UF"
+          value={cityUf || "Não informado"}
+          copied={copied === "cidade"}
+          onCopy={() => void copy("cidade", cityUf)}
+        />
+        <div className="flex min-w-0 items-center justify-between gap-2 py-1.5">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#9B929F]">País</p>
+            <p className="truncate text-sm text-[#655D6B]">Brasil</p>
+          </div>
+        </div>
+      </div>
+      <div className="mt-3 space-y-2 border-t border-[#F0ECF2] pt-3">
+        <button
+          type="button"
+          onClick={() => void copy("endereço completo", fullAddressText)}
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#E8E2EA] bg-white px-3 py-2 text-xs font-semibold text-[#514957] transition-colors hover:bg-[#FAF7FC]"
+        >
+          {copied === "endereço completo" ? (
+            <Check className="size-3.5 text-[#16A34A]" />
+          ) : (
+            <Clipboard className="size-3.5" />
+          )}
+          {copied === "endereço completo" ? "Copiado" : "Copiar endereço completo"}
+        </button>
+        <button
+          type="button"
+          onClick={() => void copy("fornecedor", supplierText)}
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1D1921] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#302938]"
+        >
+          {copied === "fornecedor" ? (
+            <Check className="size-3.5" />
+          ) : (
+            <Clipboard className="size-3.5" />
+          )}
+          {copied === "fornecedor" ? "Copiado" : "Copiar dados para fornecedor"}
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+function FieldRow({
+  label,
+  value,
+  copied,
+  onCopy,
+}: {
+  label: string;
+  value: string;
+  copied: boolean;
+  onCopy: () => void;
+}) {
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-2 py-1.5">
+      <div className="min-w-0 flex-1">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-[#9B929F]">{label}</p>
+        <p className="truncate text-sm text-[#655D6B]">{value}</p>
+      </div>
+      <CopyButton copied={copied} onClick={onCopy} />
+    </div>
   );
 }
 
@@ -484,6 +872,8 @@ function PaymentCard({ order }: { order: Order }) {
         </div>
       </div>
       <div className="mt-4 space-y-2 text-xs">
+        <MoneyLine label="Valor pago" value={formatCurrencyBRL(order.total)} />
+        {order.coupon_code ? <MoneyLine label="Cupom" value={order.coupon_code} /> : null}
         {order.mercado_pago_payment_id ? (
           <MoneyLine label="Payment ID" value={order.mercado_pago_payment_id} />
         ) : null}
@@ -614,6 +1004,22 @@ function ManagementCard({
   setCarrier,
   tracking,
   setTracking,
+  trackingUrl,
+  setTrackingUrl,
+  supplierStatus,
+  setSupplierStatus,
+  supplierOrderId,
+  setSupplierOrderId,
+  supplierCost,
+  setSupplierCost,
+  supplierPaidAt,
+  supplierPaymentStatus,
+  setSupplierPaymentStatus,
+  paymentApproved,
+  supplierProcessed,
+  supplierPaid,
+  onProcessSupplier,
+  onMarkSupplierPaid,
   note,
   setNote,
   saving,
@@ -625,14 +1031,88 @@ function ManagementCard({
   setCarrier: (value: string) => void;
   tracking: string;
   setTracking: (value: string) => void;
+  trackingUrl: string;
+  setTrackingUrl: (value: string) => void;
+  supplierStatus: string;
+  setSupplierStatus: (value: string) => void;
+  supplierOrderId: string;
+  setSupplierOrderId: (value: string) => void;
+  supplierCost: string;
+  setSupplierCost: (value: string) => void;
+  supplierPaidAt: string | null;
+  supplierPaymentStatus: string;
+  setSupplierPaymentStatus: (value: string) => void;
+  paymentApproved: boolean;
+  supplierProcessed: boolean;
+  supplierPaid: boolean;
+  onProcessSupplier: () => void;
+  onMarkSupplierPaid: () => void;
   note: string;
   setNote: (value: string) => void;
   saving: boolean;
   onSave: () => void;
 }) {
+  async function copyTracking() {
+    if (!tracking.trim()) return;
+    await navigator.clipboard.writeText(tracking.trim());
+    toast.success("Código de rastreio copiado.");
+  }
   return (
-    <Card title="Gerenciamento da entrega" className="mt-5">
+    <Card
+      title="Fulfillment / Dropshipping"
+      aside={getSupplierStatusLabel(supplierStatus)}
+      className="mt-5"
+    >
+      <div className="mb-4 space-y-2 rounded-xl bg-[#FAF8FC] p-3 text-xs leading-relaxed text-[#655D6B]">
+        {!paymentApproved ? (
+          <p>Aguardando aprovação do pagamento do cliente para liberar o processamento.</p>
+        ) : !supplierProcessed ? (
+          <p>
+            Pagamento aprovado. Compre no site do fornecedor, cole o pedido no fornecedor abaixo e
+            clique em “Processar no fornecedor”.
+          </p>
+        ) : !supplierPaid ? (
+          <p>Aguardando pagamento no fornecedor. Marque como pago somente após confirmação real.</p>
+        ) : (
+          <p>
+            Fornecedor pago
+            {supplierPaidAt ? ` em ${new Date(supplierPaidAt).toLocaleString("pt-BR")}` : ""}.
+            Sincronize o rastreio quando o fornecedor enviar.
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Button
+            type="button"
+            disabled={saving || !paymentApproved || supplierProcessed}
+            onClick={onProcessSupplier}
+            className="rounded-xl bg-[#1D1921] text-white hover:bg-[#302938]"
+          >
+            Processar no fornecedor
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving || !supplierProcessed || supplierPaid}
+            onClick={onMarkSupplierPaid}
+          >
+            Marcar fornecedor pago
+          </Button>
+        </div>
+      </div>
       <div className="grid gap-4 md:grid-cols-2">
+        <Field label="Status do fornecedor">
+          <select
+            className="h-10 w-full rounded-xl border border-[#E5DFE8] bg-white px-3 text-sm"
+            value={supplierStatus}
+            onChange={(event) => setSupplierStatus(event.target.value)}
+          >
+            <option value="to_buy">A comprar</option>
+            <option value="purchased">Comprado</option>
+            <option value="supplier_shipped">Enviado pelo fornecedor</option>
+            <option value="delivered">Entregue</option>
+            <option value="cancelled">Cancelado</option>
+          </select>
+        </Field>
         <Field label="Status da entrega">
           <select
             className="h-10 w-full rounded-xl border border-[#E5DFE8] bg-white px-3 text-sm"
@@ -648,6 +1128,33 @@ function ManagementCard({
             <option value="cancelled">Cancelado</option>
           </select>
         </Field>
+        <Field label="Pedido no fornecedor">
+          <Input
+            value={supplierOrderId}
+            onChange={(event) => setSupplierOrderId(event.target.value)}
+            placeholder="ID do pedido no fornecedor"
+          />
+        </Field>
+        <Field label="Custo no fornecedor (R$)">
+          <Input
+            value={supplierCost}
+            onChange={(event) => setSupplierCost(event.target.value)}
+            placeholder="0,00"
+            inputMode="decimal"
+          />
+        </Field>
+        <Field label="Pagamento ao fornecedor">
+          <select
+            className="h-10 w-full rounded-xl border border-[#E5DFE8] bg-white px-3 text-sm"
+            value={supplierPaymentStatus}
+            onChange={(event) => setSupplierPaymentStatus(event.target.value)}
+          >
+            <option value="pending">Aguardando pagamento</option>
+            <option value="paid">Pago</option>
+            <option value="refunded">Reembolsado</option>
+            <option value="cancelled">Cancelado</option>
+          </select>
+        </Field>
         <Field label="Transportadora">
           <select
             className="h-10 w-full rounded-xl border border-[#E5DFE8] bg-white px-3 text-sm"
@@ -660,12 +1167,27 @@ function ManagementCard({
             <option value="other">Outra</option>
           </select>
         </Field>
+        <Field label="Código de rastreio">
+          <div className="flex gap-2">
+            <Input
+              value={tracking}
+              onChange={(event) => setTracking(event.target.value)}
+              placeholder="Opcional"
+            />
+            {tracking.trim() ? (
+              <Button type="button" variant="outline" onClick={() => void copyTracking()}>
+                Copiar
+              </Button>
+            ) : null}
+          </div>
+        </Field>
       </div>
-      <Field label="Código de rastreio" className="mt-4">
+      <Field label="URL de rastreamento" className="mt-4">
         <Input
-          value={tracking}
-          onChange={(event) => setTracking(event.target.value)}
-          placeholder="Opcional"
+          value={trackingUrl}
+          onChange={(event) => setTrackingUrl(event.target.value)}
+          placeholder="https://..."
+          inputMode="url"
         />
       </Field>
       <Field label="Observação interna" className="mt-4">

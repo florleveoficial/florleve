@@ -40,7 +40,7 @@ export function ProductCard({
   return (
     <article
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-[1.125rem] border border-[#EDE9FE] bg-white shadow-[0_4px_18px_rgba(40,35,46,0.04)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_14px_28px_rgba(109,40,217,0.12),0_4px_12px_rgba(40,35,46,0.04)]",
+        "group relative flex flex-col overflow-hidden rounded-[1.125rem] !border-0 !bg-white !shadow-none transition-all duration-200 hover:-translate-y-1 hover:!shadow-none",
         recommended && "recommended-product-card",
       )}
     >
@@ -60,7 +60,7 @@ export function ProductCard({
             loading={priority ? "eager" : "lazy"}
             fetchPriority={priority ? "high" : "auto"}
             className={cn(
-              "!bg-white border-0 transition-transform duration-300 group-hover:scale-[1.02]",
+              "!border-0 !bg-white !bg-none transition-transform duration-300 group-hover:scale-[1.02]",
               recommended && "recommended-product-image",
             )}
           />

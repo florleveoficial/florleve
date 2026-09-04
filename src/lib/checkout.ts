@@ -87,6 +87,9 @@ export function resolveVariant(product: Product, line: CartLine): ProductVariant
 }
 
 export function resolveUnitPrice(item: ResolvedItem): number {
+  if (item.line.orderBumpPrice != null && item.line.orderBumpPrice >= 0) {
+    return item.line.orderBumpPrice;
+  }
   const variantPrice = item.variant?.price;
   if (item.variant && variantPrice != null && variantPrice > 0) return variantPrice;
   if (item.line.variantPrice != null && item.line.variantPrice > 0) return item.line.variantPrice;
@@ -394,7 +397,7 @@ export type CheckoutDraft = {
   coupon: string;
   cepStatus: "idle" | "loading" | "found" | "not_found" | "unavailable" | "manual";
   cepData: ShippingAddressData | null;
-  paymentMethod: "pix" | "card" | "boleto";
+  paymentMethod: "pix" | "card" | "boleto" | null;
   cart: CartLine[];
 };
 
@@ -540,7 +543,9 @@ export function readCheckoutDraft(): CheckoutDraft | null {
           ? "card"
           : draft.paymentMethod === "boleto"
             ? "boleto"
-            : "pix",
+            : draft.paymentMethod === "pix"
+              ? "pix"
+              : null,
       cart: draft.cart,
     };
   } catch {

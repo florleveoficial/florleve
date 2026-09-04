@@ -158,6 +158,23 @@ serve(async (req) => {
       return new Response("Order not found", { status: 404, headers: corsHeaders });
     }
 
+    // Audit log (best-effort: never breaks payment processing).
+    try {
+      await supabase.from("webhook_events").upsert(
+        {
+          provider: "mercado_pago",
+          event_id: `${paymentId}:${payment.status}`,
+          event_type: notification.type ?? "payment",
+          order_id: externalReference,
+          payment_id: paymentId.toString(),
+          status: "received",
+        },
+        { onConflict: "provider,event_id" },
+      );
+    } catch (logError) {
+      console.error("Webhook event log failed:", logError);
+    }
+
     // Idempotency: only update if status actually changes
     if (
       order.payment_status === paymentStatus &&
@@ -217,6 +234,16 @@ serve(async (req) => {
       fulfillmentStatus: order.fulfillment_status,
       changed: Boolean(updatedOrder),
     });
+
+    try {
+      await supabase
+        .from("webhook_events")
+        .update({ status: "processed" })
+        .eq("provider", "mercado_pago")
+        .eq("event_id", `${paymentId}:${payment.status}`);
+    } catch (logError) {
+      console.error("Webhook event status update failed:", logError);
+    }
 
     return new Response("OK", { status: 200, headers: corsHeaders });
   } catch (error) {

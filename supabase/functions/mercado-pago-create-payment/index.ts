@@ -11,6 +11,7 @@ interface CartItemInput {
   productId: string;
   variantId?: string | null;
   quantity: number;
+  orderBumpId?: string | null;
 }
 
 interface CreatePaymentRequest {
@@ -268,11 +269,32 @@ serve(async (req) => {
     const validatedItems = [];
 
     for (const item of items) {
-      const { product, variant, unitPrice, availableStock } = await fetchProductDetails(
-        supabase,
-        item.productId,
-        item.variantId,
-      );
+      const {
+        product,
+        variant,
+        unitPrice: catalogPrice,
+        availableStock,
+      } = await fetchProductDetails(supabase, item.productId, item.variantId);
+      let unitPrice = catalogPrice;
+      if (item.orderBumpId) {
+        const { data: bump, error: bumpError } = await supabase
+          .from("order_bumps")
+          .select("id, product_id, sale_price, active, payment_methods")
+          .eq("id", item.orderBumpId)
+          .eq("active", true)
+          .maybeSingle();
+        const selectedPaymentMethod = paymentMethod === "credit_card" ? "card" : paymentMethod;
+        if (
+          bumpError ||
+          !bump ||
+          bump.product_id !== product.id ||
+          !Array.isArray(bump.payment_methods) ||
+          !bump.payment_methods.includes(selectedPaymentMethod)
+        ) {
+          throw new Error("Oferta adicional inválida ou indisponível.");
+        }
+        unitPrice = Number(bump.sale_price);
+      }
 
       if (item.quantity > availableStock && !product.allow_backorder) {
         throw new Error(`Insufficient stock for ${product.name}. Available: ${availableStock}`);
@@ -303,6 +325,8 @@ serve(async (req) => {
           product.product_images?.[0]?.storage_path ??
           null,
         variantImage: variant?.image_url ?? null,
+        source: item.orderBumpId ? "order_bump" : "regular",
+        orderBumpId: item.orderBumpId ?? null,
       });
     }
 
@@ -450,6 +474,8 @@ serve(async (req) => {
           item.supplierCostUnit == null
             ? null
             : Number((item.supplierCostUnit * item.quantity).toFixed(2)),
+        source: item.source,
+        order_bump_id: item.orderBumpId,
       })),
     );
 

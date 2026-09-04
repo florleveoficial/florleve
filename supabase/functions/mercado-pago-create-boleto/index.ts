@@ -6,7 +6,12 @@ import {
   verifyAuth,
 } from "../_shared/utils.ts";
 
-type ItemInput = { productId: string; variantId?: string | null; quantity: number };
+type ItemInput = {
+  productId: string;
+  variantId?: string | null;
+  quantity: number;
+  orderBumpId?: string | null;
+};
 type CustomerInput = { email: string; cpf: string; name: string; phone: string };
 type ShippingInput = {
   recipient: string;
@@ -107,6 +112,27 @@ serve(async (req) => {
     const idempotencyKey = req.headers.get("x-idempotency-key") || generateIdempotencyKey();
     const supabase = createSupabaseClient();
     const loadedItems = await Promise.all(body.items.map((item) => loadProduct(supabase, item)));
+    await Promise.all(
+      body.items.map(async (item, index) => {
+        if (!item.orderBumpId) return;
+        const { data: bump, error: bumpError } = await supabase
+          .from("order_bumps")
+          .select("id, product_id, sale_price, active, payment_methods")
+          .eq("id", item.orderBumpId)
+          .eq("active", true)
+          .maybeSingle();
+        if (
+          bumpError ||
+          !bump ||
+          bump.product_id !== loadedItems[index].data.id ||
+          !Array.isArray(bump.payment_methods) ||
+          !bump.payment_methods.includes("boleto")
+        ) {
+          throw new Error("Oferta adicional inválida ou indisponível.");
+        }
+        loadedItems[index].unitPrice = Number(bump.sale_price);
+      }),
+    );
     const subtotal = loadedItems.reduce(
       (sum, item, index) => sum + item.unitPrice * body.items[index].quantity,
       0,
@@ -203,6 +229,8 @@ serve(async (req) => {
               ).toFixed(2),
             )
           : null,
+      source: body.items[index].orderBumpId ? "order_bump" : "regular",
+      order_bump_id: body.items[index].orderBumpId ?? null,
     }));
     const { error: itemsError } = await supabase.from("order_items").insert(orderItems);
     if (itemsError) {

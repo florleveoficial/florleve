@@ -914,7 +914,7 @@ function ContaPage() {
   const { user, loading } = useAuth();
 
   return (
-    <div className="container-page py-12">
+    <div className="container-page pt-3 pb-12 md:py-12">
       {loading ? (
         <p className="text-center text-sm text-muted-foreground">Carregando...</p>
       ) : user ? (

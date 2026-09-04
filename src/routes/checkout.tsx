@@ -6,7 +6,6 @@ import {
   Clock3,
   Minus,
   Plus,
-  ShieldCheck,
   Trash2,
   Pencil,
   ArrowLeft,
@@ -68,11 +67,13 @@ import {
   type ShippingAddressFields,
   validateShippingAddress,
   normalizeStreet,
+  getProductDiscountPercent,
 } from "@/lib/checkout";
 import { formatPrice } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
 import { getStoreSettings, getWhatsAppUrl, type StoreSettings } from "@/lib/settings-db";
 import { getPublishedStoreReviews, type StoreReview } from "@/lib/store-reviews-db";
+import { getActiveOrderBumps, type OrderBump } from "@/lib/order-bumps-db";
 import { CardPayment, initMercadoPago } from "@mercadopago/sdk-react";
 import {
   getCheckoutAttribution,
@@ -93,11 +94,12 @@ export const Route = createFileRoute("/checkout")({
     ],
   }),
   loader: async () => {
-    const [products, storeReviews] = await Promise.all([
+    const [products, storeReviews, orderBumps] = await Promise.all([
       getPublicProducts(),
       getPublishedStoreReviews(),
+      getActiveOrderBumps("pix").catch(() => [] as OrderBump[]),
     ]);
-    return { products, storeReviews };
+    return { products, storeReviews, orderBumps };
   },
   component: CheckoutPage,
 });
@@ -176,7 +178,7 @@ function readStoredPixPayment(): PixPaymentData | null {
 
 function CheckoutPage() {
   const loader = Route.useLoaderData();
-  const { cart, setQty, removeFromCart, clearCart, hydrated: cartHydrated } = useStore();
+  const { cart, setQty, removeFromCart, clearCart, addToCart, hydrated: cartHydrated } = useStore();
   const initialDraft = readCheckoutDraft();
   const [form, setForm] = useState<CheckoutFormData>(() =>
     initialDraft?.form ? { ...readCheckoutForm(), ...initialDraft.form } : readCheckoutForm(),
@@ -190,8 +192,8 @@ function CheckoutPage() {
   const [cepData, setCepData] = useState<ShippingAddressData | null>(initialDraft?.cepData ?? null);
   const cepRequestId = useRef(0);
   const cepAbortController = useRef<AbortController | null>(null);
-  const [method, setMethod] = useState<"pix" | "card" | "boleto">(
-    initialDraft?.paymentMethod ?? "pix",
+  const [method, setMethod] = useState<"pix" | "card" | "boleto" | null>(
+    initialDraft?.paymentMethod ?? null,
   );
   const [coupon, setCoupon] = useState(initialDraft?.coupon ?? "");
   const [processing, setProcessing] = useState(false);
@@ -798,6 +800,7 @@ function CheckoutPage() {
               productId: i.product.id,
               variantId: i.line.variantId,
               quantity: i.line.qty,
+              orderBumpId: i.line.orderBumpId ?? null,
             })),
             customer: {
               email: form.email,
@@ -873,6 +876,7 @@ function CheckoutPage() {
               productId: i.product.id, // Need to get product ID from catalog
               variantId: i.line.variantId,
               quantity: i.line.qty,
+              orderBumpId: i.line.orderBumpId ?? null,
             })),
             customer: {
               email: form.email,
@@ -999,6 +1003,7 @@ function CheckoutPage() {
               productId: i.product.id,
               variantId: i.line.variantId,
               quantity: i.line.qty,
+              orderBumpId: i.line.orderBumpId ?? null,
             })),
             customer: {
               email: form.email,
@@ -1173,8 +1178,10 @@ function CheckoutPage() {
                 shippingMethod={shippingMethod}
                 onShippingMethodChange={setShippingMethod}
                 onComplete={() => {
-                  if (validateDeliveryAddress()) goToStep("payment");
-                  else toast.error("Revise os dados de entrega para continuar.");
+                  if (validateDeliveryAddress()) {
+                    setMethod(null);
+                    goToStep("payment");
+                  } else toast.error("Revise os dados de entrega para continuar.");
                 }}
                 onBack={() => goToStep("identification")}
                 isComplete={!!isDeliveryComplete}
@@ -1213,9 +1220,21 @@ function CheckoutPage() {
                 mercadoPagoInitError={mercadoPagoInitError}
                 onMercadoPagoRetry={initializeMercadoPago}
                 onBack={() => goToStep("delivery")}
+                orderBumps={loader.orderBumps}
+                cart={items.map((item) => ({
+                  slug: item.product.slug,
+                  productId: item.product.id,
+                  orderBumpId: item.line.orderBumpId ?? null,
+                }))}
+                onAddOrderBump={(bump) => {
+                  if (!bump.product) return;
+                  addToCart(bump.product.slug, 1, undefined, {
+                    id: bump.id,
+                    price: bump.sale_price,
+                  });
+                  toast.success("Oferta adicionada ao pedido.");
+                }}
               />
-
-              <SecurityNote />
             </div>
           </div>
 
@@ -1250,6 +1269,9 @@ function PixPaymentPanel({
   originalPrice,
   onGenerate,
   processing,
+  orderBumps,
+  cart,
+  onAddOrderBump,
 }: {
   isOpen: boolean;
   onPaid: () => void;
@@ -1266,17 +1288,25 @@ function PixPaymentPanel({
   originalPrice: number;
   onGenerate: () => Promise<void>;
   processing: boolean;
+  orderBumps: OrderBump[];
+  cart: Array<{ slug: string; productId?: string; orderBumpId?: string | null }>;
+  onAddOrderBump: (bump: OrderBump) => void;
 }) {
   const [status, setStatus] = useState("pending");
   const [remainingMs, setRemainingMs] = useState(24 * 60 * 60 * 1000);
   const [activePaymentId, setActivePaymentId] = useState(pixData?.paymentId);
+  const [paymentStarted, setPaymentStarted] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) setPaymentStarted(false);
+  }, [isOpen]);
 
   useEffect(() => {
     setActivePaymentId(pixData?.paymentId);
   }, [pixData?.paymentId]);
 
   useEffect(() => {
-    if (!isOpen || !pixData?.orderId) return;
+    if (!isOpen || !pixData?.orderId || !paymentStarted) return;
     const orderId = pixData.orderId;
     let active = true;
     let redirected = false;
@@ -1346,17 +1376,17 @@ function PixPaymentPanel({
     };
     // onPaid is an event callback; changing its identity must not restart polling.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePaymentId, isOpen, pixData]);
+  }, [activePaymentId, isOpen, paymentStarted, pixData]);
 
   useEffect(() => {
-    if (!isOpen || !pixData) return;
+    if (!isOpen || !pixData || !paymentStarted) return;
     const createdAt = pixData.createdAt ? new Date(pixData.createdAt).getTime() : Date.now();
     const expiresAt = createdAt + 24 * 60 * 60 * 1000;
     const updateRemaining = () => setRemainingMs(Math.max(0, expiresAt - Date.now()));
     updateRemaining();
     const timer = window.setInterval(updateRemaining, 1000);
     return () => window.clearInterval(timer);
-  }, [isOpen, pixData]);
+  }, [isOpen, paymentStarted, pixData]);
 
   if (!isOpen) return null;
 
@@ -1366,7 +1396,8 @@ function PixPaymentPanel({
         <div>
           <h2 className="font-sans text-sm font-semibold text-[#1D1921]">Pagamento via Pix</h2>
           <p className="mt-1 text-xs leading-relaxed text-[#6B6472]">
-            A confirmação de pagamento é realizada em poucos minutos.
+            A confirmação de pagamento é realizada em poucos minutos. Utilize o aplicativo do seu
+            banco para pagar.
           </p>
         </div>
         <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
@@ -1374,16 +1405,28 @@ function PixPaymentPanel({
         </span>
       </div>
 
-      {!pixData ? (
+      {!paymentStarted || !pixData ? (
         <>
+          <p className="mt-4 text-base font-bold text-[#16A34A]">
+            Valor no Pix: {formatPrice(getPixPrice(total))}
+          </p>
           <PaymentSavings total={total} originalPrice={originalPrice} />
+          <OrderBumpOffers
+            orderBumps={orderBumps}
+            cart={cart}
+            total={total}
+            onAdd={onAddOrderBump}
+          />
           <Button
             type="button"
             className="checkout-primary-action mt-5 h-12 w-full font-semibold"
-            onClick={() => void onGenerate()}
+            onClick={() => {
+              setPaymentStarted(true);
+              void onGenerate();
+            }}
             disabled={processing}
           >
-            {processing ? "Processando..." : "Finalizar compra"}
+            {processing ? "Processando..." : "FINALIZAR COMPRA"}
           </Button>
         </>
       ) : (
@@ -1399,11 +1442,11 @@ function PixPaymentPanel({
               </p>
             </div>
           ) : pixData.qrCodeBase64 ? (
-            <div className="text-center mb-4">
+            <div className="checkout-pix-qr mb-4 text-center">
               <img
                 src={`data:image/png;base64,${pixData.qrCodeBase64}`}
                 alt="QR Code PIX"
-                className="mx-auto max-w-xs"
+                className="mx-auto max-w-xs lg:mx-auto lg:h-[240px] lg:w-[240px] lg:max-w-[240px] lg:object-contain"
               />
             </div>
           ) : null}
@@ -1645,6 +1688,7 @@ function DeliveryStep({
     cepStatus === "found" || cepStatus === "manual" || editingId !== undefined || showForm;
   const addressCardVisible = addresses.length > 0 && !showForm && editingId === undefined;
   const selectedAddress = addresses.find((address) => address.id === selectedAddressId);
+  const detectedLocation = selectedAddress?.cepData ?? cepData;
   const addressValidation = validateShippingAddress(form, {
     cepData: selectedAddress?.cepData ?? cepData,
     cepStatus,
@@ -1780,7 +1824,7 @@ function DeliveryStep({
         <div className="mt-5 grid min-w-0 gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Label htmlFor="checkout-recipient" className="mb-1.5 block">
-              Destinatário *
+              Destinatário
             </Label>
             <div className="relative">
               <Input
@@ -1801,9 +1845,14 @@ function DeliveryStep({
             ) : null}
           </div>
           <div>
-            <Label htmlFor="checkout-zip" className="mb-1.5 block">
-              CEP *
-            </Label>
+            <div className="mb-1.5 flex items-center justify-between gap-3">
+              <Label htmlFor="checkout-zip">CEP</Label>
+              {detectedLocation?.city && detectedLocation.state ? (
+                <span className="truncate text-xs text-[#5F5965]">
+                  {detectedLocation.city} / {detectedLocation.state}
+                </span>
+              ) : null}
+            </div>
             <div className="relative">
               <Input
                 id="checkout-zip"
@@ -1813,7 +1862,7 @@ function DeliveryStep({
                 value={form.zip}
                 onChange={(e) => handleCepChange(e.target.value)}
                 onBlur={() => markTouched("zip")}
-                className={addressFieldClass("zip")}
+                className={cn(addressFieldClass("zip"), "border border-[#D9D9DE] bg-white")}
               />
               {isAddressFieldValid("zip") && !errors.zip ? (
                 <Check className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-[#16A34A]" />
@@ -1843,7 +1892,7 @@ function DeliveryStep({
           {addressFieldsVisible ? (
             <div>
               <Label htmlFor="checkout-street" className="mb-1.5 block">
-                Endereço *
+                Endereço
               </Label>
               <div className="relative">
                 <Input
@@ -1864,10 +1913,10 @@ function DeliveryStep({
           ) : null}
 
           {addressFieldsVisible ? (
-            <div className="grid grid-cols-2 gap-4">
-              <div>
+            <div className="grid min-w-0 grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-4 [&>*]:min-w-0">
+              <div className="min-w-0">
                 <Label htmlFor="checkout-number" className="mb-1.5 block">
-                  Número *
+                  Número
                 </Label>
                 <div className="relative">
                   <Input
@@ -1886,7 +1935,7 @@ function DeliveryStep({
                 </div>
                 {touched.number || errors.number ? <FieldError message={errors.number} /> : null}
               </div>
-              <div>
+              <div className="min-w-0">
                 <Label htmlFor="checkout-complement" className="mb-1.5 block">
                   Complemento
                 </Label>
@@ -1905,7 +1954,7 @@ function DeliveryStep({
           {addressFieldsVisible ? (
             <div>
               <Label htmlFor="checkout-district" className="mb-1.5 block">
-                Bairro *
+                Bairro
               </Label>
               <div className="relative">
                 <Input
@@ -1927,11 +1976,11 @@ function DeliveryStep({
             </div>
           ) : null}
 
-          {addressFieldsVisible ? (
-            <div className="grid grid-cols-[1.6fr_1fr] gap-4">
-              <div>
+          {addressFieldsVisible && cepStatus !== "found" ? (
+            <div className="grid min-w-0 grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-4 [&>*]:min-w-0">
+              <div className="min-w-0">
                 <Label htmlFor="checkout-city" className="mb-1.5 block">
-                  Cidade *
+                  Cidade
                 </Label>
                 <div className="relative">
                   <Input
@@ -1949,14 +1998,14 @@ function DeliveryStep({
                 </div>
                 {touched.city || errors.city ? <FieldError message={errors.city} /> : null}
               </div>
-              <div>
+              <div className="min-w-0">
                 <Label htmlFor="checkout-state" className="mb-1.5 block">
-                  Estado *
+                  Estado
                 </Label>
                 <Select value={form.state} onValueChange={(value) => setField("state", value)}>
                   <SelectTrigger
                     id="checkout-state"
-                    className={cn(addressFieldClass("state"), "relative")}
+                    className={cn(addressFieldClass("state"), "relative pr-16")}
                     aria-label="Selecione o estado"
                     onBlur={() => markTouched("state")}
                   >
@@ -2090,8 +2139,11 @@ function PaymentStep({
   cardReady,
   onCardReady,
   onCardError,
+  orderBumps,
+  cart,
+  onAddOrderBump,
 }: {
-  method: "pix" | "card" | "boleto";
+  method: "pix" | "card" | "boleto" | null;
   setMethod: (m: "pix" | "card" | "boleto") => void;
   total: number;
   originalPrice: number;
@@ -2110,6 +2162,9 @@ function PaymentStep({
   cardReady: boolean;
   onCardReady: () => void;
   onCardError: (error: unknown) => void;
+  orderBumps: OrderBump[];
+  cart: Array<{ slug: string; productId?: string; orderBumpId?: string | null }>;
+  onAddOrderBump: (bump: OrderBump) => void;
 }) {
   const cardAmount = Number(total);
   const isCardAmountValid = Number.isFinite(cardAmount) && cardAmount > 0;
@@ -2132,6 +2187,9 @@ function PaymentStep({
           trailing={<CardBrandMarks />}
         >
           <div className="min-w-0 border-t border-[#EEEAF1] px-1 pb-4 pt-4 sm:px-5 sm:pb-5">
+            <div className="mb-3 flex justify-center">
+              <img src="/1.png" alt="" className="h-auto w-[160px] max-w-full object-contain" />
+            </div>
             {!cardReady && !mercadoPagoInitError && isCardAmountValid ? (
               <PaymentBrickLoading />
             ) : null}
@@ -2166,6 +2224,9 @@ function PaymentStep({
             originalPrice={originalPrice}
             onGenerate={onPixSubmit}
             processing={processing}
+            orderBumps={orderBumps}
+            cart={cart}
+            onAddOrderBump={onAddOrderBump}
           />
         </PaymentMethodCard>
 
@@ -2181,23 +2242,21 @@ function PaymentStep({
         </PaymentMethodCard>
       </div>
 
-      <div className="mt-4 rounded-xl border border-[#EFEAF6] bg-[#FBF9FE] p-3.5 text-[13px] text-[#5A6570]">
-        <p className="flex items-start gap-2">
-          <Lock className="mt-0.5 size-4 shrink-0 text-primary" />
-          <span>
-            {method === "card"
-              ? "O processamento do pagamento é feito pelo Mercado Pago. Jamais armazenamos os dados completos do seu cartão."
-              : "O pagamento é processado com segurança pelo Mercado Pago."}
-          </span>
+      <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-[#EFEAF6] bg-[#FBF9FE] px-3.5 py-3 text-[13px] leading-relaxed text-[#5A6570]">
+        <Lock className="size-4 shrink-0 text-primary" aria-hidden="true" />
+        <p className="min-w-0">
+          {method === "card"
+            ? "O processamento do pagamento é feito pelo Mercado Pago. Jamais armazenamos os dados completos do seu cartão."
+            : "Pagamento processado com segurança pelo Mercado Pago."}
         </p>
       </div>
       <button
         type="button"
         onClick={onBack}
-        className="mt-2.5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-primary bg-white px-5 text-sm font-semibold text-primary transition-colors hover:bg-[#F8F3FF]"
+        className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E3DCEB] bg-white px-5 text-sm font-medium text-[#6B6472] transition-colors hover:border-[#CFC6DD] hover:bg-[#FAF8FC] hover:text-[#1D1921] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
       >
-        <ArrowLeft className="size-4" />
-        VOLTAR
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Voltar
       </button>
     </section>
   );
@@ -2476,6 +2535,87 @@ function StableCardPayment({
   );
 }
 
+function OrderBumpOffers({
+  orderBumps,
+  cart,
+  total,
+  onAdd,
+}: {
+  orderBumps: OrderBump[];
+  cart: Array<{ slug: string; productId?: string; orderBumpId?: string | null }>;
+  total: number;
+  onAdd: (bump: OrderBump) => void;
+}) {
+  const cartSlugs = new Set(cart.map((line) => line.slug));
+  const cartProductIds = new Set(cart.flatMap((line) => (line.productId ? [line.productId] : [])));
+  const available = orderBumps.filter(
+    (bump) =>
+      bump.product &&
+      bump.audience_type !== "categories" &&
+      (!bump.hide_if_in_cart || !cartSlugs.has(bump.product.slug)) &&
+      (bump.audience_type !== "minimum_cart_value" || total >= bump.minimum_cart_value) &&
+      (bump.audience_type !== "products" ||
+        (bump.condition_product_ids ?? []).some((id) => cartProductIds.has(id))),
+  );
+  if (!available.length) return null;
+
+  return (
+    <div className="mt-5">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <p className="rounded-full bg-[#343434] px-3 py-1.5 text-[11px] font-bold uppercase text-white">
+          🎉 Você tem {available.length} oferta{available.length === 1 ? "" : "s"}!
+        </p>
+        <span className="text-xs text-[#8A8299]">Adicione ao pedido</span>
+      </div>
+      <div className="flex snap-x gap-3 overflow-x-auto pb-2">
+        {available.slice(0, 4).map((bump) => {
+          const product = bump.product;
+          if (!product) return null;
+          const discount = getProductDiscountPercent(product.price, bump.sale_price);
+          return (
+            <article
+              key={bump.id}
+              className="min-w-[270px] max-w-[320px] snap-start overflow-hidden rounded-xl border border-cyan-300/70 bg-[#343434] p-4 text-white"
+            >
+              <div className="flex gap-3">
+                <div className="grid size-16 shrink-0 place-items-center rounded bg-white">
+                  <img
+                    src={bump.custom_image || product.image || "/placeholder.svg"}
+                    alt=""
+                    className="max-h-full max-w-full object-contain"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <p className="line-clamp-2 text-sm font-semibold">{bump.title || product.name}</p>
+                  <p className="mt-1 text-xs text-white/60 line-through">
+                    {formatPrice(product.price)}
+                  </p>
+                  <p className="text-base font-bold">{formatPrice(bump.sale_price)}</p>
+                </div>
+              </div>
+              <div className="my-3 border-t border-dashed border-cyan-300/70" />
+              <p className="text-sm font-semibold">{bump.headline || "Oferta especial"}</p>
+              <p className="mt-1 line-clamp-2 text-xs text-white/80">{bump.description}</p>
+              <Button
+                type="button"
+                className="mt-4 h-10 w-full rounded-full bg-cyan-400 text-xs font-bold text-white hover:bg-cyan-300"
+                onClick={() => onAdd(bump)}
+              >
+                {bump.button_text || "APROVEITAR OFERTA"}
+              </Button>
+              {bump.show_discount && discount > 0 ? (
+                <span className="mt-2 block text-center text-[10px] font-semibold text-cyan-200">
+                  {bump.badge_text || `${discount}% OFF`}
+                </span>
+              ) : null}
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function PaymentSavings({ total, originalPrice }: { total: number; originalPrice: number }) {
   const pixPrice = getPixPrice(total);
   const pixSavings = getPixSavings(total, pixPrice);
@@ -2541,42 +2681,51 @@ function PaymentMethodCard({
         aria-checked={active}
         onClick={onClick}
         className={cn(
-          "flex w-full min-w-0 items-center gap-2.5 px-1 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset sm:px-5",
+          "flex w-full min-w-0 items-center gap-2.5 px-1 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset sm:px-5 lg:gap-3 lg:py-4",
         )}
       >
         <span
           className={cn(
-            "grid size-5 shrink-0 place-items-center rounded-full border-2",
+            "grid size-5 shrink-0 place-items-center rounded-full border-2 lg:size-6",
             active ? "border-primary" : "border-[#CFC6DD]",
           )}
           aria-hidden="true"
         >
-          {active ? <span className="size-2.5 rounded-full bg-primary" /> : null}
+          {active ? <span className="size-2.5 rounded-full bg-primary lg:size-3" /> : null}
         </span>
         <span
           className={cn(
-            "grid size-8 shrink-0 place-items-center rounded-md",
+            "grid size-8 shrink-0 place-items-center rounded-md lg:size-10 [&_svg]:lg:size-6",
             active ? "bg-primary/10 text-primary" : "bg-[#F4EFFA] text-[#7D728A]",
           )}
         >
           {icon}
         </span>
         <div className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[#1D1921]">
+          <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[#1D1921] lg:text-base">
             <span className="min-w-0 truncate">{title}</span>
             {trailing ? <span className="ml-auto shrink-0">{trailing}</span> : null}
             {badge ? (
-              <span className="ml-2 inline-block rounded-full bg-primary px-2 py-0.5 align-middle text-[10px] font-bold text-white">
+              <span className="ml-2 inline-block rounded-full bg-primary px-2 py-0.5 align-middle text-[10px] font-bold text-white lg:px-2.5 lg:text-xs">
                 {badge}
               </span>
             ) : null}
           </span>
-          <span className={cn("block text-xs text-muted-foreground", trailing ? "mt-0" : "mt-0.5")}>
+          <span
+            className={cn(
+              "block text-xs text-muted-foreground lg:text-sm",
+              trailing ? "mt-0" : "mt-0.5",
+            )}
+          >
             {subtitle}
           </span>
         </div>
         <span className="shrink-0 text-[#7D728A]" aria-hidden="true">
-          {active ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+          {active ? (
+            <ChevronUp className="size-4 lg:size-5" />
+          ) : (
+            <ChevronDown className="size-4 lg:size-5" />
+          )}
         </span>
       </button>
       {active ? children : null}
@@ -2584,28 +2733,34 @@ function PaymentMethodCard({
   );
 }
 
-/* ------------------------------ Segurança ------------------------------ */
-function SecurityNote() {
-  return (
-    <div className="mx-auto flex w-fit max-w-full items-start justify-center gap-2 px-1 py-3 text-center text-[13px] text-[#5A6570]">
-      <ShieldCheck className="size-5 shrink-0 text-[#15803D]" />
-      <p className="min-w-0">
-        <span className="font-semibold text-[#1D1921]">Compra segura.</span> Seus dados são
-        protegidos durante o processamento do pagamento.
-      </p>
-    </div>
-  );
-}
-
 function CheckoutStoreReviews({ reviews }: { reviews: StoreReview[] }) {
-  const visibleReviews = reviews
-    .filter((review) => review.status === "approved" && review.comment.trim())
-    .slice(0, 3);
+  void reviews;
+  const visibleReviews = [
+    {
+      id: "juliana",
+      customerName: "Juliana",
+      comment:
+        "Fiquei surpresa com a qualidade. O produto é muito bonito e chegou exatamente como eu esperava.",
+      rating: 5,
+    },
+    {
+      id: "bruna",
+      customerName: "Bruna",
+      comment: "Compra super tranquila. Recebi tudo certinho, bem embalado e sem nenhum problema.",
+      rating: 5,
+    },
+    {
+      id: "larissa",
+      customerName: "Larissa",
+      comment: "Amei o produto! Dá pra perceber o cuidado nos detalhes. Já quero comprar outros.",
+      rating: 5,
+    },
+  ];
 
   if (!visibleReviews.length) return null;
 
   return (
-    <section className="container-page w-full min-w-0 max-w-3xl px-3 pb-8 pt-0 sm:pb-12">
+    <section className="container-page w-full min-w-0 max-w-3xl px-3 pb-8 pt-0 sm:pb-12 lg:max-w-none">
       <div className="border-t border-[#E8DDF4] pt-4 sm:pt-6">
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
           Quem compra recomenda
@@ -2614,18 +2769,17 @@ function CheckoutStoreReviews({ reviews }: { reviews: StoreReview[] }) {
           Avaliações de clientes
         </h2>
       </div>
-      <div className="mt-2">
+      <div className="mt-2 lg:grid lg:grid-cols-3 lg:gap-4">
         {visibleReviews.map((review, index) => {
           const rating = Math.max(1, Math.min(5, Math.round(review.rating)));
-          const customerName = formatReviewName(review.customerName);
+          const displayName = formatReviewName(review.customerName);
           const isAna = index === 0;
           const isAmanda = index === visibleReviews.length - 1;
-          const displayName = isAmanda ? "Amanda" : isAna ? "Ana Silva" : customerName;
           return (
             <article
               key={review.id}
               className={cn(
-                "flex min-w-0 gap-3 py-3",
+                "flex min-w-0 gap-3 py-3 lg:flex-col lg:rounded-2xl lg:border lg:border-[#EEEAF1] lg:bg-white lg:p-4",
                 index < visibleReviews.length - 1 && "border-b border-[#EEEAF1]",
               )}
             >

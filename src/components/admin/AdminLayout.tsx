@@ -2,12 +2,18 @@ import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
   BarChart3,
+  BadgePercent,
+  Calculator,
   Crown,
+  Download,
+  Factory,
   FolderTree,
   LayoutDashboard,
   Menu,
   MessageCircle,
   Package,
+  Plug,
+  ScrollText,
   Settings,
   ShieldCheck,
   ShoppingBag,
@@ -40,6 +46,7 @@ const navGroups: NavGroup[] = [
     items: [
       { label: "Produtos", href: "/admin/produtos", icon: Package },
       { label: "Categorias", href: "/admin/categorias", icon: FolderTree },
+      { label: "Order Bump", href: "/admin/order-bumps", icon: BadgePercent },
     ],
   },
   {
@@ -49,6 +56,16 @@ const navGroups: NavGroup[] = [
       { label: "Atendimento", href: "/admin/atendimento", icon: MessageCircle },
       { label: "Clientes", href: "/admin/clientes", icon: Users },
       { label: "Cupons", href: "/admin/cupons", icon: Tag },
+    ],
+  },
+  {
+    label: "Dropshipping",
+    items: [
+      { label: "Fornecedores", href: "/admin/fornecedores", icon: Factory },
+      { label: "Importar produto", href: "/admin/importar", icon: Download },
+      { label: "Precificação", href: "/admin/precificacao", icon: Calculator },
+      { label: "Integrações", href: "/admin/integracoes", icon: Plug },
+      { label: "Logs", href: "/admin/logs", icon: ScrollText },
     ],
   },
   {

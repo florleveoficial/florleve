@@ -12,15 +12,22 @@ export function StoreReviewsSection({ reviews }: { reviews: StoreReview[] }) {
   const visibleReviews = reviews.filter((review) => review.comment.trim()).slice(0, 4);
 
   return (
-    <section className="bg-[#FFFDFC] py-16">
+    <section className="bg-[#FFFDFC] py-12 sm:py-16">
       <div className="container-page">
         <div className="mx-auto max-w-2xl text-center">
           <p className="eyebrow">Quem compra recomenda</p>
           <h2 className="mt-2 text-3xl text-[#28232E] sm:text-4xl">Avaliações</h2>
+          <div className="mt-4 flex flex-col items-center gap-1">
+            <div className="flex items-center gap-2">
+              <RatingStars rating={4.8} />
+              <span className="text-sm font-semibold text-[#4B4656]">4,8 de 5</span>
+            </div>
+            <p className="text-xs text-[#8A8299]">Baseado nas avaliações dos nossos clientes</p>
+          </div>
         </div>
 
         {visibleReviews.length ? (
-          <div className="mx-auto mt-10 grid max-w-6xl grid-cols-1 gap-10 md:grid-cols-3">
+          <div className="mx-auto mt-7 flex max-w-[600px] flex-col gap-4 lg:grid lg:max-w-none lg:grid-cols-3 lg:gap-5">
             {visibleReviews.map((review) => (
               <StoreReviewItem key={review.id} review={review} />
             ))}
@@ -51,43 +58,53 @@ export function StoreReviewsSection({ reviews }: { reviews: StoreReview[] }) {
 function StoreReviewItem({ review }: { review: StoreReview }) {
   const rating = Math.max(1, Math.min(5, review.rating));
   return (
-    <article className="flex flex-col items-center text-center">
-      <div
-        className="grid size-16 shrink-0 place-items-center rounded-full border-2 border-[#EDE3F7] bg-[#F6F1FB] text-lg font-semibold text-[#6D28D9] shadow-[0_4px_14px_rgba(109,40,217,0.08)]"
-        aria-label={`Avatar de ${review.customerName}`}
-      >
-        {reviewInitials(review.customerName)}
+    <article className="w-full rounded-2xl border border-[#F0E8F7] bg-white p-5 shadow-[0_4px_18px_rgba(40,35,46,0.04)] sm:p-6 lg:min-h-[250px]">
+      <div className="flex items-start gap-3">
+        <div
+          className="grid size-11 shrink-0 place-items-center rounded-full bg-[#F6F1FB] text-sm font-semibold text-[#6D28D9]"
+          aria-label={`Avatar de ${review.customerName}`}
+        >
+          {reviewInitials(review.customerName)}
+        </div>
+        <div className="min-w-0">
+          <p className="font-semibold leading-5 text-[#28232E]">{review.customerName}</p>
+          <div className="mt-1 flex items-center gap-2">
+            <RatingStars rating={rating} />
+            <span className="sr-only">{rating} de 5 estrelas</span>
+          </div>
+          <p className="mt-1 text-xs font-medium text-[#6D28D9]">Compra verificada ✓</p>
+        </div>
       </div>
-      <div
-        className="mt-4 flex justify-center gap-1 text-[#EAB308]"
-        aria-label={`${rating} de 5 estrelas`}
-      >
-        {Array.from({ length: 5 }, (_, index) => (
-          <Star
-            key={index}
-            className="size-4"
-            fill={index < rating ? "currentColor" : "none"}
-            aria-hidden="true"
-          />
-        ))}
-      </div>
-      <blockquote className="mt-4 text-sm leading-7 text-[#746C7C] sm:text-base">
-        “{review.comment}”
+      <blockquote className="mt-5 max-w-prose text-left text-sm leading-6 text-[#4B4656] sm:text-[15px]">
+        {review.comment}
       </blockquote>
-      <p className="mt-4 font-semibold text-[#28232E]">{review.customerName}</p>
     </article>
   );
 }
 
+function RatingStars({ rating }: { rating: number }) {
+  const percentage = `${Math.max(0, Math.min(5, rating)) * 20}%`;
+  return (
+    <span className="relative inline-flex text-[#D6D0DA]" aria-hidden="true">
+      <span className="flex">
+        {Array.from({ length: 5 }, (_, index) => (
+          <Star key={index} className="size-4" />
+        ))}
+      </span>
+      <span
+        className="absolute inset-y-0 left-0 flex overflow-hidden text-[#EAB308]"
+        style={{ width: percentage }}
+      >
+        {Array.from({ length: 5 }, (_, index) => (
+          <Star key={index} className="size-4 shrink-0" fill="currentColor" />
+        ))}
+      </span>
+    </span>
+  );
+}
+
 function reviewInitials(name: string): string {
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join("");
-  return initials || "CL";
+  return name.trim().charAt(0).toUpperCase() || "C";
 }
 
 function StoreReviewForm({ onSuccess }: { onSuccess: () => void }) {

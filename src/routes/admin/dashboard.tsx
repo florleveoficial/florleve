@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
-import { SalesDashboard } from "@/routes/admin/index";
+import { SalesDashboard } from "@/components/admin/SalesDashboard";
 
 export const Route = createFileRoute("/admin/dashboard")({
   ssr: false,
