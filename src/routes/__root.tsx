@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
+import { SiteBranding } from "@/components/SiteBranding";
 import { Toaster } from "@/components/ui/sonner";
 import { StoreProvider } from "@/lib/store";
 import { AuthProvider } from "@/lib/auth";
@@ -140,6 +141,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <StoreProvider>
+          <SiteBranding />
           <div
             className={`flex min-h-screen flex-col ${pathname.startsWith("/produto/") ? "min-w-0 overflow-x-clip" : ""}`}
           >

@@ -7,12 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { fileToDataUrl } from "@/lib/catalog-db";
+import { uploadBrandingFile } from "@/lib/branding-upload";
 import {
   DEFAULT_SETTINGS,
   getStoreSettings,
   saveStoreSettings,
   type StoreSettings,
 } from "@/lib/settings-db";
+import { notifySettingsChanged } from "@/lib/site-branding";
 import { getErrorMessage, logUnknownError } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/configuracoes")({
@@ -64,28 +66,39 @@ function SettingsPage() {
 
   const set = (patch: Partial<StoreSettings>) => setForm((prev) => ({ ...prev, ...patch }));
 
-  const handleLogoFile = async (file: File) => {
+  // Branding vai para o Supabase Storage (URL pública estável no banco).
+  // Fallback para data-URL local só se o Storage falhar (ex.: bucket ainda
+  // não criado) — o Admin nunca quebra e avisa com toast.
+  const handleBrandingFile = async (file: File, kind: "favicon" | "logo") => {
     setProcessingImages((count) => count + 1);
     try {
-      set({ logo: await fileToDataUrl(file) });
-    } catch (error) {
-      logUnknownError("settings-logo", error);
-      toast.error("Não foi possível carregar o logo.");
+      const publicUrl = await uploadBrandingFile(file, kind);
+      set({ [kind]: publicUrl } as Partial<StoreSettings>);
+    } catch (uploadError) {
+      logUnknownError(`settings-${kind}-upload`, uploadError);
+      try {
+        const fallback = await fileToDataUrl(file);
+        set({ [kind]: fallback } as Partial<StoreSettings>);
+        toast.warning("Storage indisponível: imagem salva incorporada temporariamente.");
+      } catch (error) {
+        logUnknownError(`settings-${kind}`, error);
+        toast.error(
+          kind === "favicon"
+            ? "Não foi possível carregar o favicon."
+            : "Não foi possível carregar o logo.",
+        );
+      }
     } finally {
       setProcessingImages((count) => Math.max(0, count - 1));
     }
   };
 
+  const handleLogoFile = async (file: File) => {
+    await handleBrandingFile(file, "logo");
+  };
+
   const handleFaviconFile = async (file: File) => {
-    setProcessingImages((count) => count + 1);
-    try {
-      set({ favicon: await fileToDataUrl(file) });
-    } catch (error) {
-      logUnknownError("settings-favicon", error);
-      toast.error("Não foi possível carregar o favicon.");
-    } finally {
-      setProcessingImages((count) => Math.max(0, count - 1));
-    }
+    await handleBrandingFile(file, "favicon");
   };
 
   const handleSave = async () => {
@@ -111,6 +124,8 @@ function SettingsPage() {
         paymentFeeDebit: Number(form.paymentFeeDebit ?? 0),
       });
       toast.success("Configurações salvas com sucesso.");
+      // Avisa a loja (mesma SPA) para recarregar o favicon/nome sem reload.
+      notifySettingsChanged();
     } catch (error) {
       logUnknownError("settings-save", error);
       toast.error(getErrorMessage(error));

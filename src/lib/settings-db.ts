@@ -44,6 +44,8 @@ export type StoreSettings = {
   paymentFeeCreditOneTime: number;
   paymentFeeCreditInstallments: number;
   paymentFeeDebit: number;
+  // updated_at da linha (trigger automático): versionamento de cache do favicon.
+  updatedAt: string;
 };
 
 type SettingsRow = {
@@ -60,6 +62,7 @@ type SettingsRow = {
   payment_fee_credit_one_time: number | null;
   payment_fee_credit_installments: number | null;
   payment_fee_debit: number | null;
+  updated_at: string | null;
 };
 
 function mapRow(row: SettingsRow): StoreSettings {
@@ -77,6 +80,7 @@ function mapRow(row: SettingsRow): StoreSettings {
     paymentFeeCreditOneTime: Number(row.payment_fee_credit_one_time ?? 4.98),
     paymentFeeCreditInstallments: Number(row.payment_fee_credit_installments ?? 5.31),
     paymentFeeDebit: Number(row.payment_fee_debit ?? 1.99),
+    updatedAt: typeof row.updated_at === "string" ? row.updated_at : "",
   };
 }
 
@@ -94,6 +98,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   paymentFeeCreditOneTime: 4.98,
   paymentFeeCreditInstallments: 5.31,
   paymentFeeDebit: 1.99,
+  updatedAt: "",
 };
 
 export async function getStoreSettings(): Promise<StoreSettings> {
