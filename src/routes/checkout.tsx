@@ -71,6 +71,11 @@ import {
 } from "@/lib/checkout";
 import { formatPrice } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
+import {
+  normalizeCouponCodeLocal,
+  validateCouponCheckout,
+  type CheckoutCouponItem,
+} from "@/lib/coupons-db";
 import { getStoreSettings, getWhatsAppUrl, type StoreSettings } from "@/lib/settings-db";
 import { getPublishedStoreReviews, type StoreReview } from "@/lib/store-reviews-db";
 import { getActiveOrderBumps, type OrderBump } from "@/lib/order-bumps-db";
@@ -145,6 +150,13 @@ type ShippingMethod = "economic" | "fast";
 const FAST_SHIPPING_COST = 15.32;
 const PIX_PAYMENT_STORAGE_KEY = "florleve.checkout.pix-payment";
 
+// Cupom validado no backend. O desconto exibido vem do servidor e o valor
+// cobrado no Mercado Pago é recalculado do zero pelo backend no pagamento.
+export type AppliedCoupon = {
+  code: string;
+  discountAmount: number;
+};
+
 type PixPaymentData = {
   orderId?: string;
   orderNumber?: string;
@@ -196,6 +208,10 @@ function CheckoutPage() {
     initialDraft?.paymentMethod ?? null,
   );
   const [coupon, setCoupon] = useState(initialDraft?.coupon ?? "");
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(
+    initialDraft?.appliedCoupon ?? null,
+  );
+  const [couponValidating, setCouponValidating] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [pixData, setPixData] = useState<PixPaymentData | null>(() => readStoredPixPayment());
   const [boletoData, setBoletoData] = useState<BoletoPaymentData | null>(null);
@@ -265,8 +281,13 @@ function CheckoutPage() {
   }, [cart, loader.products]);
 
   const summary = useMemo(
-    () => computeSummary(items, shippingMethod === "fast" ? FAST_SHIPPING_COST : 0),
-    [items, shippingMethod],
+    () =>
+      computeSummary(
+        items,
+        shippingMethod === "fast" ? FAST_SHIPPING_COST : 0,
+        appliedCoupon?.discountAmount ?? 0,
+      ),
+    [appliedCoupon, items, shippingMethod],
   );
   const originalPrice = useMemo(
     () =>
@@ -278,6 +299,54 @@ function CheckoutPage() {
     [items],
   );
   const isEmpty = items.length === 0;
+
+  const shippingCostValue = shippingMethod === "fast" ? FAST_SHIPPING_COST : 0;
+
+  const buildCouponItems = useCallback(
+    (): CheckoutCouponItem[] =>
+      items.map((i) => ({
+        productId: i.product.id,
+        variantId: i.line.variantId ?? null,
+        quantity: i.line.qty,
+        orderBumpId: i.line.orderBumpId ?? null,
+      })),
+    [items],
+  );
+
+  const applyCoupon = useCallback(async () => {
+    const code = normalizeCouponCodeLocal(coupon);
+    if (!code) {
+      toast.error("Digite seu cupom.");
+      return;
+    }
+    setCouponValidating(true);
+    try {
+      const result = await validateCouponCheckout(code, buildCouponItems(), shippingCostValue);
+      if (!result.valid) {
+        toast.error(result.message);
+        return;
+      }
+      setAppliedCoupon({ code: result.code, discountAmount: result.discountAmount });
+      setCoupon(result.code);
+      toast.success(`Cupom ${result.code} aplicado com sucesso.`);
+    } catch {
+      toast.error("Não foi possível validar o cupom. Tente novamente.");
+    } finally {
+      setCouponValidating(false);
+    }
+  }, [buildCouponItems, coupon, shippingCostValue]);
+
+  const removeCoupon = useCallback(() => {
+    setAppliedCoupon(null);
+    setCoupon("");
+    toast("Cupom removido.");
+  }, []);
+
+  // Revalida o cupom no backend quando carrinho ou frete mudam (e no refresh,
+  // via draft restaurado): o desconto exibido acompanha o subtotal real.
+  // Falha de rede mantém o cupom; invalidez comprovada remove com aviso.
+  // (Efeito declarado após isHydrated — ver abaixo.)
+  const appliedCouponCode = appliedCoupon?.code ?? null;
 
   const [currentStep, setCurrentStep] = useState<CheckoutStep>(
     initialDraft?.currentStep ?? "identification",
@@ -362,6 +431,7 @@ function CheckoutPage() {
       selectedAddressId,
       shippingMethod,
       coupon,
+      appliedCoupon,
       cepStatus,
       cepData,
       paymentMethod: method,
@@ -369,6 +439,7 @@ function CheckoutPage() {
     });
   }, [
     addresses,
+    appliedCoupon,
     cart,
     cepData,
     cepStatus,
@@ -398,6 +469,41 @@ function CheckoutPage() {
   useEffect(() => {
     if (isHydrated && cartHydrated && isEmpty) clearCheckoutDraft();
   }, [cartHydrated, isEmpty, isHydrated]);
+
+  // Revalida o cupom no backend quando carrinho ou frete mudam (e no refresh,
+  // via draft restaurado): o desconto exibido acompanha o subtotal real.
+  // Falha de rede mantém o cupom; invalidez comprovada remove com aviso.
+  useEffect(() => {
+    if (!isHydrated || !appliedCouponCode || isEmpty) return;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        let result: Awaited<ReturnType<typeof validateCouponCheckout>> | null = null;
+        try {
+          result = await validateCouponCheckout(
+            appliedCouponCode,
+            buildCouponItems(),
+            shippingCostValue,
+          );
+        } catch {
+          return;
+        }
+        if (!result.valid) {
+          setAppliedCoupon(null);
+          toast.error(result.message);
+        } else {
+          const next = { code: result.code, discountAmount: result.discountAmount };
+          setAppliedCoupon((prev) =>
+            prev &&
+            prev.code === next.code &&
+            Math.abs(prev.discountAmount - next.discountAmount) < 0.005
+              ? prev
+              : next,
+          );
+        }
+      })();
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [appliedCouponCode, buildCouponItems, isEmpty, isHydrated, shippingCostValue]);
 
   // Auto-advance steps when complete
   useEffect(() => {
@@ -802,6 +908,11 @@ function CheckoutPage() {
               quantity: i.line.qty,
               orderBumpId: i.line.orderBumpId ?? null,
             })),
+            // Somente identificadores: o servidor recalcula subtotal, valida o
+            // cupom no banco e define o total cobrado no Mercado Pago.
+            couponCode: appliedCoupon?.code ?? null,
+            // O servidor só aceita fretes permitidos (0 ou 15.32).
+            shippingCost: summary.shipping,
             customer: {
               email: form.email,
               cpf: form.cpf,
@@ -818,7 +929,6 @@ function CheckoutPage() {
               city: form.city,
               state: form.state.toUpperCase(),
             },
-            shippingCost: summary.shipping,
           }),
         },
       );
@@ -878,6 +988,11 @@ function CheckoutPage() {
               quantity: i.line.qty,
               orderBumpId: i.line.orderBumpId ?? null,
             })),
+            // Somente identificadores: o servidor recalcula subtotal, valida o
+            // cupom no banco e define o total cobrado no Mercado Pago.
+            couponCode: appliedCoupon?.code ?? null,
+            // O servidor só aceita fretes permitidos (0 ou 15.32).
+            shippingCost: summary.shipping,
             customer: {
               email: form.email,
               cpf: form.cpf,
@@ -1005,6 +1120,11 @@ function CheckoutPage() {
               quantity: i.line.qty,
               orderBumpId: i.line.orderBumpId ?? null,
             })),
+            // Somente identificadores: o servidor recalcula subtotal, valida o
+            // cupom no banco e define o total cobrado no Mercado Pago.
+            couponCode: appliedCoupon?.code ?? null,
+            // O servidor só aceita fretes permitidos (0 ou 15.32).
+            shippingCost: summary.shipping,
             customer: {
               email: form.email,
               cpf: form.cpf,
@@ -1247,6 +1367,10 @@ function CheckoutPage() {
               summary={summary}
               coupon={coupon}
               setCoupon={setCoupon}
+              appliedCoupon={appliedCoupon}
+              couponValidating={couponValidating}
+              onApplyCoupon={() => void applyCoupon()}
+              onRemoveCoupon={removeCoupon}
               shippingReady={!!isDeliveryComplete}
               shippingMethod={shippingMethod}
             />
@@ -2854,6 +2978,10 @@ function SummaryAside({
   summary,
   coupon,
   setCoupon,
+  appliedCoupon,
+  couponValidating,
+  onApplyCoupon,
+  onRemoveCoupon,
   shippingReady,
   shippingMethod,
 }: {
@@ -2863,10 +2991,13 @@ function SummaryAside({
   summary: ReturnType<typeof computeSummary>;
   coupon: string;
   setCoupon: (v: string) => void;
+  appliedCoupon: AppliedCoupon | null;
+  couponValidating: boolean;
+  onApplyCoupon: () => void;
+  onRemoveCoupon: () => void;
   shippingReady: boolean;
   shippingMethod: ShippingMethod | null;
 }) {
-  const [couponApplied, setCouponApplied] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const originalTotal = items.reduce((total, { line, product, variant }) => {
     const unit = resolveUnitPrice({ line, product, variant });
@@ -2876,12 +3007,6 @@ function SummaryAside({
   const currentTotal = summary.total;
   const hasOriginalProductsTotal = originalTotal > summary.subtotal;
   const hasOriginalTotal = originalTotal > currentTotal;
-
-  function applyCoupon() {
-    if (!coupon.trim()) return;
-    // Cupons ainda não possuem backend real no projeto. Não simulamos desconto.
-    toast.info("Cupom não aplicado: a aplicação de cupons ainda não está conectada.");
-  }
 
   return (
     <div className="w-full min-w-0 max-w-full rounded-[15px] border border-[#F0ECF4] bg-white p-4 shadow-[0_5px_20px_rgba(40,35,46,0.05)] sm:p-6 lg:sticky lg:top-6">
@@ -2998,82 +3123,112 @@ function SummaryAside({
               );
             })}
           </ul>
+        </>
+      ) : null}
 
-          {/* Cupom */}
-          <div className="mt-5 border-t border-[#F0ECF4] pt-5">
-            <p className="text-sm font-semibold text-[#28232E]">Tem um cupom?</p>
+      {/* Cupom de desconto — validação no backend, desconto real no total */}
+      <div className="mt-5 border-t border-[#F0ECF4] pt-5">
+        <Label htmlFor="checkout-coupon" className="text-sm font-semibold text-[#28232E]">
+          Cupom de desconto
+        </Label>
+        {appliedCoupon ? (
+          <div className="mt-3 rounded-xl border border-[#B7E4C7] bg-[#ECFDF3] p-3">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#166534]">
+              <Check className="size-4 shrink-0" />
+              Cupom {appliedCoupon.code} aplicado com sucesso.
+            </p>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="text-xs text-[#166534]">
+                Desconto de {formatPrice(summary.discount)} no seu pedido.
+              </span>
+              <button
+                type="button"
+                onClick={onRemoveCoupon}
+                className="shrink-0 rounded-full border border-[#B7E4C7] bg-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-[#166534] transition-colors hover:bg-[#DCFCE7]"
+              >
+                Remover cupom
+              </button>
+            </div>
           </div>
+        ) : (
           <div className="mt-3 flex min-w-0 items-stretch gap-2">
             <Input
+              id="checkout-coupon"
               aria-label="Cupom de desconto"
-              placeholder="Código do cupom"
+              placeholder="Digite seu cupom"
               value={coupon}
-              onChange={(e) => setCoupon(e.target.value)}
-              className="h-10 min-w-0 flex-1 rounded-full border-0 bg-[#F7F4FA] px-4 text-xs shadow-none placeholder:text-[#958BA0] focus-visible:ring-1 focus-visible:ring-primary"
+              onChange={(e) => setCoupon(e.target.value.toUpperCase())}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  onApplyCoupon();
+                }
+              }}
+              className="h-10 min-w-0 flex-1 rounded-full border-0 bg-[#F7F4FA] px-4 text-xs uppercase shadow-none placeholder:normal-case placeholder:text-[#958BA0] focus-visible:ring-1 focus-visible:ring-primary"
             />
             <Button
               type="button"
               className="h-10 shrink-0 rounded-full bg-primary px-4 text-[11px] font-bold uppercase tracking-wide text-white shadow-[0_3px_8px_rgba(124,58,237,0.16)] hover:bg-primary-hover"
-              onClick={applyCoupon}
-              disabled={couponApplied}
+              onClick={onApplyCoupon}
+              disabled={couponValidating || !coupon.trim()}
             >
-              Adicionar
+              {couponValidating ? "Validando..." : "Aplicar"}
             </Button>
           </div>
+        )}
+      </div>
 
-          <dl className="mt-5 space-y-3 rounded-[15px] bg-[#F7F4FA] p-4 text-sm sm:p-5">
-            <div className="flex min-w-0 justify-between gap-3">
-              <dt className="min-w-0 text-xs text-[#655975]">Produtos</dt>
-              <dd className="shrink-0 whitespace-nowrap text-right text-xs font-medium text-[#302938]">
-                {hasOriginalProductsTotal ? (
-                  <span className="block text-[#746C7C] line-through">
-                    {formatPrice(originalTotal)}
-                  </span>
-                ) : null}
-                {formatPrice(summary.subtotal)}
-              </dd>
-            </div>
-            <div className="flex min-w-0 justify-between gap-3 text-primary">
-              <dt className="min-w-0 text-xs">Total no Pix</dt>
-              <dd className="shrink-0 whitespace-nowrap text-right text-xs font-semibold">
-                {formatPrice(getPixPrice(shippingReady ? summary.total : summary.subtotal))}
-              </dd>
-            </div>
-            <div className="flex min-w-0 justify-between gap-3">
-              <dt className="min-w-0 text-xs text-[#655975]">
-                {shippingMethod === "fast" ? "Frete Rápido" : "Frete Econômico"}
-              </dt>
-              <dd className="shrink-0 whitespace-nowrap text-right text-xs font-semibold text-[#15803D]">
-                {summary.shipping === 0 ? FREE_SHIPPING_LABEL : formatPrice(summary.shipping)}
-              </dd>
-            </div>
-            {summary.discount > 0 ? (
-              <div className="flex min-w-0 justify-between gap-3 text-[#15803D]">
-                <dt className="min-w-0 text-xs">Desconto</dt>
-                <dd className="shrink-0 whitespace-nowrap text-right">
-                  - {formatPrice(summary.discount)}
-                </dd>
-              </div>
+      <dl className="mt-5 space-y-3 rounded-[15px] bg-[#F7F4FA] p-4 text-sm sm:p-5">
+        <div className="flex min-w-0 justify-between gap-3">
+          <dt className="min-w-0 text-xs text-[#655975]">Subtotal</dt>
+          <dd className="shrink-0 whitespace-nowrap text-right text-xs font-medium text-[#302938]">
+            {hasOriginalProductsTotal ? (
+              <span className="block text-[#746C7C] line-through">
+                {formatPrice(originalTotal)}
+              </span>
             ) : null}
-            <div className="mt-1 flex min-w-0 justify-between gap-3 border-t border-[#E7E0EF] pt-4 text-base font-bold text-[#1D1921]">
-              <dt className="min-w-0 text-sm">Total</dt>
-              <dd className="shrink-0 text-right">
-                {hasOriginalTotal ? (
-                  <span className="block whitespace-nowrap text-xs font-medium text-[#746C7C] line-through">
-                    {formatPrice(originalTotal)}
-                  </span>
-                ) : null}
-                <span className="block whitespace-nowrap text-xl font-bold tracking-tight text-primary sm:text-2xl">
-                  {formatPrice(currentTotal)}
-                </span>
-                <span className="mt-1 block text-[10px] font-semibold leading-tight text-[#71677D]">
-                  em até 12x no cartão
-                </span>
-              </dd>
-            </div>
-          </dl>
-        </>
-      ) : null}
+            {formatPrice(summary.subtotal)}
+          </dd>
+        </div>
+        {summary.discount > 0 && appliedCoupon ? (
+          <div className="flex min-w-0 justify-between gap-3 text-[#15803D]">
+            <dt className="min-w-0 text-xs font-semibold">Desconto ({appliedCoupon.code})</dt>
+            <dd className="shrink-0 whitespace-nowrap text-right text-xs font-semibold">
+              - {formatPrice(summary.discount)}
+            </dd>
+          </div>
+        ) : null}
+        <div className="flex min-w-0 justify-between gap-3 text-primary">
+          <dt className="min-w-0 text-xs">Total no Pix</dt>
+          <dd className="shrink-0 whitespace-nowrap text-right text-xs font-semibold">
+            {formatPrice(getPixPrice(shippingReady ? summary.total : summary.subtotal))}
+          </dd>
+        </div>
+        <div className="flex min-w-0 justify-between gap-3">
+          <dt className="min-w-0 text-xs text-[#655975]">
+            Frete — {shippingMethod === "fast" ? "Frete Rápido" : "Frete Econômico"}
+          </dt>
+          <dd className="shrink-0 whitespace-nowrap text-right text-xs font-semibold text-[#15803D]">
+            {summary.shipping === 0 ? FREE_SHIPPING_LABEL : formatPrice(summary.shipping)}
+          </dd>
+        </div>
+        <div className="mt-1 flex min-w-0 justify-between gap-3 border-t border-[#E7E0EF] pt-4 text-base font-bold text-[#1D1921]">
+          <dt className="min-w-0 text-sm">Total</dt>
+          <dd className="shrink-0 text-right">
+            {hasOriginalTotal ? (
+              <span className="block whitespace-nowrap text-xs font-medium text-[#746C7C] line-through">
+                {formatPrice(originalTotal)}
+              </span>
+            ) : null}
+            <span className="block whitespace-nowrap text-xl font-bold tracking-tight text-primary sm:text-2xl">
+              {formatPrice(currentTotal)}
+            </span>
+            <span className="mt-1 block text-[10px] font-semibold leading-tight text-[#71677D]">
+              em até 12x no cartão
+            </span>
+          </dd>
+        </div>
+      </dl>
     </div>
   );
 }

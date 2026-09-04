@@ -6,6 +6,14 @@ import {
   verifyAuth,
   generateIdempotencyKey,
 } from "../_shared/utils.ts";
+import {
+  isValidCouponCodeFormat,
+  normalizeCouponCode,
+  normalizeShippingCost,
+  recordCouponUsage,
+  roundCurrency,
+  validateCoupon,
+} from "../_shared/coupons.ts";
 
 interface CartItemInput {
   productId: string;
@@ -37,6 +45,10 @@ interface CreatePaymentRequest {
   paymentMethodId?: string;
   issuerId?: string;
   installments?: number;
+  // Cupom de desconto: somente o código. Valores são recalculados no servidor.
+  couponCode?: string | null;
+  // Frete escolhido no checkout. Somente valores permitidos (0 ou 15.32) são aceitos.
+  shippingCost?: number;
   checkoutSessionId?: string;
   utm_source?: string | null;
   utm_medium?: string | null;
@@ -194,6 +206,8 @@ serve(async (req) => {
       paymentMethodId,
       issuerId,
       installments,
+      couponCode: rawCouponCode,
+      shippingCost: rawShippingCost,
       checkoutSessionId,
       utm_source,
       utm_medium,
@@ -330,10 +344,46 @@ serve(async (req) => {
       });
     }
 
-    const shippingCost = await calculateShipping(subtotal);
-    const discount = 0; // Coupons not implemented yet
-    const total = subtotal - discount + shippingCost;
-    console.log("[ORDER] total calculado", { subtotal, discount, shippingCost, total });
+    const shippingCost = normalizeShippingCost(
+      rawShippingCost ?? (await calculateShipping(subtotal)),
+    );
+
+    // Cupom: validado novamente no banco com o subtotal REAL. O frontend envia
+    // somente o código — preço, desconto e total nunca vêm do navegador.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let coupon: any = null;
+    let discount = 0;
+    const couponCode = normalizeCouponCode(String(rawCouponCode ?? ""));
+    if (couponCode) {
+      if (!isValidCouponCodeFormat(couponCode)) throw new Error("Cupom inválido.");
+      const { data: foundCoupon } = await supabase
+        .from("coupons")
+        .select("*")
+        .eq("code", couponCode)
+        .maybeSingle();
+      const { data: couponUsages } = await supabase
+        .from("coupon_usages")
+        .select("id, coupon_id, order_id, customer_id, customer_email")
+        .eq("coupon_id", foundCoupon?.id ?? "00000000-0000-0000-0000-000000000000");
+      const authUser = user as { id: string; email?: string };
+      const validation = validateCoupon(foundCoupon ?? null, subtotal, {
+        customerId: authUser.id,
+        // E-mail do JWT verificado tem prioridade: o do body vem do navegador.
+        customerEmail: authUser.email ?? customer?.email ?? null,
+        usages: couponUsages ?? [],
+      });
+      if (!validation.valid) throw new Error(validation.message);
+      coupon = validation.coupon;
+      discount = validation.discountAmount;
+    }
+    const total = roundCurrency(Math.max(0, subtotal - discount) + shippingCost);
+    console.log("[ORDER] total calculado", {
+      subtotal,
+      discount,
+      shippingCost,
+      total,
+      couponCode: coupon?.code ?? null,
+    });
 
     const { data: feeSettings } = await supabase
       .from("settings")
@@ -398,6 +448,10 @@ serve(async (req) => {
         discount,
         shipping_cost: shippingCost,
         total,
+        coupon_id: coupon?.id ?? null,
+        coupon_code: coupon?.code ?? null,
+        coupon_type: coupon?.type ?? null,
+        coupon_value: coupon?.value != null ? Number(coupon.value) : null,
         payment_method: paymentMethod,
         card_installments: paymentMethod === "credit_card" ? (installments ?? 1) : null,
         payment_fee_rate_snapshot: cardFee,
@@ -681,6 +735,12 @@ serve(async (req) => {
       paymentId: mpResponse.id?.toString(),
       paymentStatus,
     });
+
+    // Uso do cupom: contabilizado somente com pagamento aprovado.
+    // Idempotente — o webhook reaplica sem duplicar caso chegue depois.
+    if (paymentStatus === "approved" && coupon) {
+      await recordCouponUsage(supabase, order.id);
+    }
 
     // Return safe data to frontend
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

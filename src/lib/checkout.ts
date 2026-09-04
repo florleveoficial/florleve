@@ -103,11 +103,15 @@ export type PriceSummary = {
   total: number;
 };
 
-export function computeSummary(items: ResolvedItem[], selectedShippingCost?: number): PriceSummary {
+export function computeSummary(
+  items: ResolvedItem[],
+  selectedShippingCost?: number,
+  couponDiscount = 0,
+): PriceSummary {
   const subtotal = items.reduce((sum, i) => sum + resolveUnitPrice(i) * i.line.qty, 0);
-  // Nenhum cupom/desconto real existe ainda no projeto. discount fica 0 até
-  // existir backend de cupons conectado — nunca simulamos desconto aqui.
-  const discount = 0;
+  // Desconto de cupom validado no backend (coupons-validate). O frontend apenas
+  // exibe o valor retornado pelo servidor — nunca calcula nem define desconto.
+  const discount = Math.min(Math.max(0, roundCurrency(couponDiscount)), subtotal);
   const shipping = selectedShippingCost ?? getShippingCost();
   const total = Math.max(0, subtotal - discount + shipping);
   return { subtotal, discount, shipping, total };
@@ -395,6 +399,9 @@ export type CheckoutDraft = {
   selectedAddressId: string | null;
   shippingMethod: "economic" | "fast" | null;
   coupon: string;
+  // Cupom validado no backend (coupons-validate). discountAmount exibido vem do
+  // servidor e é revalidado quando carrinho/frete mudam ou a página recarrega.
+  appliedCoupon: { code: string; discountAmount: number } | null;
   cepStatus: "idle" | "loading" | "found" | "not_found" | "unavailable" | "manual";
   cepData: ShippingAddressData | null;
   paymentMethod: "pix" | "card" | "boleto" | null;
@@ -524,6 +531,17 @@ export function readCheckoutDraft(): CheckoutDraft | null {
     )
       ? (draft.cepStatus as CheckoutDraft["cepStatus"])
       : "idle";
+    const rawApplied = draft.appliedCoupon as
+      { code?: unknown; discountAmount?: unknown } | null | undefined;
+    const appliedCoupon =
+      rawApplied &&
+      typeof rawApplied.code === "string" &&
+      rawApplied.code.trim() &&
+      typeof rawApplied.discountAmount === "number" &&
+      Number.isFinite(rawApplied.discountAmount) &&
+      rawApplied.discountAmount >= 0
+        ? { code: rawApplied.code.trim().toUpperCase(), discountAmount: rawApplied.discountAmount }
+        : null;
     return {
       ...(draft as CheckoutDraft),
       form,
@@ -536,6 +554,7 @@ export function readCheckoutDraft(): CheckoutDraft | null {
           ? draft.shippingMethod
           : "economic",
       coupon: typeof draft.coupon === "string" ? draft.coupon : "",
+      appliedCoupon,
       cepStatus,
       cepData: isShippingAddressData(draft.cepData) ? draft.cepData : null,
       paymentMethod:

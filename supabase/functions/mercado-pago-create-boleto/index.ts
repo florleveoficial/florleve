@@ -5,6 +5,13 @@ import {
   generateIdempotencyKey,
   verifyAuth,
 } from "../_shared/utils.ts";
+import {
+  isValidCouponCodeFormat,
+  normalizeCouponCode,
+  normalizeShippingCost,
+  roundCurrency,
+  validateCoupon,
+} from "../_shared/coupons.ts";
 
 type ItemInput = {
   productId: string;
@@ -28,6 +35,8 @@ type BoletoRequest = {
   customer: CustomerInput;
   shipping: ShippingInput;
   shippingCost?: number;
+  // Cupom de desconto: somente o código. Valores são recalculados no servidor.
+  couponCode?: string | null;
   checkoutSessionId?: string;
   utm_source?: string | null;
   utm_medium?: string | null;
@@ -147,8 +156,36 @@ serve(async (req) => {
       city: body.shipping.city.trim(),
       state: body.shipping.state.trim().toUpperCase(),
     };
-    const shippingCost = body.shippingCost === 15.32 ? 15.32 : 0;
-    const total = subtotal + shippingCost;
+    const shippingCost = normalizeShippingCost(body.shippingCost ?? 0);
+
+    // Cupom: validado novamente no banco com o subtotal REAL.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let coupon: any = null;
+    let discount = 0;
+    const couponCode = normalizeCouponCode(String(body.couponCode ?? ""));
+    if (couponCode) {
+      if (!isValidCouponCodeFormat(couponCode)) throw new Error("Cupom inválido.");
+      const { data: foundCoupon } = await supabase
+        .from("coupons")
+        .select("*")
+        .eq("code", couponCode)
+        .maybeSingle();
+      const { data: couponUsages } = await supabase
+        .from("coupon_usages")
+        .select("id, coupon_id, order_id, customer_id, customer_email")
+        .eq("coupon_id", foundCoupon?.id ?? "00000000-0000-0000-0000-000000000000");
+      const authUser = user as { id: string; email?: string };
+      const validation = validateCoupon(foundCoupon ?? null, subtotal, {
+        customerId: authUser.id,
+        // E-mail do JWT verificado tem prioridade: o do body vem do navegador.
+        customerEmail: authUser.email ?? body.customer.email ?? null,
+        usages: couponUsages ?? [],
+      });
+      if (!validation.valid) throw new Error(validation.message);
+      coupon = validation.coupon;
+      discount = validation.discountAmount;
+    }
+    const total = roundCurrency(Math.max(0, subtotal - discount) + shippingCost);
     const email = body.customer.email.trim().toLowerCase();
     const customerId = user.id;
     await supabase.from("customers").upsert(
@@ -172,9 +209,13 @@ serve(async (req) => {
         full_name: body.customer.name.trim(),
         shipping_address: shipping,
         subtotal,
-        discount: 0,
+        discount,
         shipping_cost: shippingCost,
         total,
+        coupon_id: coupon?.id ?? null,
+        coupon_code: coupon?.code ?? null,
+        coupon_type: coupon?.type ?? null,
+        coupon_value: coupon?.value != null ? Number(coupon.value) : null,
         payment_method: "boleto",
         payment_fee_rate_snapshot: null,
         payment_fee_amount_snapshot: null,

@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { corsHeaders, createSupabaseClient } from "../_shared/utils.ts";
+import { recordCouponUsage } from "../_shared/coupons.ts";
 
 const MERCADO_PAGO_WEBHOOK_SECRET = Deno.env.get("MERCADO_PAGO_WEBHOOK_SECRET")?.trim() || "";
 const MERCADO_PAGO_ACCESS_TOKEN =
@@ -176,6 +177,11 @@ serve(async (req) => {
     }
 
     // Idempotency: only update if status actually changes
+    // Uso do cupom: confirmado somente com pagamento aprovado. Idempotente via
+    // unique (coupon_id, order_id) — webhooks duplicados nunca contabilizam 2x.
+    if (paymentStatus === "approved") {
+      await recordCouponUsage(supabase, externalReference);
+    }
     if (
       order.payment_status === paymentStatus &&
       !(paymentStatus === "approved" && !order.stock_decremented)
