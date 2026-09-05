@@ -77,7 +77,7 @@ export function OrderBumpOffer({
       ) : null}
       <label
         className={cn(
-          "mt-3 flex min-w-0 cursor-pointer items-start gap-2.5 rounded-xl border bg-white p-3 transition-colors",
+          "mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border bg-white p-3 transition-colors",
           checked ? "border-primary bg-[#FAF7FE]" : "border-[#E9E1F1] hover:border-[#CFC6DD]",
           disabled && "cursor-not-allowed opacity-60",
         )}

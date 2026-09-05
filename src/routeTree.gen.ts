@@ -42,6 +42,7 @@ import { Route as AdminEstoqueRouteImport } from './routes/admin/estoque'
 import { Route as AdminFornecedoresRouteImport } from './routes/admin/fornecedores'
 import { Route as AdminImportarRouteImport } from './routes/admin/importar'
 import { Route as AdminIntegracoesRouteImport } from './routes/admin/integracoes'
+import { Route as AdminLiveRouteImport } from './routes/admin/live'
 import { Route as AdminLogsRouteImport } from './routes/admin/logs'
 import { Route as AdminOrderBumpsRouteImport } from './routes/admin/order-bumps'
 import { Route as AdminPedidosRouteImport } from './routes/admin/pedidos'
@@ -221,6 +222,11 @@ const AdminIntegracoesRoute = AdminIntegracoesRouteImport.update({
   path: '/integracoes',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminLiveRoute = AdminLiveRouteImport.update({
+  id: '/live',
+  path: '/live',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminLogsRoute = AdminLogsRouteImport.update({
   id: '/logs',
   path: '/logs',
@@ -320,6 +326,7 @@ export interface FileRoutesByFullPath {
   '/admin/fornecedores': typeof AdminFornecedoresRoute
   '/admin/importar': typeof AdminImportarRoute
   '/admin/integracoes': typeof AdminIntegracoesRoute
+  '/admin/live': typeof AdminLiveRoute
   '/admin/logs': typeof AdminLogsRoute
   '/admin/order-bumps': typeof AdminOrderBumpsRoute
   '/admin/pedidos': typeof AdminPedidosRouteWithChildren
@@ -367,6 +374,7 @@ export interface FileRoutesByTo {
   '/admin/fornecedores': typeof AdminFornecedoresRoute
   '/admin/importar': typeof AdminImportarRoute
   '/admin/integracoes': typeof AdminIntegracoesRoute
+  '/admin/live': typeof AdminLiveRoute
   '/admin/logs': typeof AdminLogsRoute
   '/admin/order-bumps': typeof AdminOrderBumpsRoute
   '/admin/precificacao': typeof AdminPrecificacaoRoute
@@ -414,6 +422,7 @@ export interface FileRoutesById {
   '/admin/fornecedores': typeof AdminFornecedoresRoute
   '/admin/importar': typeof AdminImportarRoute
   '/admin/integracoes': typeof AdminIntegracoesRoute
+  '/admin/live': typeof AdminLiveRoute
   '/admin/logs': typeof AdminLogsRoute
   '/admin/order-bumps': typeof AdminOrderBumpsRoute
   '/admin/pedidos': typeof AdminPedidosRouteWithChildren
@@ -464,6 +473,7 @@ export interface FileRouteTypes {
     | '/admin/fornecedores'
     | '/admin/importar'
     | '/admin/integracoes'
+    | '/admin/live'
     | '/admin/logs'
     | '/admin/order-bumps'
     | '/admin/pedidos'
@@ -511,6 +521,7 @@ export interface FileRouteTypes {
     | '/admin/fornecedores'
     | '/admin/importar'
     | '/admin/integracoes'
+    | '/admin/live'
     | '/admin/logs'
     | '/admin/order-bumps'
     | '/admin/precificacao'
@@ -557,6 +568,7 @@ export interface FileRouteTypes {
     | '/admin/fornecedores'
     | '/admin/importar'
     | '/admin/integracoes'
+    | '/admin/live'
     | '/admin/logs'
     | '/admin/order-bumps'
     | '/admin/pedidos'
@@ -829,6 +841,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIntegracoesRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/live': {
+      id: '/admin/live'
+      path: '/live'
+      fullPath: '/admin/live'
+      preLoaderRoute: typeof AdminLiveRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/logs': {
       id: '/admin/logs'
       path: '/logs'
@@ -968,6 +987,7 @@ interface AdminRouteChildren {
   AdminFornecedoresRoute: typeof AdminFornecedoresRoute
   AdminImportarRoute: typeof AdminImportarRoute
   AdminIntegracoesRoute: typeof AdminIntegracoesRoute
+  AdminLiveRoute: typeof AdminLiveRoute
   AdminLogsRoute: typeof AdminLogsRoute
   AdminOrderBumpsRoute: typeof AdminOrderBumpsRoute
   AdminPedidosRoute: typeof AdminPedidosRouteWithChildren
@@ -991,6 +1011,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminFornecedoresRoute: AdminFornecedoresRoute,
   AdminImportarRoute: AdminImportarRoute,
   AdminIntegracoesRoute: AdminIntegracoesRoute,
+  AdminLiveRoute: AdminLiveRoute,
   AdminLogsRoute: AdminLogsRoute,
   AdminOrderBumpsRoute: AdminOrderBumpsRoute,
   AdminPedidosRoute: AdminPedidosRouteWithChildren,
