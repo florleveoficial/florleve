@@ -76,25 +76,27 @@ export function OrderBumpOffer({
         ) : null}
         <label
           className={cn(
-            "mt-3 flex w-full cursor-pointer items-center gap-3 rounded-xl border bg-white px-3 py-3 transition-colors",
+            "mt-3 block w-full cursor-pointer rounded-xl border bg-white px-3 py-3 transition-colors",
             checked ? "border-primary bg-[#FAF7FE]" : "border-[#E9E1F1] hover:border-[#CFC6DD]",
             disabled && "cursor-not-allowed opacity-60",
           )}
         >
-          <input
-            type="checkbox"
-            checked={checked}
-            disabled={disabled}
-            onChange={onToggle}
-            aria-label={offer.ctaText}
-            className="size-5 shrink-0 rounded-[5px] accent-primary"
-          />
-          <span
-            className="min-w-0 flex-1 text-left text-[13px] font-bold uppercase leading-snug tracking-wide text-[#1D1921]"
-            style={{ whiteSpace: "normal", wordBreak: "normal", overflowWrap: "break-word" }}
-          >
-            {offer.ctaText}
-          </span>
+          <div className="flex items-center gap-3">
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={disabled}
+              onChange={onToggle}
+              aria-label={offer.ctaText}
+              className="size-5 shrink-0 rounded-[5px] accent-primary"
+            />
+            <span
+              className="text-left text-[13px] font-bold uppercase leading-snug tracking-wide text-[#1D1921]"
+              style={{ whiteSpace: "normal", wordBreak: "normal", overflowWrap: "break-word" }}
+            >
+              {offer.ctaText}
+            </span>
+          </div>
         </label>
       </div>
     </div>

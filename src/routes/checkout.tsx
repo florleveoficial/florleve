@@ -1368,7 +1368,7 @@ function CheckoutPage() {
             {/* Step 3: Payment */}
             <div
               className={cn(
-                "min-w-0 overflow-hidden transition-all duration-300 ease-in-out",
+                "min-w-0 overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out",
                 currentStep === "payment"
                   ? "visible max-h-[2000px] opacity-100"
                   : "invisible max-h-0 opacity-0",
@@ -2352,7 +2352,7 @@ function PaymentStep({
   const isCardAmountValid = Number.isFinite(cardAmount) && cardAmount > 0;
 
   return (
-    <section className="checkout-payment w-full min-w-0 max-w-full overflow-hidden bg-transparent p-0">
+    <section className="checkout-payment w-full bg-transparent p-0">
       <StepTitle n={3} title="Pagamento" isComplete={false} />
       <p className="mt-2 text-sm text-[#6B6472]">
         Todas as transações são seguras e criptografadas.
@@ -2885,7 +2885,7 @@ function PaymentMethodCard({
   return (
     <div
       className={cn(
-        "min-w-0 overflow-hidden border-b border-[#E9E1F1] bg-transparent transition-colors duration-200",
+        "border-b border-[#E9E1F1] bg-transparent transition-colors duration-200",
         active ? "bg-[#FCFBFD]" : "bg-transparent",
       )}
     >
