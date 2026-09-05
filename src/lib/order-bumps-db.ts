@@ -151,7 +151,15 @@ async function replaceConditions(orderBumpId: string, productIds: string[]) {
 async function getProductsForBumps(bumps: OrderBump[]) {
   const products = await getPublicProducts();
   const ids = new Set(bumps.map((bump) => bump.product_id));
-  return products.filter((product) => ids.has(product.id));
+  const matched = products.filter((product) => ids.has(product.id));
+  if (bumps.length && matched.length !== bumps.length) {
+    console.warn("[OrderBumps] Some products not found in catalog", {
+      bumpProductIds: [...ids],
+      matchedCount: matched.length,
+      totalProducts: products.length,
+    });
+  }
+  return matched;
 }
 
 function attachProducts(bumps: OrderBump[], products: Product[]) {
@@ -224,7 +232,6 @@ export function getEligibleBumps(
       bump.product &&
       Array.isArray(bump.payment_methods) &&
       bump.payment_methods.includes(method) &&
-      bump.audience_type !== "categories" &&
       (!bump.hide_if_in_cart || !regularSlugs.has(bump.product.slug)) &&
       (bump.audience_type !== "minimum_cart_value" || total >= bump.minimum_cart_value) &&
       (bump.audience_type !== "products" ||

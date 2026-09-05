@@ -929,7 +929,11 @@ function CheckoutPage() {
         data: { session },
       } = await supabase.auth.getSession();
       if (!session?.access_token) {
-        throw new Error("Sua sessão expirou. Entre novamente para finalizar o pedido.");
+        toast.error("Você precisa estar logado para finalizar a compra.", {
+          description: "Faça login e tente novamente.",
+        });
+        setProcessing(false);
+        return;
       }
       const response = await fetch(
         `${import.meta.env["VITE_SUPABASE_URL"]}/functions/v1/mercado-pago-create-boleto`,
@@ -1008,7 +1012,11 @@ function CheckoutPage() {
         data: { session },
       } = await supabase.auth.getSession();
       if (!session?.access_token) {
-        throw new Error("Sua sessão expirou. Entre novamente para finalizar o pedido.");
+        toast.error("Você precisa estar logado para finalizar a compra.", {
+          description: "Faça login e tente novamente.",
+        });
+        setProcessing(false);
+        return;
       }
       const idempotencyKey = crypto.randomUUID();
       const response = await fetch(
@@ -1137,7 +1145,11 @@ function CheckoutPage() {
         data: { session },
       } = await supabase.auth.getSession();
       if (!session?.access_token) {
-        throw new Error("Sua sessão expirou. Entre novamente para finalizar o pedido.");
+        toast.error("Você precisa estar logado para finalizar a compra.", {
+          description: "Faça login e tente novamente.",
+        });
+        setProcessing(false);
+        return;
       }
       const idempotencyKey = crypto.randomUUID();
       void additionalData;
@@ -2354,7 +2366,7 @@ function PaymentStep({
         >
           <div className="min-w-0 border-t border-[#EEEAF1] px-1 pb-4 pt-4 sm:px-5 sm:pb-5">
             <div className="mb-3 flex justify-center">
-              <img src="/1.png" alt="" className="h-auto w-[160px] max-w-full object-contain" />
+              <img src="/1.png" alt="" className="h-auto w-[210px] max-w-full object-contain" />
             </div>
             <OrderBumpSection
               bumps={orderBumps}
@@ -2460,7 +2472,7 @@ function CardBrandMarks() {
       <img
         src="/ban-cartao.png"
         alt="Bandeiras de cartões aceitas"
-        className="h-[14px] w-[100px] max-w-[100px] object-contain"
+        className="h-[15px] w-[110px] max-w-[110px] object-contain lg:h-[22px] lg:w-[160px] lg:max-w-[160px]"
       />
     </span>
   );
@@ -2759,6 +2771,26 @@ function OrderBumpSection({
   const eligible = getEligibleBumps(bumps, cart, total, method);
   const selected = bumps.filter((bump) => selectedBumpIds.has(bump.id) && bump.product);
   const list = [...selected, ...eligible.filter((bump) => !selectedBumpIds.has(bump.id))];
+
+  if (bumps.length && !list.length) {
+    console.debug("[OrderBumpSection] bumps available but none eligible", {
+      bumpsCount: bumps.length,
+      method,
+      total,
+      cartSlugs: cart.map((c) => c.slug),
+      bumps: bumps.map((b) => ({
+        id: b.id,
+        title: b.title,
+        hasProduct: !!b.product,
+        productSlug: b.product?.slug,
+        audienceType: b.audience_type,
+        paymentMethods: b.payment_methods,
+        hideIfInCart: b.hide_if_in_cart,
+        active: b.active,
+      })),
+    });
+  }
+
   if (!list.length) return null;
 
   return (

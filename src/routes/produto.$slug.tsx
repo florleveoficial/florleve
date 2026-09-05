@@ -492,11 +492,11 @@ function ProductPage() {
                         className="flex flex-wrap items-center gap-1.5"
                         aria-label="Bandeiras aceitas"
                       >
-                        {paymentBrands.map((brand) => (
+                          {paymentBrands.map((brand) => (
                           <span
                             key={brand.name}
                             aria-label={brand.name}
-                            className="inline-flex h-7 w-10 rounded-md border border-[#E9E1F1] bg-white bg-no-repeat"
+                            className="inline-flex h-7 w-10 rounded-md border border-[#E9E1F1] bg-white bg-no-repeat lg:h-9 lg:w-14"
                             style={{
                               backgroundImage: "url('/iconpagamento.svg')",
                               backgroundPosition: `-${brand.x * 0.5}px -15px`,
