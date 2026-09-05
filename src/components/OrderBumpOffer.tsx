@@ -75,23 +75,23 @@ export function OrderBumpOffer({
             {offer.description}
           </p>
         ) : null}
-        <label
+        <div
+          role="button"
+          tabIndex={disabled ? -1 : 0}
+          onClick={onToggle}
+          onKeyDown={(e) => {
+            if (e.key === " " || e.key === "Enter") {
+              e.preventDefault();
+              onToggle();
+            }
+          }}
           className={cn(
             "mt-3 block w-full cursor-pointer select-none rounded-xl border bg-white px-3 py-3 transition-colors",
             checked ? "border-primary bg-[#FAF7FE]" : "border-[#E9E1F1] hover:border-[#CFC6DD]",
             disabled && "cursor-not-allowed opacity-60",
           )}
-          onClick={onToggle}
         >
           <div className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={disabled}
-              readOnly
-              tabIndex={-1}
-              className="sr-only"
-            />
             <span
               className={cn(
                 "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-[5px] border-2 transition-colors",
@@ -110,7 +110,7 @@ export function OrderBumpOffer({
               {offer.ctaText}
             </span>
           </div>
-        </label>
+        </div>
       </div>
     </div>
   );
