@@ -64,9 +64,8 @@ async function fetchProductDetails(supabase: any, productId: string, variantId?:
     .from("products")
     .select(
       `
-       id, name, slug, price, cost_price, stock, track_inventory, allow_backorder,
-       product_images(storage_path, is_primary, sort_order),
-       product_variants(id, title, sku, price, cost, stock, is_active, option_values)
+       id, name, slug, price, cost_price, stock, track_inventory, allow_backorder, status,
+       product_variants(id, title, sku, price, cost, stock, is_active, option_values, image_url)
     `,
     )
     .eq("id", productId)
@@ -75,10 +74,19 @@ async function fetchProductDetails(supabase: any, productId: string, variantId?:
 
   const { data: product, error } = await query;
   if (error) {
-    console.error("Product lookup error:", error);
-    throw new Error(`Could not load product ${productId}`);
+    console.error("[payment-product-load]", {
+      productId,
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
+    throw new Error(`PRODUCT_LOAD_FAILED: ${productId} (${error.code})`);
   }
-  if (!product) throw new Error(`Product ${productId} not found`);
+  if (!product) {
+    console.error("[payment-product-not-found]", { productId });
+    throw new Error(`PRODUCT_NOT_FOUND: ${productId}`);
+  }
 
   let variant = null;
   let unitPrice = Number(product.price);
@@ -87,7 +95,10 @@ async function fetchProductDetails(supabase: any, productId: string, variantId?:
   if (variantId && product.product_variants) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     variant = product.product_variants.find((v: any) => v.id === variantId && v.is_active);
-    if (!variant) throw new Error(`Variant ${variantId} not found or inactive`);
+    if (!variant) {
+      console.error("[payment-variant-not-found]", { productId, variantId });
+      throw new Error(`VARIANT_NOT_FOUND: ${variantId} for product ${productId}`);
+    }
     unitPrice = variant.price != null && variant.price > 0 ? Number(variant.price) : unitPrice;
     availableStock = variant.stock ?? 0;
   }
@@ -286,14 +297,35 @@ serve(async (req) => {
           .eq("active", true)
           .maybeSingle();
         const selectedPaymentMethod = paymentMethod === "credit_card" ? "card" : paymentMethod;
-        if (
-          bumpError ||
-          !bump ||
-          bump.product_id !== product.id ||
-          !Array.isArray(bump.payment_methods) ||
-          !bump.payment_methods.includes(selectedPaymentMethod)
-        ) {
-          throw new Error("Oferta adicional inválida ou indisponível.");
+        if (bumpError) {
+          console.error("[payment-order-bump-query-error]", {
+            orderBumpId: item.orderBumpId,
+            code: bumpError.code,
+            message: bumpError.message,
+          });
+          throw new Error(`ORDER_BUMP_QUERY_FAILED: ${item.orderBumpId}`);
+        }
+        if (!bump) {
+          console.error("[payment-order-bump-not-found]", {
+            orderBumpId: item.orderBumpId,
+          });
+          throw new Error(`ORDER_BUMP_NOT_FOUND: ${item.orderBumpId}`);
+        }
+        if (bump.product_id !== product.id) {
+          console.error("[payment-order-bump-product-mismatch]", {
+            orderBumpId: item.orderBumpId,
+            bumpProductId: bump.product_id,
+            receivedProductId: product.id,
+          });
+          throw new Error(`ORDER_BUMP_PRODUCT_MISMATCH: bump ${item.orderBumpId} expects product ${bump.product_id}, got ${product.id}`);
+        }
+        if (!Array.isArray(bump.payment_methods) || !bump.payment_methods.includes(selectedPaymentMethod)) {
+          console.error("[payment-order-bump-payment-method-not-allowed]", {
+            orderBumpId: item.orderBumpId,
+            allowedMethods: bump.payment_methods,
+            requested: selectedPaymentMethod,
+          });
+          throw new Error(`ORDER_BUMP_PAYMENT_METHOD_NOT_ALLOWED: ${selectedPaymentMethod}`);
         }
         unitPrice = Number(bump.sale_price);
       }
@@ -755,7 +787,27 @@ serve(async (req) => {
     return jsonResponse(responseData, 200, cors);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    console.error("Create payment error:", error);
-    return jsonResponse({ error: message }, 500, cors);
+    console.error("[payment-error]", { message, stack: error instanceof Error ? error.stack : undefined });
+
+    if (message.startsWith("PRODUCT_NOT_FOUND") || message.startsWith("PRODUCT_LOAD_FAILED")) {
+      return jsonResponse({ error: "INVALID_PRODUCT", message }, 422, cors);
+    }
+    if (message.startsWith("VARIANT_NOT_FOUND")) {
+      return jsonResponse({ error: "INVALID_VARIANT", message }, 422, cors);
+    }
+    if (message.startsWith("ORDER_BUMP_")) {
+      return jsonResponse({ error: "INVALID_ORDER_BUMP", message }, 422, cors);
+    }
+    if (message === "Cart is empty") {
+      return jsonResponse({ error: "EMPTY_CART", message }, 400, cors);
+    }
+    if (message.startsWith("Insufficient stock")) {
+      return jsonResponse({ error: "INSUFFICIENT_STOCK", message }, 422, cors);
+    }
+    if (message.startsWith("Cupom")) {
+      return jsonResponse({ error: "INVALID_COUPON", message }, 422, cors);
+    }
+
+    return jsonResponse({ error: "INTERNAL_ERROR", message }, 500, cors);
   }
 });
