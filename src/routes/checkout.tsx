@@ -109,8 +109,12 @@ export const Route = createFileRoute("/checkout")({
     const [products, storeReviews, orderBumps] = await Promise.all([
       getPublicProducts(),
       getPublishedStoreReviews(),
-      getAllActiveOrderBumps().catch(() => [] as OrderBump[]),
+      getAllActiveOrderBumps().catch((err) => {
+        console.error("[Checkout loader] getAllActiveOrderBumps failed:", err);
+        return [] as OrderBump[];
+      }),
     ]);
+    console.debug("[Checkout loader] orderBumps loaded:", orderBumps.length);
     return { products, storeReviews, orderBumps };
   },
   component: CheckoutPage,

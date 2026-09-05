@@ -153,10 +153,12 @@ async function getProductsForBumps(bumps: OrderBump[]) {
   const ids = new Set(bumps.map((bump) => bump.product_id));
   const matched = products.filter((product) => ids.has(product.id));
   if (bumps.length && matched.length !== bumps.length) {
+    const missing = [...ids].filter((id) => !matched.some((p) => p.id === id));
     console.warn("[OrderBumps] Some products not found in catalog", {
       bumpProductIds: [...ids],
       matchedCount: matched.length,
       totalProducts: products.length,
+      missingProductIds: missing,
     });
   }
   return matched;
@@ -193,17 +195,24 @@ export async function getAllActiveOrderBumps(): Promise<OrderBump[]> {
     .select("*")
     .eq("active", true)
     .order("position", { ascending: true });
-  if (error) throw error;
+  if (error) {
+    console.error("[OrderBumps] Failed to fetch active bumps:", error.message, error);
+    throw error;
+  }
 
   const rows = (data ?? []) as OrderBump[];
+  console.debug("[OrderBumps] Fetched active bumps:", rows.length);
   if (!rows.length) return [];
-  const { data: conditions } = await db
+  const { data: conditions, error: condError } = await db
     .from("order_bump_products")
     .select("order_bump_id, product_id")
     .in(
       "order_bump_id",
       rows.map((row) => row.id),
     );
+  if (condError) {
+    console.error("[OrderBumps] Failed to fetch bump conditions:", condError.message);
+  }
   const conditionMap = new Map<string, string[]>();
   for (const condition of conditions ?? []) {
     const current = conditionMap.get(condition.order_bump_id) ?? [];
@@ -214,6 +223,7 @@ export async function getAllActiveOrderBumps(): Promise<OrderBump[]> {
     row.condition_product_ids = conditionMap.get(row.id) ?? [];
   });
   const products = await getProductsForBumps(rows);
+  console.debug("[OrderBumps] Matched products for bumps:", products.length, "of", rows.length);
   return attachProducts(rows, products);
 }
 
@@ -227,7 +237,7 @@ export function getEligibleBumps(
 ): OrderBump[] {
   const regularSlugs = new Set(cart.filter((line) => !line.orderBumpId).map((line) => line.slug));
   const cartProductIds = new Set(cart.flatMap((line) => (line.productId ? [line.productId] : [])));
-  return bumps.filter(
+  const result = bumps.filter(
     (bump) =>
       bump.product &&
       Array.isArray(bump.payment_methods) &&
@@ -237,4 +247,17 @@ export function getEligibleBumps(
       (bump.audience_type !== "products" ||
         (bump.condition_product_ids ?? []).some((id) => cartProductIds.has(id))),
   );
+  if (bumps.length > 0 && result.length === 0) {
+    for (const bump of bumps) {
+      const reasons: string[] = [];
+      if (!bump.product) reasons.push("product_not_found");
+      if (!Array.isArray(bump.payment_methods)) reasons.push("payment_methods_not_array");
+      else if (!bump.payment_methods.includes(method)) reasons.push(`payment_method_not_match(${method} not in [${bump.payment_methods}])`);
+      if (bump.hide_if_in_cart && bump.product && regularSlugs.has(bump.product.slug)) reasons.push("hide_if_in_cart");
+      if (bump.audience_type === "minimum_cart_value" && total < bump.minimum_cart_value) reasons.push(`min_cart_value(${total} < ${bump.minimum_cart_value})`);
+      if (bump.audience_type === "products" && !(bump.condition_product_ids ?? []).some((id) => cartProductIds.has(id))) reasons.push("condition_products_not_in_cart");
+      console.debug("[getEligibleBumps] bump filtered:", bump.id, bump.title, reasons.join(", ") || "unknown");
+    }
+  }
+  return result;
 }
