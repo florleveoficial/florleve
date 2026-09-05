@@ -2368,7 +2368,7 @@ function PaymentStep({
           badge={false}
           trailing={<CardBrandMarks />}
         >
-          <div className="min-w-0 border-t border-[#EEEAF1] px-1 pb-4 pt-4 sm:px-5 sm:pb-5">
+          <div className="min-w-0 border-t border-[#EEEAF1] px-3 pb-4 pt-4 sm:px-5 sm:pb-5">
             <div className="mb-3 flex justify-center">
               <img src="/1.png" alt="" className="h-auto w-[210px] max-w-full object-contain" />
             </div>
@@ -2527,7 +2527,7 @@ function BoletoPaymentPanel({
   }
 
   return (
-    <div className="mt-0 border-t border-[#EEEAF1] bg-transparent px-1 pb-1 pt-4 sm:px-5">
+    <div className="mt-0 border-t border-[#EEEAF1] bg-transparent px-3 pb-1 pt-4 sm:px-5">
       <div className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#F4F7F5] text-[#166534]">
           <Barcode className="size-5" />
@@ -2799,11 +2799,8 @@ function OrderBumpSection({
 
   return (
     <div className="mt-5">
-      <p className="mb-2 text-sm font-semibold text-[#28232E]">
-        🎉 Você tem {list.length} oferta{list.length === 1 ? "" : "s"}!
-      </p>
       <div className="space-y-2.5">
-        {list.slice(0, 4).map((bump) => {
+        {list.slice(0, 4).map((bump, idx) => {
           const product = bump.product;
           if (!product) return null;
           return (
@@ -2824,6 +2821,7 @@ function OrderBumpSection({
               checked={selectedBumpIds.has(bump.id)}
               onToggle={() => onToggle(bump)}
               disabled={disabled}
+              kicker={idx === 0 ? `🎉 Você tem ${list.length} oferta${list.length === 1 ? "" : "s"}!` : undefined}
             />
           );
         })}
