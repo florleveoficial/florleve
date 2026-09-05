@@ -244,30 +244,38 @@ function CheckoutPage() {
   const [mercadoPagoReady, setMercadoPagoReady] = useState(false);
   const [mercadoPagoInitError, setMercadoPagoInitError] = useState(false);
   const [cardReady, setCardReady] = useState(false);
+  const [brickMountKey, setBrickMountKey] = useState(0);
   const handleCardReady = useCallback(() => {
     setCardReady(true);
     setMercadoPagoInitError(false);
-    console.log("[MP CARD] READY");
+    console.log("[MP-BRICK] ready");
   }, []);
-  const handleCardError = useCallback(() => setCardReady(false), []);
+  const handleCardError = useCallback((error: unknown) => {
+    setCardReady(false);
+    console.error("[MP-BRICK] error", error);
+  }, []);
   const handlePaymentMethodChange = useCallback((nextMethod: "pix" | "card" | "boleto") => {
     setMethod(nextMethod);
-    if (nextMethod === "pix") setCardReady(false);
+    setCardReady(false);
+    if (nextMethod !== "card") {
+      console.log("[MP-BRICK] unmount (method changed to", nextMethod, ")");
+    }
   }, []);
 
   const initializeMercadoPago = useCallback(() => {
     const publicKey = String(import.meta.env["VITE_MERCADO_PAGO_PUBLIC_KEY"] ?? "").trim();
-    console.log("[MP CARD KEY]", {
+    console.log("[MP-BRICK] init SDK", {
       publicKeyPresent: Boolean(publicKey),
       publicKeyPrefix: publicKey ? publicKey.slice(0, 8) : null,
     });
     if (!publicKey) {
-      console.error("[CARD PAYMENT] Mercado Pago public key is not configured");
+      console.error("[MP-BRICK] public key not configured");
       setMercadoPagoInitError(true);
       return;
     }
     try {
       if (initializedMercadoPagoPublicKey === publicKey) {
+        console.log("[MP-BRICK] SDK already initialized");
         setMercadoPagoReady(true);
         setMercadoPagoInitError(false);
         return;
@@ -276,8 +284,9 @@ function CheckoutPage() {
       initializedMercadoPagoPublicKey = publicKey;
       setMercadoPagoReady(true);
       setMercadoPagoInitError(false);
+      console.log("[MP-BRICK] SDK initialized");
     } catch (error) {
-      console.error("[CARD PAYMENT] Mercado Pago initialization", error);
+      console.error("[MP-BRICK] SDK init failed", error);
       setMercadoPagoInitError(true);
     }
   }, []);
@@ -1377,6 +1386,7 @@ function CheckoutPage() {
               <PaymentStep
                 method={method}
                 setMethod={handlePaymentMethodChange}
+                currentStep={currentStep}
                 total={summary.total}
                 originalPrice={originalPrice}
                 onCardSubmit={handleCardSubmit}
@@ -1395,8 +1405,14 @@ function CheckoutPage() {
                 onCardError={handleCardError}
                 mercadoPagoReady={mercadoPagoReady}
                 mercadoPagoInitError={mercadoPagoInitError}
-                onMercadoPagoRetry={initializeMercadoPago}
+                onMercadoPagoRetry={() => {
+                  setBrickMountKey((k) => k + 1);
+                  setMercadoPagoInitError(false);
+                  setCardReady(false);
+                  initializeMercadoPago();
+                }}
                 onBack={() => goToStep("delivery")}
+                brickMountKey={brickMountKey}
                 orderBumps={loader.orderBumps}
                 cart={items.map((item) => ({
                   slug: item.product.slug,
@@ -2302,6 +2318,7 @@ function ShippingMethodCard({
 function PaymentStep({
   method,
   setMethod,
+  currentStep,
   total,
   originalPrice,
   onCardSubmit,
@@ -2319,6 +2336,7 @@ function PaymentStep({
   cardReady,
   onCardReady,
   onCardError,
+  brickMountKey,
   orderBumps,
   cart,
   selectedBumpIds,
@@ -2326,6 +2344,7 @@ function PaymentStep({
 }: {
   method: "pix" | "card" | "boleto" | null;
   setMethod: (m: "pix" | "card" | "boleto") => void;
+  currentStep: CheckoutStep;
   total: number;
   originalPrice: number;
   onCardSubmit: (formData: unknown, additionalData?: unknown) => Promise<void>;
@@ -2343,6 +2362,7 @@ function PaymentStep({
   cardReady: boolean;
   onCardReady: () => void;
   onCardError: (error: unknown) => void;
+  brickMountKey: number;
   orderBumps: OrderBump[];
   cart: Array<{ slug: string; productId?: string; orderBumpId?: string | null }>;
   selectedBumpIds: Set<string>;
@@ -2386,14 +2406,15 @@ function PaymentStep({
             ) : null}
             {mercadoPagoInitError || !isCardAmountValid ? (
               <PaymentBrickFailure onRetry={onMercadoPagoRetry} />
-            ) : mercadoPagoReady ? (
+            ) : mercadoPagoReady && currentStep === "payment" ? (
               <StableCardPayment
-                key="card-payment"
+                key={`card-payment-${brickMountKey}-${Math.round(cardAmount * 100)}`}
                 amount={cardAmount}
                 email={payerEmail}
                 onSubmit={onCardSubmit}
                 onReady={onCardReady}
                 onError={onCardError}
+                onRetry={onMercadoPagoRetry}
               />
             ) : null}
           </div>
@@ -2662,18 +2683,28 @@ function StableCardPayment({
   onSubmit,
   onReady,
   onError: onCardError,
+  onRetry,
 }: {
   amount: number;
   email: string;
   onSubmit: (formData: unknown, additionalData?: unknown) => Promise<void>;
   onReady: () => void;
   onError: (error: unknown) => void;
+  onRetry: () => void;
 }) {
   const [failed, setFailed] = useState(false);
   const submitRef = useRef(onSubmit);
   useEffect(() => {
     submitRef.current = onSubmit;
   }, [onSubmit]);
+
+  useEffect(() => {
+    console.log("[MP-BRICK] mount", { amount });
+    return () => {
+      console.log("[MP-BRICK] unmount");
+    };
+  }, []);
+
   const initialization = useMemo(
     () => ({
       amount,
@@ -2698,13 +2729,14 @@ function StableCardPayment({
     [],
   );
   useEffect(() => {
-    const publicKey = String(import.meta.env["VITE_MERCADO_PAGO_PUBLIC_KEY"] ?? "").trim();
-    console.log("[MP CARD INIT]", {
-      publicKeyPresent: Boolean(publicKey),
+    console.log("[MP-BRICK] init", {
+      publicKeyPresent: Boolean(
+        String(import.meta.env["VITE_MERCADO_PAGO_PUBLIC_KEY"] ?? "").trim(),
+      ),
       amount,
       amountType: typeof amount,
     });
-  }, [amount]);
+  }, []);
   const submit = useCallback(
     (formData: unknown, additionalData?: unknown) => submitRef.current(formData, additionalData),
     [],
@@ -2716,15 +2748,11 @@ function StableCardPayment({
         cause?: unknown;
         [key: string]: unknown;
       };
-      console.error("[MP CARD ERROR]", {
+      console.error("[MP-BRICK] error", {
         type: brickError?.["type"],
         cause: safeBrickErrorValue(brickError?.cause),
         code: brickError?.["code"],
         message: brickError?.message,
-        name: brickError?.["name"],
-        httpStatus:
-          brickError?.["status"] ?? brickError?.["statusCode"] ?? brickError?.["httpStatus"],
-        details: safeBrickErrorValue(brickError),
       });
       setFailed(true);
       onCardError(brickError);
@@ -2735,7 +2763,7 @@ function StableCardPayment({
     return (
       <PaymentBrickFailure
         onRetry={() => {
-          setFailed(false);
+          onRetry();
         }}
       />
     );

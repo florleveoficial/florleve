@@ -307,6 +307,9 @@ serve(async (req) => {
           zip_code: shipping.zipCode,
           street_name: shipping.street,
           street_number: shipping.number,
+          neighborhood: shipping.district,
+          city: shipping.city,
+          state: shipping.state,
         },
       },
       external_reference: order.id,
@@ -314,6 +317,19 @@ serve(async (req) => {
         Deno.env.get("MERCADO_PAGO_WEBHOOK_URL") ||
         `${Deno.env.get("SUPABASE_URL")}/functions/v1/mercado-pago-webhook`,
     };
+    console.log("[MP-BOLETO] Payload summary", {
+      amount: total,
+      hasEmail: Boolean(email),
+      identificationType: "CPF",
+      hasIdentificationNumber: Boolean(digits(body.customer.cpf)),
+      hasZipCode: Boolean(shipping.zipCode),
+      hasStreetName: Boolean(shipping.street),
+      hasStreetNumber: Boolean(shipping.number),
+      hasNeighborhood: Boolean(shipping.district),
+      hasCity: Boolean(shipping.city),
+      state: shipping.state,
+      paymentMethod: boletoMethod,
+    });
     const mpResponse = await fetch(`${apiUrl}/v1/payments`, {
       method: "POST",
       headers: {
@@ -326,9 +342,12 @@ serve(async (req) => {
     const payment = await mpResponse.json();
     if (!mpResponse.ok) {
       await supabase.from("orders").delete().eq("id", order.id);
-      console.error("MP boleto error", {
-        status: mpResponse.status,
+      console.error("[MP-BOLETO] Response", {
+        httpStatus: mpResponse.status,
+        error: payment.error,
         message: payment.message,
+        status: payment.status,
+        statusDetail: payment.status_detail,
         cause: payment.cause,
       });
       throw new Error(payment.message || "Mercado Pago não aceitou o boleto.");
