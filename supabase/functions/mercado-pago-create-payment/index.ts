@@ -337,6 +337,20 @@ serve(async (req) => {
       const totalPrice = unitPrice * item.quantity;
       subtotal += totalPrice;
 
+      console.log("[ORDER-ITEM]", {
+        productId: product.id,
+        productName: product.name,
+        receivedProductId: item.productId,
+        receivedVariantId: item.variantId ?? null,
+        catalogPrice: catalogPrice,
+        unitPrice: unitPrice,
+        quantity: item.quantity,
+        totalPrice: totalPrice,
+        orderBumpId: item.orderBumpId ?? null,
+        source: item.orderBumpId ? "order_bump" : "regular",
+        subtotalSoFar: subtotal,
+      });
+
       validatedItems.push({
         productId: product.id,
         variantId: variant?.id ?? null,
@@ -398,11 +412,21 @@ serve(async (req) => {
     }
     const total = roundCurrency(Math.max(0, subtotal - discount) + shippingCost);
     console.log("[ORDER] total calculado", {
+      items: validatedItems.map((i) => ({
+        name: i.productName,
+        unitPrice: i.unitPrice,
+        qty: i.quantity,
+        total: i.totalPrice,
+        source: i.source,
+      })),
       subtotal,
       discount,
       shippingCost,
       total,
       couponCode: coupon?.code ?? null,
+      itemCount: validatedItems.length,
+      regularItems: validatedItems.filter((i) => i.source === "regular").length,
+      bumpItems: validatedItems.filter((i) => i.source === "order_bump").length,
     });
 
     const { data: feeSettings } = await supabase
@@ -648,6 +672,23 @@ serve(async (req) => {
         throw new Error("Payment method is required for card payments");
       }
 
+      const installmentsValue = paymentMethod === "debit_card" ? 1 : installments || 1;
+
+      console.log("[MP-Card] Payload summary:", {
+        hasToken: Boolean(normalizedCardToken),
+        tokenLength: normalizedCardToken?.length,
+        installments: installmentsValue,
+        paymentMethodId,
+        hasIssuerId: Boolean(issuerId),
+        issuerId: issuerId || null,
+        transactionAmount: total,
+        itemCount: validatedItems.length,
+        payerEmail: customer.email ? "present" : "missing",
+        identificationType: "CPF",
+        hasIdentificationNumber: Boolean(customer.cpf),
+        idempotencyKey,
+      });
+
       const mpPayload = {
         transaction_amount: total,
         token: normalizedCardToken,
@@ -678,7 +719,7 @@ serve(async (req) => {
           })),
         },
         metadata: mercadoPagoOrderInfo,
-        installments: paymentMethod === "debit_card" ? 1 : installments || 1,
+        installments: installmentsValue,
         notification_url:
           Deno.env.get("MERCADO_PAGO_WEBHOOK_URL") ||
           `${Deno.env.get("SUPABASE_URL")}/functions/v1/mercado-pago-webhook`,
@@ -697,20 +738,69 @@ serve(async (req) => {
 
       mpResponse = await response.json();
 
+      console.log("[MP-Card] Response:", {
+        httpStatus: response.status,
+        id: mpResponse.id,
+        status: mpResponse.status,
+        status_detail: mpResponse.status_detail,
+        error: mpResponse.error,
+        message: mpResponse.message,
+        cause: mpResponse.cause,
+        payment_method_id: mpResponse.payment_method_id,
+        payment_type_id: mpResponse.payment_type_id,
+      });
+
       if (!response.ok) {
-        console.error("MP Card error:", {
-          message: mpResponse.message,
-          status: mpResponse.status,
-          statusDetail: mpResponse.status_detail,
-          code: mpResponse.cause?.[0]?.code,
+        const mpError = mpResponse.error || "unknown";
+        const mpMessage = mpResponse.message || "Sem mensagem";
+        const mpStatusDetail = mpResponse.status_detail || null;
+        const mpCause = mpResponse.cause?.[0]?.code || mpResponse.cause || null;
+
+        console.error("[MP-Card] Provider error:", {
+          httpStatus: response.status,
+          error: mpError,
+          message: mpMessage,
+          status_detail: mpStatusDetail,
+          cause: mpCause,
+          payment_method_id: mpResponse.payment_method_id,
         });
+
+        let friendlyMessage = "Não foi possível processar o cartão.";
+        if (mpStatusDetail) {
+          if (mpStatusDetail.includes("insufficient_amount")) {
+            friendlyMessage = "Saldo ou limite insuficiente.";
+          } else if (mpStatusDetail.includes("bad_filled")) {
+            friendlyMessage = "Confira os dados do cartão.";
+          } else if (mpStatusDetail.includes("call_for_authorize")) {
+            friendlyMessage = "Entre em contato com o banco emissor para autorizar a compra.";
+          } else if (mpStatusDetail.includes("card_disabled")) {
+            friendlyMessage = "Cartão desabilitado. Use outro cartão.";
+          } else if (mpStatusDetail.includes("high_risk")) {
+            friendlyMessage = "Pagamento não autorizado pelo processador.";
+          } else if (mpStatusDetail.includes("max_attempts")) {
+            friendlyMessage = "Número máximo de tentativas atingido. Tente mais tarde.";
+          } else if (mpStatusDetail.includes("expired")) {
+            friendlyMessage = "Cartão expirado.";
+          } else if (mpStatusDetail.includes("rejected")) {
+            friendlyMessage = "Pagamento recusado. Use outro cartão ou meio de pagamento.";
+          }
+        } else if (mpError === "invalid_card") {
+          friendlyMessage = "Dados do cartão inválidos.";
+        } else if (mpError === "invalid_amount") {
+          friendlyMessage = "Valor inválido.";
+        }
+
         return jsonResponse(
           {
-            error: "Não foi possível processar o cartão.",
-            status: mpResponse.status,
-            statusDetail: mpResponse.status_detail,
+            error: "CARD_PAYMENT_FAILED",
+            message: friendlyMessage,
+            provider_status: response.status,
+            provider_error: mpError,
+            provider_message: mpMessage,
+            provider_status_detail: mpStatusDetail,
+            provider_cause: mpCause,
           },
-          402,
+          response.status >= 400 && response.status < 500 ? response.status : 502,
           cors,
         );
       }

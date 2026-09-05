@@ -1212,7 +1212,7 @@ function CheckoutPage() {
 
       if (!response.ok) {
         console.error("Create card payment failed", response.status, JSON.stringify(data, null, 2));
-        throw new Error(data.statusDetail || data.error || "Erro ao processar pagamento");
+        throw new Error(data.message || data.statusDetail || data.error || "Erro ao processar pagamento");
       }
 
       if (data.orderId && data.paymentStatus === "approved") {
