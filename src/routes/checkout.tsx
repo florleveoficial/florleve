@@ -3220,112 +3220,112 @@ function SummaryAside({
               );
             })}
           </ul>
+
+          {/* Cupom de desconto */}
+          <div className="mt-5 border-t border-[#F0ECF4] pt-5">
+            <Label htmlFor="checkout-coupon" className="text-sm font-semibold text-[#28232E]">
+              Cupom de desconto
+            </Label>
+            {appliedCoupon ? (
+              <div className="mt-3 rounded-xl border border-[#B7E4C7] bg-[#ECFDF3] p-3">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-[#166534]">
+                  <Check className="size-4 shrink-0" />
+                  Cupom {appliedCoupon.code} aplicado com sucesso.
+                </p>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <span className="text-xs text-[#166534]">
+                    Desconto de {formatPrice(summary.discount)} no seu pedido.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onRemoveCoupon}
+                    className="shrink-0 rounded-full border border-[#B7E4C7] bg-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-[#166534] transition-colors hover:bg-[#DCFCE7]"
+                  >
+                    Remover cupom
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-3 flex min-w-0 items-stretch gap-2">
+                <Input
+                  id="checkout-coupon"
+                  aria-label="Cupom de desconto"
+                  placeholder="Digite seu cupom"
+                  value={coupon}
+                  onChange={(e) => setCoupon(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      onApplyCoupon();
+                    }
+                  }}
+                  className="h-10 min-w-0 flex-1 rounded-full border-0 bg-[#F7F4FA] px-4 text-xs uppercase shadow-none placeholder:normal-case placeholder:text-[#958BA0] focus-visible:ring-1 focus-visible:ring-primary"
+                />
+                <Button
+                  type="button"
+                  className="h-10 shrink-0 rounded-full bg-primary px-4 text-[11px] font-bold uppercase tracking-wide text-white shadow-[0_3px_8px_rgba(124,58,237,0.16)] hover:bg-primary-hover"
+                  onClick={onApplyCoupon}
+                  disabled={couponValidating || !coupon.trim()}
+                >
+                  {couponValidating ? "Validando..." : "Aplicar"}
+                </Button>
+              </div>
+            )}
+          </div>
+
+          <dl className="mt-5 space-y-3 rounded-[15px] bg-[#F7F4FA] p-4 text-sm sm:p-5">
+            <div className="flex min-w-0 justify-between gap-3">
+              <dt className="min-w-0 text-xs text-[#655975]">Subtotal</dt>
+              <dd className="shrink-0 whitespace-nowrap text-right text-xs font-medium text-[#302938]">
+                {hasOriginalProductsTotal ? (
+                  <span className="block text-[#746C7C] line-through">
+                    {formatPrice(originalTotal)}
+                  </span>
+                ) : null}
+                {formatPrice(summary.subtotal)}
+              </dd>
+            </div>
+            {summary.discount > 0 && appliedCoupon ? (
+              <div className="flex min-w-0 justify-between gap-3 text-[#15803D]">
+                <dt className="min-w-0 text-xs font-semibold">Desconto ({appliedCoupon.code})</dt>
+                <dd className="shrink-0 whitespace-nowrap text-right text-xs font-semibold">
+                  - {formatPrice(summary.discount)}
+                </dd>
+              </div>
+            ) : null}
+            <div className="flex min-w-0 justify-between gap-3 text-primary">
+              <dt className="min-w-0 text-xs">Total no Pix</dt>
+              <dd className="shrink-0 whitespace-nowrap text-right text-xs font-semibold">
+                {formatPrice(getPixPrice(shippingReady ? summary.total : summary.subtotal))}
+              </dd>
+            </div>
+            <div className="flex min-w-0 justify-between gap-3">
+              <dt className="min-w-0 text-xs text-[#655975]">
+                Frete — {shippingMethod === "fast" ? "Frete Rápido" : "Frete Econômico"}
+              </dt>
+              <dd className="shrink-0 whitespace-nowrap text-right text-xs font-semibold text-[#15803D]">
+                {summary.shipping === 0 ? FREE_SHIPPING_LABEL : formatPrice(summary.shipping)}
+              </dd>
+            </div>
+            <div className="mt-1 flex min-w-0 justify-between gap-3 border-t border-[#E7E0EF] pt-4 text-base font-bold text-[#1D1921]">
+              <dt className="min-w-0 text-sm">Total</dt>
+              <dd className="shrink-0 text-right">
+                {hasOriginalTotal ? (
+                  <span className="block whitespace-nowrap text-xs font-medium text-[#746C7C] line-through">
+                    {formatPrice(originalTotal)}
+                  </span>
+                ) : null}
+                <span className="block whitespace-nowrap text-xl font-bold tracking-tight text-primary sm:text-2xl">
+                  {formatPrice(currentTotal)}
+                </span>
+                <span className="mt-1 block text-[10px] font-semibold leading-tight text-[#71677D]">
+                  em até 12x no cartão
+                </span>
+              </dd>
+            </div>
+          </dl>
         </>
       ) : null}
-
-      {/* Cupom de desconto — validação no backend, desconto real no total */}
-      <div className="mt-5 border-t border-[#F0ECF4] pt-5">
-        <Label htmlFor="checkout-coupon" className="text-sm font-semibold text-[#28232E]">
-          Cupom de desconto
-        </Label>
-        {appliedCoupon ? (
-          <div className="mt-3 rounded-xl border border-[#B7E4C7] bg-[#ECFDF3] p-3">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#166534]">
-              <Check className="size-4 shrink-0" />
-              Cupom {appliedCoupon.code} aplicado com sucesso.
-            </p>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-xs text-[#166534]">
-                Desconto de {formatPrice(summary.discount)} no seu pedido.
-              </span>
-              <button
-                type="button"
-                onClick={onRemoveCoupon}
-                className="shrink-0 rounded-full border border-[#B7E4C7] bg-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-[#166534] transition-colors hover:bg-[#DCFCE7]"
-              >
-                Remover cupom
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="mt-3 flex min-w-0 items-stretch gap-2">
-            <Input
-              id="checkout-coupon"
-              aria-label="Cupom de desconto"
-              placeholder="Digite seu cupom"
-              value={coupon}
-              onChange={(e) => setCoupon(e.target.value.toUpperCase())}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  onApplyCoupon();
-                }
-              }}
-              className="h-10 min-w-0 flex-1 rounded-full border-0 bg-[#F7F4FA] px-4 text-xs uppercase shadow-none placeholder:normal-case placeholder:text-[#958BA0] focus-visible:ring-1 focus-visible:ring-primary"
-            />
-            <Button
-              type="button"
-              className="h-10 shrink-0 rounded-full bg-primary px-4 text-[11px] font-bold uppercase tracking-wide text-white shadow-[0_3px_8px_rgba(124,58,237,0.16)] hover:bg-primary-hover"
-              onClick={onApplyCoupon}
-              disabled={couponValidating || !coupon.trim()}
-            >
-              {couponValidating ? "Validando..." : "Aplicar"}
-            </Button>
-          </div>
-        )}
-      </div>
-
-      <dl className="mt-5 space-y-3 rounded-[15px] bg-[#F7F4FA] p-4 text-sm sm:p-5">
-        <div className="flex min-w-0 justify-between gap-3">
-          <dt className="min-w-0 text-xs text-[#655975]">Subtotal</dt>
-          <dd className="shrink-0 whitespace-nowrap text-right text-xs font-medium text-[#302938]">
-            {hasOriginalProductsTotal ? (
-              <span className="block text-[#746C7C] line-through">
-                {formatPrice(originalTotal)}
-              </span>
-            ) : null}
-            {formatPrice(summary.subtotal)}
-          </dd>
-        </div>
-        {summary.discount > 0 && appliedCoupon ? (
-          <div className="flex min-w-0 justify-between gap-3 text-[#15803D]">
-            <dt className="min-w-0 text-xs font-semibold">Desconto ({appliedCoupon.code})</dt>
-            <dd className="shrink-0 whitespace-nowrap text-right text-xs font-semibold">
-              - {formatPrice(summary.discount)}
-            </dd>
-          </div>
-        ) : null}
-        <div className="flex min-w-0 justify-between gap-3 text-primary">
-          <dt className="min-w-0 text-xs">Total no Pix</dt>
-          <dd className="shrink-0 whitespace-nowrap text-right text-xs font-semibold">
-            {formatPrice(getPixPrice(shippingReady ? summary.total : summary.subtotal))}
-          </dd>
-        </div>
-        <div className="flex min-w-0 justify-between gap-3">
-          <dt className="min-w-0 text-xs text-[#655975]">
-            Frete — {shippingMethod === "fast" ? "Frete Rápido" : "Frete Econômico"}
-          </dt>
-          <dd className="shrink-0 whitespace-nowrap text-right text-xs font-semibold text-[#15803D]">
-            {summary.shipping === 0 ? FREE_SHIPPING_LABEL : formatPrice(summary.shipping)}
-          </dd>
-        </div>
-        <div className="mt-1 flex min-w-0 justify-between gap-3 border-t border-[#E7E0EF] pt-4 text-base font-bold text-[#1D1921]">
-          <dt className="min-w-0 text-sm">Total</dt>
-          <dd className="shrink-0 text-right">
-            {hasOriginalTotal ? (
-              <span className="block whitespace-nowrap text-xs font-medium text-[#746C7C] line-through">
-                {formatPrice(originalTotal)}
-              </span>
-            ) : null}
-            <span className="block whitespace-nowrap text-xl font-bold tracking-tight text-primary sm:text-2xl">
-              {formatPrice(currentTotal)}
-            </span>
-            <span className="mt-1 block text-[10px] font-semibold leading-tight text-[#71677D]">
-              em até 12x no cartão
-            </span>
-          </dd>
-        </div>
-      </dl>
     </div>
   );
 }
