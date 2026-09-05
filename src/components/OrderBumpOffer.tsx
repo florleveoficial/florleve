@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatPrice } from "@/lib/catalog";
 
@@ -76,22 +77,34 @@ export function OrderBumpOffer({
         ) : null}
         <label
           className={cn(
-            "mt-3 block w-full cursor-pointer rounded-xl border bg-white px-3 py-3 transition-colors",
+            "mt-3 block w-full cursor-pointer select-none rounded-xl border bg-white px-3 py-3 transition-colors",
             checked ? "border-primary bg-[#FAF7FE]" : "border-[#E9E1F1] hover:border-[#CFC6DD]",
             disabled && "cursor-not-allowed opacity-60",
           )}
+          onClick={onToggle}
         >
-          <div className="flex items-center gap-3">
+          <div className="flex items-start gap-3">
             <input
               type="checkbox"
               checked={checked}
               disabled={disabled}
-              onChange={onToggle}
-              aria-label={offer.ctaText}
-              className="size-5 shrink-0 rounded-[5px] accent-primary"
+              readOnly
+              tabIndex={-1}
+              className="sr-only"
             />
             <span
-              className="text-left text-[13px] font-bold uppercase leading-snug tracking-wide text-[#1D1921]"
+              className={cn(
+                "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-[5px] border-2 transition-colors",
+                checked
+                  ? "border-primary bg-primary"
+                  : "border-[#CFC6DD] bg-white",
+              )}
+              aria-hidden="true"
+            >
+              {checked ? <Check className="size-3.5 text-white" strokeWidth={3} /> : null}
+            </span>
+            <span
+              className="min-w-0 flex-1 text-left text-[13px] font-bold uppercase leading-snug tracking-wide text-[#1D1921]"
               style={{ whiteSpace: "normal", wordBreak: "normal", overflowWrap: "break-word" }}
             >
               {offer.ctaText}
