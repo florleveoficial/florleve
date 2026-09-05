@@ -32,8 +32,7 @@ export function GoogleButton({ label = "Continuar com Google" }: { label?: strin
   const handleClick = async () => {
     setLoading(true);
     try {
-      const redirectTo =
-        import.meta.env["VITE_AUTH_REDIRECT_URL"] || `${window.location.origin}/conta`;
+      const redirectTo = `${window.location.origin}/conta`;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo },
