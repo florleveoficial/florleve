@@ -1,11 +1,45 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
+const ALLOWED_ORIGINS = [
+  "https://www.florleve.com.br",
+  "https://florleve.com.br",
+  "http://localhost:3000",
+  "http://localhost:8080",
+];
+
+export function getCorsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get("origin") ?? "";
+  const allowedOrigin = ALLOWED_ORIGINS.includes(origin)
+    ? origin
+    : "https://www.florleve.com.br";
+
+  return {
+    "Access-Control-Allow-Origin": allowedOrigin,
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type, x-idempotency-key, x-retry-count, traceparent, tracestate, baggage",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    Vary: "Origin",
+  };
+}
+
+/** @deprecated Use getCorsHeaders(req) instead for origin-aware CORS. */
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-idempotency-key",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
+
+export function jsonResponse(
+  body: unknown,
+  status: number,
+  cors: Record<string, string>,
+) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, "Content-Type": "application/json" },
+  });
+}
 
 export function createSupabaseClient() {
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;

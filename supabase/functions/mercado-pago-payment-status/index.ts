@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
-import { corsHeaders, createSupabaseClient, verifyAuth } from "../_shared/utils.ts";
+import { getCorsHeaders, jsonResponse, createSupabaseClient, verifyAuth } from "../_shared/utils.ts";
 
 const MP_API_URL = Deno.env.get("MERCADO_PAGO_API_URL") || "https://api.mercadopago.com";
 const MP_ACCESS_TOKEN =
@@ -17,19 +17,20 @@ function statusMapping(status: string) {
 }
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const cors = getCorsHeaders(req);
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "GET")
-    return new Response("Method not allowed", { status: 405, headers: corsHeaders });
+    return new Response("Method not allowed", { status: 405, headers: cors });
 
   try {
     const { user, error: authError } = await verifyAuth(req);
     if (authError) return authError;
-    if (!MP_ACCESS_TOKEN) return json({ error: "Payment provider not configured" }, 503);
+    if (!MP_ACCESS_TOKEN) return jsonResponse({ error: "Payment provider not configured" }, 503, cors);
 
     const params = new URL(req.url).searchParams;
     let paymentId = params.get("paymentId")?.trim() || "";
     const orderId = params.get("orderId")?.trim();
-    if (!paymentId && !orderId) return json({ error: "paymentId or orderId is required" }, 400);
+    if (!paymentId && !orderId) return jsonResponse({ error: "paymentId or orderId is required" }, 400, cors);
 
     const supabase = createSupabaseClient();
     let orderQuery = supabase
@@ -43,9 +44,9 @@ serve(async (req) => {
       : orderQuery.eq("id", orderId!);
     const { data: order, error: orderError } = await orderQuery.maybeSingle();
     if (orderError) throw orderError;
-    if (!order) return json({ error: "Payment order not found" }, 404);
+    if (!order) return jsonResponse({ error: "Payment order not found" }, 404, cors);
     paymentId = paymentId || order.mercado_pago_payment_id;
-    if (!paymentId) return json({ error: "Payment ID not associated with order" }, 409);
+    if (!paymentId) return jsonResponse({ error: "Payment ID not associated with order" }, 409, cors);
 
     const mpResponse = await fetch(`${MP_API_URL}/v1/payments/${encodeURIComponent(paymentId)}`, {
       headers: { Authorization: `Bearer ${MP_ACCESS_TOKEN}` },
@@ -53,7 +54,7 @@ serve(async (req) => {
     const payment = await mpResponse.json();
     if (!mpResponse.ok) {
       console.error("Payment status lookup failed", { paymentId, status: mpResponse.status });
-      return json({ error: "Could not verify payment status" }, 502);
+      return jsonResponse({ error: "Could not verify payment status" }, 502, cors);
     }
 
     const mapping = statusMapping(payment.status);
@@ -97,21 +98,15 @@ serve(async (req) => {
       orderId: order.id,
       mercadoPagoStatus: payment.status,
     });
-    return json({
+    return jsonResponse({
       paymentId,
       orderId: order.id,
       status: payment.status,
       statusDetail: payment.status_detail,
-    });
+    }, 200, cors);
   } catch (error) {
     console.error("Payment status error", error);
-    return json({ error: error instanceof Error ? error.message : "Internal server error" }, 500);
+    return jsonResponse({ error: error instanceof Error ? error.message : "Internal server error" }, 500, cors);
   }
 });
 
-function json(body: Record<string, unknown>, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}

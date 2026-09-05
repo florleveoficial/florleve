@@ -1,7 +1,8 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import {
   createSupabaseClient,
-  corsHeaders,
+  getCorsHeaders,
+  jsonResponse,
   generateIdempotencyKey,
   verifyAuth,
 } from "../_shared/utils.ts";
@@ -99,17 +100,15 @@ function validateRequest(body: BoletoRequest): string | null {
 }
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const cors = getCorsHeaders(req);
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   try {
     const { user, error: authError } = await verifyAuth(req);
     if (authError) return authError;
     const body = (await req.json()) as BoletoRequest;
     const validationError = validateRequest(body);
     if (validationError) {
-      return new Response(JSON.stringify({ error: validationError }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: validationError }, 400, cors);
     }
 
     const accessToken = Deno.env
@@ -351,27 +350,18 @@ serve(async (req) => {
       })
       .eq("id", order.id);
 
-    return new Response(
-      JSON.stringify({
-        orderId: order.id,
-        orderNumber: order.order_number,
-        paymentId: String(payment.id),
-        total,
-        expirationDate: payment.date_of_expiration || expiration,
-        barcode,
-        boletoUrl,
-        status: payment.status,
-      }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
+    return jsonResponse({
+      orderId: order.id,
+      orderNumber: order.order_number,
+      paymentId: String(payment.id),
+      total,
+      expirationDate: payment.date_of_expiration || expiration,
+      barcode,
+      boletoUrl,
+      status: payment.status,
+    }, 200, cors);
   } catch (error) {
     console.error("Boleto creation error", error);
-    return new Response(
-      JSON.stringify({ error: error instanceof Error ? error.message : "Erro ao gerar boleto." }),
-      {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      },
-    );
+    return jsonResponse({ error: error instanceof Error ? error.message : "Erro ao gerar boleto." }, 400, cors);
   }
 });

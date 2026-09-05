@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
-import { corsHeaders, createSupabaseClient, verifyAuth } from "../_shared/utils.ts";
+import { getCorsHeaders, jsonResponse, createSupabaseClient, verifyAuth } from "../_shared/utils.ts";
 import {
   APIFY_API_BASE,
   DEFAULT_ALIEXPRESS_ACTOR,
@@ -31,9 +31,10 @@ const FETCH_TIMEOUT_MS = 20000;
 // Somente ADMIN autenticado. O servidor redetecta o marketplace a partir da
 // URL (nunca confia no que o cliente envia) e resolve redirects curtos.
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const cors = getCorsHeaders(req);
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "POST") {
-    return new Response("Method not allowed", { status: 405, headers: corsHeaders });
+    return new Response("Method not allowed", { status: 405, headers: cors });
   }
 
   const supabase = createSupabaseClient();
@@ -44,7 +45,7 @@ serve(async (req) => {
     if (authError) return authError;
     const authUser = user as { id: string; email?: string };
     if ((authUser.email ?? "").trim().toLowerCase() !== ADMIN_EMAIL) {
-      return json({ error: "Acesso restrito ao administrador." }, 403);
+      return jsonResponse({ error: "Acesso restrito ao administrador." }, 403, cors);
     }
 
     const body = (await req.json()) as {
@@ -65,7 +66,7 @@ serve(async (req) => {
     const onlyWithImages = body.only_with_images === true;
     const importImages = body.import_images !== false;
 
-    if (!productId) return json({ error: "Selecione o produto da loja." }, 400);
+    if (!productId) return jsonResponse({ error: "Selecione o produto da loja." }, 400, cors);
 
     const { data: product, error: productError } = await supabase
       .from("products")
@@ -73,29 +74,30 @@ serve(async (req) => {
       .eq("id", productId)
       .maybeSingle();
     if (productError || !product) {
-      return json({ error: "Produto da loja não encontrado." }, 400);
+      return jsonResponse({ error: "Produto da loja não encontrado." }, 400, cors);
     }
 
     // 1. Detecta marketplace + resolve encurtadas no SERVIDOR.
     const classified = classifyMarketplaceUrl(rawUrl);
-    if (!classified.ok) return json({ error: classified.message }, 400);
+    if (!classified.ok) return jsonResponse({ error: classified.message }, 400, cors);
     let marketplace: Marketplace = classified.marketplace;
     let sourceUrl = classified.normalizedUrl;
     try {
       sourceUrl = await resolveShortUrl(sourceUrl);
       const reclassified = classifyMarketplaceUrl(sourceUrl);
-      if (!reclassified.ok) return json({ error: reclassified.message }, 400);
+      if (!reclassified.ok) return jsonResponse({ error: reclassified.message }, 400, cors);
       marketplace = reclassified.marketplace;
       sourceUrl = reclassified.normalizedUrl;
     } catch {
       // Encurtada oficial sem resolução: impossível extrair o produto.
       if (classified.normalizedUrl.includes("shope.ee")) {
-        return json(
+        return jsonResponse(
           {
             error:
               "Não foi possível acessar as avaliações dessa fonte neste momento. Tente novamente mais tarde.",
           },
           422,
+          cors,
         );
       }
       // URL direta: segue com a original; os providers tentam com headers
@@ -104,7 +106,7 @@ serve(async (req) => {
 
     // 2. ID externo real (nunca por nome).
     const external = extractExternalProductId(marketplace, sourceUrl);
-    if (!external.ok) return json({ error: external.message }, 400);
+    if (!external.ok) return jsonResponse({ error: external.message }, 400, cors);
     const sourceProductId = external.sourceProductId;
 
     // 3. Rate limit: bloqueia job simultâneo mesmo produto+fonte.
@@ -125,9 +127,10 @@ serve(async (req) => {
       .gte("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString())
       .limit(1);
     if ((running?.length ?? 0) > 0 || (running2?.length ?? 0) > 0) {
-      return json(
+      return jsonResponse(
         { error: "Já existe uma importação em andamento para este produto e fonte." },
         409,
+        cors,
       );
     }
 
@@ -335,7 +338,7 @@ serve(async (req) => {
       message: `Importação concluída (${marketplace}). Encontradas: ${normalized.length}. Importadas: ${imported}. Duplicadas: ${duplicates}. Ignoradas: ${ignored}.`,
     });
 
-    return json({
+    return jsonResponse({
       job_id: jobId,
       status: "completed",
       marketplace,
@@ -344,7 +347,7 @@ serve(async (req) => {
       imported,
       duplicates,
       ignored,
-    });
+    }, 200, cors);
   } catch (error) {
     const code = error instanceof SourceError ? error.code : null;
     const friendly =
@@ -380,7 +383,7 @@ serve(async (req) => {
       (error.code === "RATE_LIMITED" || error.code === "PROVIDER_RATE_LIMIT")
         ? 429
         : 422;
-    return json({ error: friendly, code, job_id: jobId }, status);
+    return jsonResponse({ error: friendly, code, job_id: jobId }, status, cors);
   }
 });
 
@@ -1019,9 +1022,4 @@ async function logSync(
   }
 }
 
-function json(payload: unknown, status = 200): Response {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
+

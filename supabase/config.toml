@@ -1,4 +1,7 @@
 project_id = "sgfjzdukbtssvgycfzkr"
 
+[functions.mercado-pago-create-payment]
+verify_jwt = false
+
 [functions.mercado-pago-webhook]
 verify_jwt = false

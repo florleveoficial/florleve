@@ -3186,7 +3186,7 @@ function SummaryAside({
                         <button
                           type="button"
                           aria-label="Diminuir quantidade"
-                          onClick={() => setQty(product.slug, line.qty - 1, line.variantId)}
+                          onClick={() => setQty(product.slug, line.qty - 1, line.variantId, line.orderBumpId)}
                           className="grid size-6 place-items-center rounded-full text-[#655975] transition-colors hover:bg-white hover:text-primary"
                         >
                           <Minus className="size-3.5" />
@@ -3197,7 +3197,7 @@ function SummaryAside({
                         <button
                           type="button"
                           aria-label="Aumentar quantidade"
-                          onClick={() => setQty(product.slug, line.qty + 1, line.variantId)}
+                          onClick={() => setQty(product.slug, line.qty + 1, line.variantId, line.orderBumpId)}
                           className="grid size-6 place-items-center rounded-full text-[#655975] transition-colors hover:bg-white hover:text-primary"
                         >
                           <Plus className="size-3.5" />
@@ -3207,7 +3207,11 @@ function SummaryAside({
                         type="button"
                         aria-label={`Remover ${product.name}`}
                         onClick={() => {
-                          removeFromCart(product.slug, line.variantId);
+                          if (line.orderBumpId) {
+                            removeOrderBump(product.slug, line.orderBumpId);
+                          } else {
+                            removeFromCart(product.slug, line.variantId);
+                          }
                           toast("Produto removido");
                         }}
                         className="grid size-7 place-items-center rounded-full text-[#9A91A2] transition-colors hover:bg-destructive/10 hover:text-destructive"

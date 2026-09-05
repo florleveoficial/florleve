@@ -28,10 +28,10 @@ type StoreValue = {
     variant?: AddToCartVariant,
     orderBump?: { id: string; price: number },
   ) => void;
-  removeFromCart: (slug: string, variantId?: string | null) => void;
+  removeFromCart: (slug: string, variantId?: string | null, orderBumpId?: string | null) => void;
   // Remove SOMENTE a linha do order bump (nunca a linha normal do mesmo produto).
   removeOrderBump: (slug: string, orderBumpId: string) => void;
-  setQty: (slug: string, qty: number, variantId?: string | null) => void;
+  setQty: (slug: string, qty: number, variantId?: string | null, orderBumpId?: string | null) => void;
   clearCart: () => void;
   toggleFavorite: (slug: string) => void;
   isFavorite: (slug: string) => boolean;
@@ -141,20 +141,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 },
           ];
         }),
-      removeFromCart: (slug, variantId) =>
+      removeFromCart: (slug, variantId, orderBumpId) =>
         setCart((prev) =>
-          prev.filter((l) => l.slug !== slug || (l.variantId ?? null) !== (variantId ?? null)),
+          prev.filter((l) => {
+            if (l.slug !== slug) return true;
+            if ((l.variantId ?? null) !== (variantId ?? null)) return true;
+            // Se orderBumpId foi informado, remove APENAS a linha com esse bumpId.
+            // Se não foi informado, remove APENAS linhas normais (sem bump).
+            if (orderBumpId != null) return (l.orderBumpId ?? null) !== orderBumpId;
+            return l.orderBumpId != null;
+          }),
         ),
       removeOrderBump: (slug, orderBumpId) =>
         setCart((prev) =>
           prev.filter((l) => l.slug !== slug || (l.orderBumpId ?? null) !== orderBumpId),
         ),
-      setQty: (slug, qty, variantId) =>
+      setQty: (slug, qty, variantId, orderBumpId) =>
         setCart((prev) =>
           qty <= 0
-            ? prev.filter((l) => l.slug !== slug || (l.variantId ?? null) !== (variantId ?? null))
+            ? prev.filter((l) => {
+                if (l.slug !== slug) return true;
+                if ((l.variantId ?? null) !== (variantId ?? null)) return true;
+                if (orderBumpId != null) return (l.orderBumpId ?? null) !== orderBumpId;
+                return l.orderBumpId != null;
+              })
             : prev.map((l) =>
-                l.slug === slug && (l.variantId ?? null) === (variantId ?? null)
+                l.slug === slug &&
+                (l.variantId ?? null) === (variantId ?? null) &&
+                (orderBumpId != null
+                  ? (l.orderBumpId ?? null) === orderBumpId
+                  : l.orderBumpId == null)
                   ? { ...l, qty }
                   : l,
               ),

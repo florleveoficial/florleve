@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
-import { corsHeaders, createSupabaseClient, verifyAuth } from "../_shared/utils.ts";
+import { getCorsHeaders, jsonResponse, createSupabaseClient, verifyAuth } from "../_shared/utils.ts";
 import {
   computeTotalWithCoupon,
   isValidCouponCodeFormat,
@@ -14,11 +14,12 @@ import {
 // O backend recalcula o subtotal com preços reais do banco e valida o cupom.
 // Nunca confia em preço/desconto/total vindos do navegador.
 serve(async (req) => {
+  const cors = getCorsHeaders(req);
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+    return new Response(null, { status: 204, headers: cors });
   }
   if (req.method !== "POST") {
-    return new Response("Method not allowed", { status: 405, headers: corsHeaders });
+    return new Response("Method not allowed", { status: 405, headers: cors });
   }
 
   try {
@@ -33,10 +34,10 @@ serve(async (req) => {
 
     const code = normalizeCouponCode(String(body.code ?? ""));
     if (!code || !isValidCouponCodeFormat(code)) {
-      return json({ valid: false, message: "Cupom inválido." });
+      return jsonResponse({ valid: false, message: "Cupom inválido." }, 200, cors);
     }
     if (!Array.isArray(body.items) || body.items.length === 0) {
-      return json({ valid: false, message: "Cupom inválido." });
+      return jsonResponse({ valid: false, message: "Cupom inválido." }, 200, cors);
     }
 
     const supabase = createSupabaseClient();
@@ -46,7 +47,7 @@ serve(async (req) => {
     for (const item of body.items) {
       const qty = Math.floor(Number(item.quantity) || 0);
       if (!item.productId || qty < 1) {
-        return json({ valid: false, message: "Cupom inválido." });
+        return jsonResponse({ valid: false, message: "Cupom inválido." }, 200, cors);
       }
       const { data: product, error } = await supabase
         .from("products")
@@ -57,7 +58,7 @@ serve(async (req) => {
         .eq("status", "active")
         .single();
       if (error || !product) {
-        return json({ valid: false, message: "Cupom inválido." });
+        return jsonResponse({ valid: false, message: "Cupom inválido." }, 200, cors);
       }
       let unitPrice = Number(product.price);
       if (item.variantId) {
@@ -66,7 +67,7 @@ serve(async (req) => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           (v: any) => v.id === item.variantId && v.is_active,
         );
-        if (!variant) return json({ valid: false, message: "Cupom inválido." });
+        if (!variant) return jsonResponse({ valid: false, message: "Cupom inválido." }, 200, cors);
         if (variant.price != null && Number(variant.price) > 0) {
           unitPrice = Number(variant.price);
         }
@@ -79,7 +80,7 @@ serve(async (req) => {
           .eq("active", true)
           .maybeSingle();
         if (bumpError || !bump || bump.product_id !== product.id) {
-          return json({ valid: false, message: "Cupom inválido." });
+        return jsonResponse({ valid: false, message: "Cupom inválido." }, 200, cors);
         }
         unitPrice = Number(bump.sale_price);
       }
@@ -105,7 +106,7 @@ serve(async (req) => {
     });
 
     if (!result.valid) {
-      return json({ valid: false, message: result.message });
+      return jsonResponse({ valid: false, message: result.message }, 200, cors);
     }
 
     const { shipping, total } = computeTotalWithCoupon(
@@ -115,23 +116,17 @@ serve(async (req) => {
     );
 
     // Resposta enxuta: sem dados internos do cupom.
-    return json({
+    return jsonResponse({
       valid: true,
       code: result.coupon.code,
       discountAmount: result.discountAmount,
       subtotal: result.subtotal,
       shipping,
       total,
-    });
+    }, 200, cors);
   } catch (error) {
     console.error("Coupon validate error:", error);
-    return json({ valid: false, message: "Não foi possível validar o cupom." });
+    return jsonResponse({ valid: false, message: "Não foi possível validar o cupom." }, 200, cors);
   }
 });
 
-function json(payload: unknown, status = 200): Response {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}

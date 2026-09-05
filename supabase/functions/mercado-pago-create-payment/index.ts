@@ -1,7 +1,8 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import {
-  corsHeaders,
+  getCorsHeaders,
+  jsonResponse,
   createSupabaseClient,
   verifyAuth,
   generateIdempotencyKey,
@@ -186,8 +187,10 @@ async function validateShippingAddress(
 }
 
 serve(async (req) => {
+  const cors = getCorsHeaders(req);
+
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+    return new Response(null, { status: 204, headers: cors });
   }
 
   try {
@@ -218,13 +221,7 @@ serve(async (req) => {
     const normalizedCardToken = cardToken?.trim();
 
     if (paymentMethod === "credit_card" && !normalizedCardToken) {
-      return new Response(
-        JSON.stringify({ error: "Card token is required for credit card payments" }),
-        {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        },
-      );
+      return jsonResponse({ error: "Card token is required for credit card payments" }, 400, cors);
     }
 
     console.log("[ORDER] iniciando criação", {
@@ -239,18 +236,12 @@ serve(async (req) => {
     });
 
     if (!items?.length) {
-      return new Response(JSON.stringify({ error: "Cart is empty" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "Cart is empty" }, 400, cors);
     }
 
     const shippingError = await validateShippingAddress(shipping);
     if (shippingError) {
-      return new Response(JSON.stringify({ error: shippingError }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: shippingError }, 400, cors);
     }
     const normalizedShipping = {
       ...shipping,
@@ -272,10 +263,7 @@ serve(async (req) => {
 
     if (!mpAccessToken) {
       console.error("MERCADO_PAGO_ACCESS_TOKEN not configured");
-      return new Response(JSON.stringify({ error: "Payment provider not configured" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "Payment provider not configured" }, 500, cors);
     }
 
     // Validate and recalculate all items from DB
@@ -684,13 +672,14 @@ serve(async (req) => {
           statusDetail: mpResponse.status_detail,
           code: mpResponse.cause?.[0]?.code,
         });
-        return new Response(
-          JSON.stringify({
+        return jsonResponse(
+          {
             error: "Não foi possível processar o cartão.",
             status: mpResponse.status,
             statusDetail: mpResponse.status_detail,
-          }),
-          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          },
+          402,
+          cors,
         );
       }
     }
@@ -763,16 +752,10 @@ serve(async (req) => {
       };
     }
 
-    return new Response(JSON.stringify(responseData), {
-      status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return jsonResponse(responseData, 200, cors);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
     console.error("Create payment error:", error);
-    return new Response(JSON.stringify({ error: message }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return jsonResponse({ error: message }, 500, cors);
   }
 });

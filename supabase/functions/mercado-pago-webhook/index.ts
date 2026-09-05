@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
-import { corsHeaders, createSupabaseClient } from "../_shared/utils.ts";
+import { getCorsHeaders, jsonResponse, createSupabaseClient } from "../_shared/utils.ts";
 import { recordCouponUsage } from "../_shared/coupons.ts";
 
 const MERCADO_PAGO_WEBHOOK_SECRET = Deno.env.get("MERCADO_PAGO_WEBHOOK_SECRET")?.trim() || "";
@@ -89,12 +89,14 @@ function mapMPStatus(mpStatus: string): { paymentStatus: string } {
 }
 
 serve(async (req) => {
+  const cors = getCorsHeaders(req);
+
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+    return new Response(null, { status: 204, headers: cors });
   }
 
   if (req.method !== "POST") {
-    return new Response("Method not allowed", { status: 405, headers: corsHeaders });
+    return new Response("Method not allowed", { status: 405, headers: cors });
   }
 
   try {
@@ -102,7 +104,7 @@ serve(async (req) => {
       console.error("MERCADO_PAGO_ACCESS_TOKEN is not configured");
       return new Response("Payment provider is not configured", {
         status: 503,
-        headers: corsHeaders,
+        headers: cors,
       });
     }
     const signature = req.headers.get("x-signature");
@@ -111,7 +113,7 @@ serve(async (req) => {
 
     if (!signature || !requestId) {
       console.error("Missing signature headers");
-      return new Response("Missing signature headers", { status: 400, headers: corsHeaders });
+      return new Response("Missing signature headers", { status: 400, headers: cors });
     }
 
     const notification = JSON.parse(body);
@@ -119,14 +121,14 @@ serve(async (req) => {
 
     if (!paymentId) {
       console.error("No payment ID in notification");
-      return new Response("No payment ID", { status: 400, headers: corsHeaders });
+      return new Response("No payment ID", { status: 400, headers: cors });
     }
 
     if (MERCADO_PAGO_WEBHOOK_SECRET) {
       const isValid = await verifySignature(signature, requestId, paymentId.toString());
       if (!isValid) {
         console.error("Invalid signature");
-        return new Response("Invalid signature", { status: 401, headers: corsHeaders });
+        return new Response("Invalid signature", { status: 401, headers: cors });
       }
     }
 
@@ -136,7 +138,7 @@ serve(async (req) => {
 
     if (!externalReference) {
       console.error("No external reference in payment");
-      return new Response("No external reference", { status: 400, headers: corsHeaders });
+      return new Response("No external reference", { status: 400, headers: cors });
     }
 
     const supabase = createSupabaseClient();
@@ -156,7 +158,7 @@ serve(async (req) => {
 
     if (orderError || !order) {
       console.error("Order not found:", externalReference);
-      return new Response("Order not found", { status: 404, headers: corsHeaders });
+      return new Response("Order not found", { status: 404, headers: cors });
     }
 
     // Audit log (best-effort: never breaks payment processing).
@@ -187,7 +189,7 @@ serve(async (req) => {
       !(paymentStatus === "approved" && !order.stock_decremented)
     ) {
       console.log("Status unchanged, skipping update");
-      return new Response("OK", { status: 200, headers: corsHeaders });
+      return new Response("OK", { status: 200, headers: cors });
     }
 
     const updateData: Record<string, unknown> = {
@@ -251,12 +253,9 @@ serve(async (req) => {
       console.error("Webhook event status update failed:", logError);
     }
 
-    return new Response("OK", { status: 200, headers: corsHeaders });
+    return new Response("OK", { status: 200, headers: cors });
   } catch (error) {
     console.error("Webhook error:", error);
-    return new Response(JSON.stringify({ error: error.message }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return jsonResponse({ error: error.message }, 500, cors);
   }
 });
