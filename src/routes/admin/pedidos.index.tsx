@@ -354,11 +354,6 @@ function OrderTableRow({ order }: { order: Order }) {
 
   function openOrder(event: React.MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
-    console.log("[ORDER VIEW CLICK]", {
-      id: order.id,
-      orderNumber: order.order_number,
-      pathname: window.location.pathname,
-    });
     void navigate({ to: "/admin/pedidos/$id", params: { id: order.id } });
   }
 
@@ -412,11 +407,6 @@ function OrderMobileCard({ order }: { order: Order }) {
 
   function openOrder(event: React.MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
-    console.log("[ORDER VIEW CLICK]", {
-      id: order.id,
-      orderNumber: order.order_number,
-      pathname: window.location.pathname,
-    });
     void navigate({ to: "/admin/pedidos/$id", params: { id: order.id } });
   }
 

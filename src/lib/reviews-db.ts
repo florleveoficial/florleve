@@ -5,13 +5,16 @@ import { logUnknownError } from "@/lib/utils";
 type LoosableResult = {
   data: unknown;
   error: unknown;
+  count?: number | null;
 };
 
 type LooseBuilder = PromiseLike<LoosableResult> & {
-  select: (columns?: string) => LooseBuilder;
+  select: (columns?: string, opts?: { count?: string }) => LooseBuilder;
   eq: (column: string, value: unknown) => LooseBuilder;
   in: (column: string, values: unknown[]) => LooseBuilder;
+  or: (filter: string) => LooseBuilder;
   order: (column: string, options?: { ascending?: boolean }) => LooseBuilder;
+  range: (from: number, to: number) => LooseBuilder;
   maybeSingle: () => LooseBuilder;
   single: () => LooseBuilder;
   insert: (values: unknown) => LooseBuilder;
@@ -85,25 +88,78 @@ export type AdminReview = {
   sourceCreatedAt: string | null;
 };
 
-export async function getAdminReviews(): Promise<AdminReview[]> {
+export type AdminReviewPage = {
+  reviews: AdminReview[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+};
+
+export async function getAdminReviewsPage(
+  page: number,
+  pageSize: number,
+  filters?: {
+    status?: string;
+    source?: string;
+    productId?: string;
+    search?: string;
+  },
+): Promise<AdminReviewPage> {
   try {
-    const result = await db
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+
+    // Query 1: paginated reviews with product name only (NO product_images join)
+    let query = db
       .from("reviews")
       .select(
-        "id, product_id, customer_name, email, rating, title, comment, photos, status, verified, featured, active, likes, created_at, source, is_imported, source_created_at, product:products(name, product_images(storage_path, is_primary, sort_order))",
+        "id, product_id, customer_name, email, rating, title, comment, photos, status, verified, featured, active, likes, created_at, source, is_imported, source_created_at, product:products(name)",
+        { count: "exact" },
       )
       .order("created_at", { ascending: false });
 
-    if (result.error) {
-      logUnknownError("reviews-admin-load", result.error);
-      return [];
+    if (filters?.status && filters.status !== "all") {
+      query = query.eq("status", filters.status);
+    }
+    if (filters?.source && filters.source !== "all") {
+      query = query.eq("source", filters.source);
+    }
+    if (filters?.productId && filters.productId !== "all") {
+      query = query.eq("product_id", filters.productId);
+    }
+    if (filters?.search) {
+      const term = `%${filters.search}%`;
+      query = query.or(
+        `customer_name.ilike.${term},email.ilike.${term},comment.ilike.${term}`,
+      );
     }
 
-    return asArray<ReviewRow>(result.data).map((row) => ({
+    query = query.range(from, to);
+
+    const result = await query;
+
+    if (result.error) {
+      logUnknownError("reviews-admin-page", result.error);
+      return { reviews: [], total: 0, page, pageSize, totalPages: 0 };
+    }
+
+    const total = typeof result.count === "number" ? result.count : 0;
+    const rows = asArray<ReviewRow>(result.data);
+
+    // Collect unique product IDs for batch image load
+    const productIds = [
+      ...new Set(rows.map((r) => r.product_id).filter((id): id is string => Boolean(id))),
+    ];
+
+    // Query 2: batch load primary images for products in this page
+    const imageMap = await getPrimaryImagesByProductIds(productIds);
+
+    const reviews = rows.map((row) => ({
       id: row.id,
       productId: row.product_id,
       productName: row.product?.name ?? "Produto removido",
-      productImage: getProductImage(row.product?.product_images),
+      productImage: row.product_id ? (imageMap.get(row.product_id) ?? "") : "",
       customerName: row.customer_name ?? "Anônimo",
       rating: Math.round(toNumber(row.rating)),
       comment: row.comment ?? "",
@@ -120,10 +176,77 @@ export async function getAdminReviews(): Promise<AdminReview[]> {
       isImported: row.is_imported === true,
       sourceCreatedAt: typeof row.source_created_at === "string" ? row.source_created_at : null,
     }));
+
+    return {
+      reviews,
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
+    };
   } catch (error) {
-    logUnknownError("reviews-admin-load", error);
-    return [];
+    logUnknownError("reviews-admin-page", error);
+    return { reviews: [], total: 0, page, pageSize, totalPages: 0 };
   }
+}
+
+/**
+ * Batch-load primary product images for a set of product IDs.
+ * Returns a Map<productId, imageUrl>.
+ * Uses a single query with .in() — no N+1.
+ */
+async function getPrimaryImagesByProductIds(
+  productIds: string[],
+): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  if (!productIds.length) return map;
+
+  for (let i = 0; i < productIds.length; i += 100) {
+    const batch = productIds.slice(i, i + 100);
+    const result = await db
+      .from("product_images")
+      .select("product_id, storage_path, is_primary, sort_order")
+      .in("product_id", batch);
+
+    if (result.error) continue;
+
+    const rows = asArray<{
+      product_id: string;
+      storage_path: string;
+      is_primary: boolean;
+      sort_order: number;
+    }>(result.data);
+
+    // Group by product_id, pick best image per product
+    const byProduct = new Map<string, Array<{ storage_path: string; is_primary: boolean; sort_order: number }>>();
+    for (const row of rows) {
+      const existing = byProduct.get(row.product_id);
+      if (existing) existing.push(row);
+      else byProduct.set(row.product_id, [row]);
+    }
+
+    for (const [productId, images] of byProduct) {
+      if (!map.has(productId)) {
+        map.set(productId, resolvePrimaryImage(images));
+      }
+    }
+  }
+
+  return map;
+}
+
+function resolvePrimaryImage(
+  images: Array<{ storage_path: string; is_primary: boolean; sort_order: number }>,
+): string {
+  const sorted = [...images].sort(
+    (a, b) => Number(b.is_primary) - Number(a.is_primary) || a.sort_order - b.sort_order,
+  );
+  return sorted[0] ? resolveProductImageUrl(sorted[0].storage_path) : "";
+}
+
+export async function getAdminReviews(): Promise<AdminReview[]> {
+  const page = await getAdminReviewsPage(1, 1000);
+  return page.reviews;
 }
 
 export async function setReviewVisibility(reviewId: string, active: boolean): Promise<void> {
@@ -396,7 +519,7 @@ export type AdminProductOption = {
 export async function getAdminProductOptions(): Promise<AdminProductOption[]> {
   const result = await db
     .from("products")
-    .select("id, name, status, product_images(storage_path, is_primary, sort_order)")
+    .select("id, name, status")
     .order("name", { ascending: true });
   if (result.error) {
     logUnknownError("reviews-admin-products-load", result.error);
@@ -406,11 +529,10 @@ export async function getAdminProductOptions(): Promise<AdminProductOption[]> {
     id: string;
     name: string;
     status: string;
-    product_images?: Array<{ storage_path: string; is_primary: boolean; sort_order: number }>;
   }>(result.data).map((product) => ({
     id: product.id,
     name: product.name,
-    image: getProductImage(product.product_images),
+    image: "",
     active: product.status === "active",
   }));
 }

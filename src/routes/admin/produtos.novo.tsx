@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Check, Hourglass, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -6,7 +6,11 @@ import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
 import MediaGallery, { type MediaItem } from "@/components/admin/MediaGallery";
 import VariantsSection from "@/components/admin/VariantsSection";
 import { SeoSection } from "@/components/admin/SeoSection";
-import { DescriptionEditor } from "@/components/DescriptionEditor";
+
+const DescriptionEditor = lazy(() =>
+  import("@/components/DescriptionEditor").then((m) => ({ default: m.DescriptionEditor })),
+);
+
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -319,7 +323,6 @@ function NewProductForm() {
 
       if (createdProductIdRef.current) {
         savedProduct = { id: createdProductIdRef.current };
-        console.log("[new-product] Reutilizando produto já criado:", savedProduct.id);
       } else {
         let finalSlug = form.slug.trim() || slugValue;
         if (await isProductSlugTaken(finalSlug)) {
@@ -625,10 +628,18 @@ function NewProductForm() {
             <div className="mt-5 space-y-4">
               <div>
                 <Label>Descrição completa</Label>
-                <DescriptionEditor
-                  value={form.description}
-                  onChange={(html) => setForm((prev) => ({ ...prev, description: html }))}
-                />
+                <Suspense
+                  fallback={
+                    <div className="flex h-48 items-center justify-center rounded-xl border border-dashed text-sm text-[#6D7280]">
+                      Carregando editor...
+                    </div>
+                  }
+                >
+                  <DescriptionEditor
+                    value={form.description}
+                    onChange={(html) => setForm((prev) => ({ ...prev, description: html }))}
+                  />
+                </Suspense>
                 <p className="mt-1 text-xs text-[#6D7280]">
                   Editor visual com formatação, imagens, GIFs e modo HTML. O conteúdo é salvo com
                   formatação completa na página do produto.

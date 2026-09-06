@@ -15,6 +15,7 @@ import {
   getTotalPixSavingsValue,
   resolveVariant,
 } from "@/lib/checkout";
+import { useAuth } from "@/lib/auth";
 import { useStore, type CartLine } from "@/lib/store";
 
 export const Route = createFileRoute("/carrinho")({
@@ -43,6 +44,7 @@ function CartPage() {
   const loader = Route.useLoaderData();
   const { cart, setQty, removeFromCart, clearCart, addToCart } = useStore();
   const navigate = Route.useNavigate();
+  const { user, loading: authLoading } = useAuth();
 
   const items: ResolvedItem[] = cart
     .map((line) => {
@@ -78,6 +80,11 @@ function CartPage() {
   function handleCheckout() {
     if (items.length === 0) {
       toast.error("Sua sacola está vazia.");
+      return;
+    }
+    if (authLoading) return;
+    if (!user) {
+      navigate({ to: "/conta", search: { redirect: "/checkout" } });
       return;
     }
     navigate({ to: "/checkout" });

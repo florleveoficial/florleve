@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Download, Save, X } from "lucide-react";
 import { toast } from "sonner";
@@ -7,7 +7,11 @@ import MediaGallery, { makeMediaUid, type MediaItem } from "@/components/admin/M
 import { ProductReviewSource } from "@/components/admin/ProductReviewSource";
 import VariantsSection from "@/components/admin/VariantsSection";
 import { SeoSection } from "@/components/admin/SeoSection";
-import { DescriptionEditor } from "@/components/DescriptionEditor";
+
+const DescriptionEditor = lazy(() =>
+  import("@/components/DescriptionEditor").then((m) => ({ default: m.DescriptionEditor })),
+);
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -607,10 +611,18 @@ function EditProductPage() {
           </div>
           <div className="md:col-span-2">
             <Label>Descrição</Label>
-            <DescriptionEditor
-              value={form.description}
-              onChange={(html) => setForm((prev) => ({ ...prev, description: html }))}
-            />
+            <Suspense
+              fallback={
+                <div className="flex h-48 items-center justify-center rounded-xl border border-dashed text-sm text-[#6D7280]">
+                  Carregando editor...
+                </div>
+              }
+            >
+              <DescriptionEditor
+                value={form.description}
+                onChange={(html) => setForm((prev) => ({ ...prev, description: html }))}
+              />
+            </Suspense>
           </div>
           <div className="md:col-span-2">
             <Label htmlFor="descriptionImages">

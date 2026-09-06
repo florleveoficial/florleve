@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
+import { DROPSHIPPING_ENABLED } from "@/lib/features";
 import { getSupplierProvider, parseAliExpressInput } from "@/lib/suppliers";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -15,6 +16,9 @@ const db = supabase as any;
 
 export const Route = createFileRoute("/admin/importar")({
   ssr: false,
+  beforeLoad: () => {
+    if (!DROPSHIPPING_ENABLED) throw redirect({ to: "/admin" });
+  },
   head: () => ({ meta: [{ title: "Importar produto — Flor Leve Admin" }] }),
   component: ImportPage,
 });

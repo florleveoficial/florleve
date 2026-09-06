@@ -196,103 +196,177 @@ function CouponsPage() {
           />
         </div>
       ) : (
-        <div className="mt-4 overflow-x-auto rounded-xl border border-[#ECE7F2] bg-white">
-          <table className="w-full min-w-[880px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-[#ECE7F2] text-xs uppercase tracking-wide text-[#7D728A]">
-                <th className="px-4 py-3">Código</th>
-                <th className="px-4 py-3">Desconto</th>
-                <th className="px-4 py-3">Compra mín.</th>
-                <th className="px-4 py-3">Validade</th>
-                <th className="px-4 py-3">Usos</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((coupon) => (
-                <tr key={coupon.id} className="border-b border-[#F3EFF7] last:border-0">
-                  <td className="px-4 py-3">
+        <>
+          {/* Desktop table */}
+          <div className="mt-4 hidden overflow-x-auto rounded-xl border border-[#ECE7F2] bg-white lg:block">
+            <table className="w-full min-w-[880px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#ECE7F2] text-xs uppercase tracking-wide text-[#7D728A]">
+                  <th className="px-4 py-3">Código</th>
+                  <th className="px-4 py-3">Desconto</th>
+                  <th className="px-4 py-3">Compra mín.</th>
+                  <th className="px-4 py-3">Validade</th>
+                  <th className="px-4 py-3">Usos</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((coupon) => (
+                  <tr key={coupon.id} className="border-b border-[#F3EFF7] last:border-0">
+                    <td className="px-4 py-3">
+                      <span className="inline-block rounded-md bg-[#F4EFFA] px-2 py-1 font-mono text-xs font-bold text-primary">
+                        {coupon.code}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 font-semibold text-[#1D1921]">
+                      {formatCouponValue(coupon)}
+                      <span className="block text-xs font-normal text-[#7D728A]">
+                        {coupon.type === "percentual" ? "Percentual" : "Valor fixo"}
+                        {coupon.type === "percentual" && coupon.max_discount != null
+                          ? ` · máx. ${formatPrice(Number(coupon.max_discount))}`
+                          : ""}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-[#4B4656]">
+                      {Number(coupon.min_purchase) > 0
+                        ? formatPrice(Number(coupon.min_purchase))
+                        : "—"}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-[#4B4656]">{formatValidity(coupon)}</td>
+                    <td className="px-4 py-3 text-[#4B4656]">
+                      <span className="font-semibold text-[#1D1921]">{coupon.usage_count}</span>
+                      <span className="text-xs">
+                        {" "}
+                        / {coupon.usage_limit_total != null ? coupon.usage_limit_total : "∞"}
+                      </span>
+                      {coupon.usage_limit_per_customer != null ? (
+                        <span className="block text-xs text-[#7D728A]">
+                          {coupon.usage_limit_per_customer} por cliente
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={cn(
+                          "inline-block rounded-full px-2.5 py-1 text-xs font-semibold",
+                          coupon.active
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-[#F3EFF7] text-[#7D728A]",
+                        )}
+                      >
+                        {coupon.active ? "Ativo" : "Inativo"}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex justify-end gap-1">
+                        <button
+                          type="button"
+                          aria-label={`Editar ${coupon.code}`}
+                          onClick={() => openEdit(coupon)}
+                          className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-[#F4EFFA] hover:text-primary"
+                        >
+                          <Pencil className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`${coupon.active ? "Desativar" : "Ativar"} ${coupon.code}`}
+                          onClick={() => void handleToggle(coupon)}
+                          className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-[#F4EFFA] hover:text-primary"
+                        >
+                          <Power className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Excluir ${coupon.code}`}
+                          onClick={() => setConfirmDelete(coupon)}
+                          className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-red-50 hover:text-destructive"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile cards */}
+          <div className="mt-4 grid gap-3 lg:hidden">
+            {rows.map((coupon) => (
+              <div
+                key={coupon.id}
+                className="rounded-xl border border-[#ECE7F2] bg-white p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
                     <span className="inline-block rounded-md bg-[#F4EFFA] px-2 py-1 font-mono text-xs font-bold text-primary">
                       {coupon.code}
                     </span>
-                  </td>
-                  <td className="px-4 py-3 font-semibold text-[#1D1921]">
-                    {formatCouponValue(coupon)}
-                    <span className="block text-xs font-normal text-[#7D728A]">
-                      {coupon.type === "percentual" ? "Percentual" : "Valor fixo"}
-                      {coupon.type === "percentual" && coupon.max_discount != null
-                        ? ` · máx. ${formatPrice(Number(coupon.max_discount))}`
-                        : ""}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-[#4B4656]">
-                    {Number(coupon.min_purchase) > 0
-                      ? formatPrice(Number(coupon.min_purchase))
-                      : "—"}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-[#4B4656]">{formatValidity(coupon)}</td>
-                  <td className="px-4 py-3 text-[#4B4656]">
-                    <span className="font-semibold text-[#1D1921]">{coupon.usage_count}</span>
-                    <span className="text-xs">
-                      {" "}
-                      / {coupon.usage_limit_total != null ? coupon.usage_limit_total : "∞"}
-                    </span>
-                    {coupon.usage_limit_per_customer != null ? (
-                      <span className="block text-xs text-[#7D728A]">
-                        {coupon.usage_limit_per_customer} por cliente
+                    <p className="mt-2 text-sm font-semibold text-[#1D1921]">
+                      {formatCouponValue(coupon)}
+                      <span className="ml-1 text-xs font-normal text-[#7D728A]">
+                        {coupon.type === "percentual" ? "Percentual" : "Valor fixo"}
+                        {coupon.type === "percentual" && coupon.max_discount != null
+                          ? ` · máx. ${formatPrice(Number(coupon.max_discount))}`
+                          : ""}
                       </span>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={cn(
-                        "inline-block rounded-full px-2.5 py-1 text-xs font-semibold",
-                        coupon.active
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-[#F3EFF7] text-[#7D728A]",
-                      )}
-                    >
-                      {coupon.active ? "Ativo" : "Inativo"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1">
-                      <button
-                        type="button"
-                        aria-label={`Editar ${coupon.code}`}
-                        onClick={() => openEdit(coupon)}
-                        className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-[#F4EFFA] hover:text-primary"
-                      >
-                        <Pencil className="size-4" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`${coupon.active ? "Desativar" : "Ativar"} ${coupon.code}`}
-                        onClick={() => void handleToggle(coupon)}
-                        className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-[#F4EFFA] hover:text-primary"
-                      >
-                        <Power className="size-4" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Excluir ${coupon.code}`}
-                        onClick={() => setConfirmDelete(coupon)}
-                        className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-red-50 hover:text-destructive"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    </p>
+                    <p className="mt-1 text-xs text-[#4B4656]">
+                      Compra mín.: {Number(coupon.min_purchase) > 0 ? formatPrice(Number(coupon.min_purchase)) : "—"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#4B4656]">{formatValidity(coupon)}</p>
+                    <p className="mt-1 text-xs text-[#4B4656]">
+                      Usos: <span className="font-semibold text-[#1D1921]">{coupon.usage_count}</span>
+                      {" "} / {coupon.usage_limit_total != null ? coupon.usage_limit_total : "∞"}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      "shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold",
+                      coupon.active
+                        ? "bg-emerald-50 text-emerald-700"
+                        : "bg-[#F3EFF7] text-[#7D728A]",
+                    )}
+                  >
+                    {coupon.active ? "Ativo" : "Inativo"}
+                  </span>
+                </div>
+                <div className="mt-3 flex justify-end gap-1 border-t border-[#F3EFF7] pt-3">
+                  <button
+                    type="button"
+                    aria-label={`Editar ${coupon.code}`}
+                    onClick={() => openEdit(coupon)}
+                    className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-[#F4EFFA] hover:text-primary"
+                  >
+                    <Pencil className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`${coupon.active ? "Desativar" : "Ativar"} ${coupon.code}`}
+                    onClick={() => void handleToggle(coupon)}
+                    className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-[#F4EFFA] hover:text-primary"
+                  >
+                    <Power className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Excluir ${coupon.code}`}
+                    onClick={() => setConfirmDelete(coupon)}
+                    className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-red-50 hover:text-destructive"
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
       )}
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
+        <DialogContent className="max-h-[90vh] w-[95vw] overflow-y-auto sm:max-w-[560px]">
           <DialogTitle>{editingId ? "Editar cupom" : "Novo cupom"}</DialogTitle>
           <DialogDescription>
             O desconto é aplicado de verdade no checkout e cobrado com desconto no Mercado Pago.

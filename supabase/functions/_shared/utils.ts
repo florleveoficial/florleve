@@ -48,13 +48,14 @@ export function createSupabaseClient() {
 }
 
 export async function verifyAuth(req: Request): Promise<{ user: unknown; error?: Response }> {
+  const cors = getCorsHeaders(req);
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) {
     return {
       user: null,
       error: new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...cors, "Content-Type": "application/json" },
       }),
     };
   }
@@ -70,7 +71,7 @@ export async function verifyAuth(req: Request): Promise<{ user: unknown; error?:
       user: null,
       error: new Response(JSON.stringify({ error: "Invalid token" }), {
         status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...cors, "Content-Type": "application/json" },
       }),
     };
   }

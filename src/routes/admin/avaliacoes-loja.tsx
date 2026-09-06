@@ -153,31 +153,110 @@ function StoreReviewsAdminPage() {
         </div>
 
         {filtered.length ? (
-          <div className="mt-5 overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-[#F9F6FB] text-[#5D5868]">
-                <tr>
-                  {["Cliente", "Nota", "Comentário", "Data", "Status", "Destaque", "Ações"].map(
-                    (header) => (
-                      <th key={header} className="px-4 py-3 font-medium">
-                        {header}
-                      </th>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((review) => (
-                  <tr key={review.id} className="border-t border-[#F0EAF7] hover:bg-[#FAF8FC]">
-                    <td className="px-4 py-3 font-medium text-[#1D1921]">{review.customerName}</td>
-                    <td className="px-4 py-3">
+          <>
+            {/* Desktop table */}
+            <div className="mt-5 hidden overflow-x-auto lg:block">
+              <table className="min-w-full text-left text-sm">
+                <thead className="bg-[#F9F6FB] text-[#5D5868]">
+                  <tr>
+                    {["Cliente", "Nota", "Comentário", "Data", "Status", "Destaque", "Ações"].map(
+                      (header) => (
+                        <th key={header} className="px-4 py-3 font-medium">
+                          {header}
+                        </th>
+                      ),
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((review) => (
+                    <tr key={review.id} className="border-t border-[#F0EAF7] hover:bg-[#FAF8FC]">
+                      <td className="px-4 py-3 font-medium text-[#1D1921]">{review.customerName}</td>
+                      <td className="px-4 py-3">
+                        <Stars rating={review.rating} />
+                      </td>
+                      <td className="max-w-sm px-4 py-3 text-[#4B4656]">{review.comment}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-[#4B4656]">
+                        {new Date(review.createdAt).toLocaleDateString("pt-BR")}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge
+                          status={
+                            review.status === "approved"
+                              ? "Aprovada"
+                              : review.status === "pending"
+                                ? "Pendente"
+                                : "Rejeitada"
+                          }
+                        />
+                      </td>
+                      <td className="px-4 py-3">
+                        <button
+                          type="button"
+                          title={review.featured ? "Remover destaque" : "Marcar como destaque"}
+                          disabled={busyId === review.id || review.status !== "approved"}
+                          onClick={() => toggleFeatured(review)}
+                          className="rounded-lg border border-[#E9E1F1] p-2 text-[#F59E0B] hover:bg-[#FFF7ED] disabled:opacity-40"
+                        >
+                          <Star className="size-4" fill={review.featured ? "currentColor" : "none"} />
+                        </button>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          {review.status !== "approved" ? (
+                            <button
+                              type="button"
+                              title="Aprovar"
+                              disabled={busyId === review.id}
+                              onClick={() => setStatus(review, "approved")}
+                              className="rounded-lg border border-[#BBF7D0] p-2 text-[#047857] hover:bg-[#ECFDF5] disabled:opacity-50"
+                            >
+                              <Check className="size-4" />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              title="Rejeitar"
+                              disabled={busyId === review.id}
+                              onClick={() => setStatus(review, "rejected")}
+                              className="rounded-lg border border-[#FECACA] p-2 text-[#B91C1C] hover:bg-[#FEF2F2] disabled:opacity-50"
+                            >
+                              <EyeOff className="size-4" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            title="Excluir"
+                            disabled={busyId === review.id}
+                            onClick={() => remove(review)}
+                            className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB] hover:text-red-600 disabled:opacity-50"
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
+                          <span className="sr-only">
+                            {review.status === "approved" ? "Aprovada" : "Pendente ou rejeitada"}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile cards */}
+            <div className="mt-5 grid gap-3 lg:hidden">
+              {filtered.map((review) => (
+                <div key={review.id} className="rounded-xl border border-[#F0EAF7] bg-white p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-[#1D1921]">{review.customerName}</p>
+                      <p className="mt-0.5 text-xs text-[#4B4656]">
+                        {new Date(review.createdAt).toLocaleDateString("pt-BR")}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
                       <Stars rating={review.rating} />
-                    </td>
-                    <td className="max-w-sm px-4 py-3 text-[#4B4656]">{review.comment}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-[#4B4656]">
-                      {new Date(review.createdAt).toLocaleDateString("pt-BR")}
-                    </td>
-                    <td className="px-4 py-3">
                       <StatusBadge
                         status={
                           review.status === "approved"
@@ -187,60 +266,54 @@ function StoreReviewsAdminPage() {
                               : "Rejeitada"
                         }
                       />
-                    </td>
-                    <td className="px-4 py-3">
+                    </div>
+                  </div>
+                  <p className="mt-2 text-sm text-[#4B4656]">{review.comment}</p>
+                  <div className="mt-3 flex items-center gap-2 border-t border-[#F0EAF7] pt-3">
+                    <button
+                      type="button"
+                      title={review.featured ? "Remover destaque" : "Marcar como destaque"}
+                      disabled={busyId === review.id || review.status !== "approved"}
+                      onClick={() => toggleFeatured(review)}
+                      className="rounded-lg border border-[#E9E1F1] p-2 text-[#F59E0B] hover:bg-[#FFF7ED] disabled:opacity-40"
+                    >
+                      <Star className="size-4" fill={review.featured ? "currentColor" : "none"} />
+                    </button>
+                    {review.status !== "approved" ? (
                       <button
                         type="button"
-                        title={review.featured ? "Remover destaque" : "Marcar como destaque"}
-                        disabled={busyId === review.id || review.status !== "approved"}
-                        onClick={() => toggleFeatured(review)}
-                        className="rounded-lg border border-[#E9E1F1] p-2 text-[#F59E0B] hover:bg-[#FFF7ED] disabled:opacity-40"
+                        title="Aprovar"
+                        disabled={busyId === review.id}
+                        onClick={() => setStatus(review, "approved")}
+                        className="rounded-lg border border-[#BBF7D0] p-2 text-[#047857] hover:bg-[#ECFDF5] disabled:opacity-50"
                       >
-                        <Star className="size-4" fill={review.featured ? "currentColor" : "none"} />
+                        <Check className="size-4" />
                       </button>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        {review.status !== "approved" ? (
-                          <button
-                            type="button"
-                            title="Aprovar"
-                            disabled={busyId === review.id}
-                            onClick={() => setStatus(review, "approved")}
-                            className="rounded-lg border border-[#BBF7D0] p-2 text-[#047857] hover:bg-[#ECFDF5] disabled:opacity-50"
-                          >
-                            <Check className="size-4" />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            title="Rejeitar"
-                            disabled={busyId === review.id}
-                            onClick={() => setStatus(review, "rejected")}
-                            className="rounded-lg border border-[#FECACA] p-2 text-[#B91C1C] hover:bg-[#FEF2F2] disabled:opacity-50"
-                          >
-                            <EyeOff className="size-4" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          title="Excluir"
-                          disabled={busyId === review.id}
-                          onClick={() => remove(review)}
-                          className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB] hover:text-red-600 disabled:opacity-50"
-                        >
-                          <Trash2 className="size-4" />
-                        </button>
-                        <span className="sr-only">
-                          {review.status === "approved" ? "Aprovada" : "Pendente ou rejeitada"}
-                        </span>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    ) : (
+                      <button
+                        type="button"
+                        title="Rejeitar"
+                        disabled={busyId === review.id}
+                        onClick={() => setStatus(review, "rejected")}
+                        className="rounded-lg border border-[#FECACA] p-2 text-[#B91C1C] hover:bg-[#FEF2F2] disabled:opacity-50"
+                      >
+                        <EyeOff className="size-4" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      title="Excluir"
+                      disabled={busyId === review.id}
+                      onClick={() => remove(review)}
+                      className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB] hover:text-red-600 disabled:opacity-50"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         ) : (
           <div className="mt-5">
             <EmptyState

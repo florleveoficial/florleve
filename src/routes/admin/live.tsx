@@ -1,10 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Map as MapIcon, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Area, AreaChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
-import { LiveMap, type LiveMapPoint } from "@/components/admin/LiveMap";
+
+const LiveMap = lazy(() =>
+  import("@/components/admin/LiveMap").then((m) => ({ default: m.LiveMap })),
+);
+
+import type { LiveMapPoint } from "@/components/admin/LiveMap";
+
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice } from "@/lib/catalog";
 import { getLiveData, locationLabel, periodLabel, type LivePeriod } from "@/lib/live-analytics";
@@ -227,7 +233,15 @@ function LiveViewPage() {
       ) : (
         <div className="space-y-4">
           <div className="overflow-hidden rounded-xl border border-[#ECE7F2] bg-white">
-            <LiveMap points={points} onMapReady={(fit) => (fitRef.current = fit)} />
+            <Suspense
+              fallback={
+                <div className="flex h-64 items-center justify-center text-sm text-[#8A8299]">
+                  Carregando mapa...
+                </div>
+              }
+            >
+              <LiveMap points={points} onMapReady={(fit) => (fitRef.current = fit)} />
+            </Suspense>
             {!points.length ? (
               <p className="border-t border-[#F0EAF7] px-4 py-2 text-xs text-[#8A8299]">
                 Sem localizações para exibir — visitantes aparecem aqui em tempo real.

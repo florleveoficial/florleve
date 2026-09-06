@@ -144,7 +144,6 @@ export default function MediaGallery({ items, onChange }: MediaGalleryProps) {
             delete result.file;
             return result;
           } catch (error) {
-            console.warn("Falha ao processar imagem:", error);
             return null;
           }
         }),

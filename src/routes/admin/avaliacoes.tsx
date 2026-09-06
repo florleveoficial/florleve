@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Check,
@@ -32,14 +32,17 @@ import {
   bulkDeleteReviews,
   bulkUpdateReviewStatus,
   deleteReview,
-  getAdminReviews,
+  getAdminReviewsPage,
   getAdminProductOptions,
   setReviewStatus,
   toggleReviewFeatured,
   type AdminReview,
+  type AdminReviewPage,
 } from "@/lib/reviews-db";
 import { SOURCE_LABELS, importedFromLabel } from "@/lib/review-import";
 import { cn, getErrorMessage, logUnknownError } from "@/lib/utils";
+
+const PAGE_SIZE = 50;
 
 export const Route = createFileRoute("/admin/avaliacoes")({
   ssr: false,
@@ -47,8 +50,11 @@ export const Route = createFileRoute("/admin/avaliacoes")({
     product: typeof search["product"] === "string" ? (search["product"] as string) : undefined,
   }),
   loader: async () => {
-    const [reviews, products] = await Promise.all([getAdminReviews(), getAdminProductOptions()]);
-    return { reviews, products };
+    const [page, products] = await Promise.all([
+      getAdminReviewsPage(1, PAGE_SIZE),
+      getAdminProductOptions(),
+    ]);
+    return { page, products };
   },
   head: () => ({
     meta: [
@@ -99,13 +105,40 @@ function formatAverage(value: number): string {
 }
 
 function ReviewsPage() {
-  const { reviews: initial, products } = Route.useLoaderData();
+  const { page: initialPage, products } = Route.useLoaderData();
   const searchParams = Route.useSearch();
-  const [rows, setRows] = useState(initial);
+  const [rows, setRows] = useState(initialPage.reviews);
+  const [currentPage, setCurrentPage] = useState(initialPage.page);
+  const [totalPages, setTotalPages] = useState(initialPage.totalPages);
+  const [total, setTotal] = useState(initialPage.total);
+  const [loadingPage, setLoadingPage] = useState(false);
   const [search, setSearch] = useState("");
   const [productFilter, setProductFilter] = useState(searchParams.product ?? "all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [sourceFilter, setSourceFilter] = useState("all");
+
+  // Refetch from server when filters change (debounced for search)
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function refetchWithFilters(newStatus?: string, newSource?: string, newProduct?: string) {
+    const s = newStatus ?? statusFilter;
+    const so = newSource ?? sourceFilter;
+    const p = newProduct ?? productFilter;
+    const opts: { status: string; source: string; productId?: string; search?: string } = {
+      status: s,
+      source: so,
+    };
+    if (p !== "all") opts.productId = p;
+    if (search.trim()) opts.search = search.trim();
+    void getAdminReviewsPage(1, PAGE_SIZE, opts).then((result) => {
+      setRows(result.reviews);
+      setCurrentPage(result.page);
+      setTotalPages(result.totalPages);
+      setTotal(result.total);
+      setSelectedIds(new Set());
+      setExpandedGroups(new Set());
+    });
+  }
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
@@ -119,6 +152,7 @@ function ReviewsPage() {
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const [expandedComments, setExpandedComments] = useState<Set<string>>(() => new Set());
 
+  // Client-side filtering within the current page
   const filtered = useMemo(
     () =>
       rows.filter((review) => {
@@ -208,7 +242,30 @@ function ReviewsPage() {
     });
   }
 
-  const refresh = async () => setRows(await getAdminReviews());
+  async function loadPage(page: number) {
+    setLoadingPage(true);
+    try {
+      const opts: { status: string; source: string; productId?: string; search?: string } = {
+        status: statusFilter,
+        source: sourceFilter,
+      };
+      if (productFilter !== "all") opts.productId = productFilter;
+      if (search.trim()) opts.search = search.trim();
+      const result = await getAdminReviewsPage(page, PAGE_SIZE, opts);
+      setRows(result.reviews);
+      setCurrentPage(result.page);
+      setTotalPages(result.totalPages);
+      setTotal(result.total);
+      setSelectedIds(new Set());
+      setExpandedGroups(new Set());
+    } finally {
+      setLoadingPage(false);
+    }
+  }
+
+  const refresh = async () => {
+    await loadPage(currentPage);
+  };
 
   const updateStatus = async (review: AdminReview, status: "approved" | "rejected") => {
     setBusyId(review.id);
@@ -233,7 +290,19 @@ function ReviewsPage() {
     setBusyId(deleting.id);
     try {
       await deleteReview(deleting.id, deleting.productId);
-      setRows((current) => current.filter((r) => r.id !== deleting.id));
+      const newTotal = total - 1;
+      setTotal(newTotal);
+      const newTotalPages = Math.ceil(newTotal / PAGE_SIZE);
+      setTotalPages(newTotalPages);
+      setRows((current) => {
+        const next = current.filter((r) => r.id !== deleting.id);
+        // If page is now empty but pages remain, go back one page
+        if (next.length === 0 && currentPage > 1) {
+          void loadPage(currentPage - 1);
+          return current;
+        }
+        return next;
+      });
       toast.success("Avaliação excluída.");
     } catch (error) {
       logUnknownError("review-delete", error);
@@ -316,13 +385,10 @@ function ReviewsPage() {
     setBulkBusy(true);
     try {
       const removed = await bulkDeleteReviews(ids);
-      const idSet = new Set(ids);
-      setRows((current) => current.filter((r) => !idSet.has(r.id)));
-      setSelectedIds((current) => {
-        const next = new Set(current);
-        for (const id of ids) next.delete(id);
-        return next;
-      });
+      setTotal((prev) => prev - removed);
+      setTotalPages(Math.ceil((total - removed) / PAGE_SIZE));
+      await loadPage(currentPage > 1 && rows.length <= removed ? currentPage - 1 : currentPage);
+      setSelectedIds(new Set());
       toast.success(removed === 1 ? "1 avaliação excluída." : `${removed} avaliações excluídas.`);
     } catch (error) {
       logUnknownError("review-bulk-delete", error);
@@ -346,14 +412,37 @@ function ReviewsPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7D728A]" />
             <Input
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value;
+                setSearch(value);
+                if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+                searchTimerRef.current = setTimeout(() => {
+                  const opts: { status: string; source: string; productId?: string; search?: string } = {
+                    status: statusFilter,
+                    source: sourceFilter,
+                  };
+                  if (productFilter !== "all") opts.productId = productFilter;
+                  if (value.trim()) opts.search = value.trim();
+                  void getAdminReviewsPage(1, PAGE_SIZE, opts).then((result) => {
+                    setRows(result.reviews);
+                    setCurrentPage(result.page);
+                    setTotalPages(result.totalPages);
+                    setTotal(result.total);
+                    setSelectedIds(new Set());
+                    setExpandedGroups(new Set());
+                  });
+                }, 350);
+              }}
               placeholder="Buscar produto, cliente, e-mail ou comentário..."
               className="rounded-full border-[#E9E1F1] pl-10"
             />
           </div>
           <select
             value={productFilter}
-            onChange={(event) => setProductFilter(event.target.value)}
+            onChange={(event) => {
+              setProductFilter(event.target.value);
+              refetchWithFilters(undefined, undefined, event.target.value);
+            }}
             className="h-11 w-full rounded-full border border-[#E9E1F1] bg-white px-4 text-sm text-[#4B4656] lg:h-10 lg:w-auto"
             aria-label="Filtrar por produto"
           >
@@ -374,7 +463,10 @@ function ReviewsPage() {
           </Button>
           <select
             value={sourceFilter}
-            onChange={(event) => setSourceFilter(event.target.value)}
+            onChange={(event) => {
+              setSourceFilter(event.target.value);
+              refetchWithFilters(undefined, event.target.value);
+            }}
             className="h-11 w-full rounded-full border border-[#E9E1F1] bg-white px-4 text-sm text-[#4B4656] lg:h-10 lg:w-auto"
             aria-label="Filtrar por origem"
           >
@@ -390,7 +482,10 @@ function ReviewsPage() {
             <button
               key={value}
               type="button"
-              onClick={() => setStatusFilter(value)}
+              onClick={() => {
+                setStatusFilter(value);
+                refetchWithFilters(value);
+              }}
               className={cn(
                 "shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-sm transition-colors",
                 statusFilter === value
@@ -949,6 +1044,41 @@ function ReviewsPage() {
         )}
       </div>
 
+      {totalPages > 1 ? (
+        <div className="mt-4 flex items-center justify-between rounded-xl border border-[#ECE7F2] bg-white px-4 py-3">
+          <span className="text-sm text-[#6D7280]">
+            {total} {total === 1 ? "avaliação" : "avaliações"} • Página {currentPage} de{" "}
+            {totalPages}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 rounded-full"
+              disabled={currentPage <= 1 || loadingPage}
+              onClick={() => void loadPage(currentPage - 1)}
+            >
+              Anterior
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 rounded-full"
+              disabled={currentPage >= totalPages || loadingPage}
+              onClick={() => void loadPage(currentPage + 1)}
+            >
+              Próxima
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {loadingPage ? (
+        <div className="mt-4 text-center text-sm text-[#6D7280]">Carregando...</div>
+      ) : null}
+
       {previewPhoto ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
@@ -1047,7 +1177,10 @@ function ReviewsPage() {
         products={products}
         presetProductId={productFilter !== "all" ? productFilter : undefined}
         onImported={() => void refresh()}
-        onViewReviews={(importedProductId) => setProductFilter(importedProductId)}
+        onViewReviews={(importedProductId) => {
+          setProductFilter(importedProductId);
+          refetchWithFilters(undefined, undefined, importedProductId);
+        }}
       />
     </AdminLayout>
   );

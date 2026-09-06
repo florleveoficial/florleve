@@ -100,11 +100,6 @@ function OrderDetailPage() {
           .eq("order_id", id)
           .order("created_at", { ascending: true }),
       ]);
-      console.log("[ORDER FETCH]", {
-        id,
-        data: orderData ? { id: orderData.id, order_number: orderData.order_number } : null,
-        error: orderError || itemError,
-      });
       if (orderError || itemError) {
         const fetchError = orderError || itemError;
         if (
@@ -198,10 +193,6 @@ function OrderDetailPage() {
   }, [id]);
 
   useEffect(() => {
-    console.log("[ORDER DETAILS ROUTE]", {
-      id,
-      pathname: window.location.pathname,
-    });
     void loadOrder();
   }, [id, loadOrder]);
 

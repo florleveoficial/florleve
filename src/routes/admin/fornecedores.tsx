@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Save } from "lucide-react";
 import { toast } from "sonner";
 import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
@@ -7,10 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
+import { DROPSHIPPING_ENABLED } from "@/lib/features";
 import { getSupplierProvider, getSuppliers, updateSupplier, type Supplier } from "@/lib/suppliers";
 
 export const Route = createFileRoute("/admin/fornecedores")({
   ssr: false,
+  beforeLoad: () => {
+    if (!DROPSHIPPING_ENABLED) throw redirect({ to: "/admin" });
+  },
   loader: async () => ({ suppliers: await getSuppliers() }),
   head: () => ({ meta: [{ title: "Fornecedores — Flor Leve Admin" }] }),
   component: SuppliersPage,

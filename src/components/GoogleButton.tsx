@@ -26,16 +26,23 @@ function GoogleIcon() {
   );
 }
 
-export function GoogleButton({ label = "Continuar com Google" }: { label?: string }) {
+export function GoogleButton({
+  label = "Continuar com Google",
+  redirectTo,
+}: {
+  label?: string;
+  redirectTo?: string;
+}) {
   const [loading, setLoading] = useState(false);
 
   const handleClick = async () => {
     setLoading(true);
     try {
-      const redirectTo = `${window.location.origin}/conta`;
+      const base = `${window.location.origin}/conta`;
+      const url = redirectTo ? `${base}?redirect=${encodeURIComponent(redirectTo)}` : base;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo },
+        options: { redirectTo: url },
       });
       if (error) throw error;
     } catch {

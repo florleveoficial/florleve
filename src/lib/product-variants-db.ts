@@ -242,7 +242,6 @@ export async function loadProductVariants(productId: string): Promise<{
 
     return { options, variants };
   } catch (error) {
-    console.warn("Variants could not be loaded:", error);
     return { options: [], variants: [] };
   }
 }
@@ -276,13 +275,6 @@ export async function saveProductVariants(
     await clearProductVariants(productId);
     return;
   }
-
-  console.log("[product-variants] saveProductVariants", {
-    productId,
-    optionsCount: options.length,
-    variantsCount: variants.length,
-    optionNames: options.map((o) => o.name),
-  });
 
   const existingResult = await db
     .from("product_variants")

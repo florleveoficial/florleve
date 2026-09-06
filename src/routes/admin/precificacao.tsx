@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
+import { DROPSHIPPING_ENABLED } from "@/lib/features";
 import { formatPrice } from "@/lib/catalog";
 import { getPriceRules, simulatePrice, type PriceRule } from "@/lib/suppliers";
 import { supabase } from "@/integrations/supabase/client";
@@ -16,6 +17,9 @@ const db = supabase as any;
 
 export const Route = createFileRoute("/admin/precificacao")({
   ssr: false,
+  beforeLoad: () => {
+    if (!DROPSHIPPING_ENABLED) throw redirect({ to: "/admin" });
+  },
   loader: async () => ({ rules: await getPriceRules() }),
   head: () => ({ meta: [{ title: "Precificação — Flor Leve Admin" }] }),
   component: PricingPage,

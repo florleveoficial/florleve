@@ -20,7 +20,6 @@ function debugLog(...args: unknown[]): void {
       typeof window !== "undefined" &&
       window.localStorage.getItem("florleve:debug-branding") === "1"
     ) {
-      console.log("[SiteBranding]", ...args);
     }
   } catch {
     // localStorage indisponível: segue silencioso.

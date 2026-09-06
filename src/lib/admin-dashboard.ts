@@ -91,8 +91,6 @@ export async function getDashboardMetrics(
   const chargebacks = orders.filter((order) =>
     ["charged_back", "chargeback", "disputed"].includes(order.payment_status),
   );
-  console.info("[DASHBOARD REFUNDS]", { count: refunded.length });
-  console.info("[DASHBOARD CHARGEBACKS]", { count: chargebacks.length });
   if (!current.from || period === "all")
     return { orders, previousOrders: [], checkoutSessions, rangeLabel: current.label };
 
@@ -122,7 +120,6 @@ async function queryCheckoutSessions(from?: string, to?: string): Promise<Checko
     if (to) query = query.lte("created_at", to);
     const { data, error } = await query;
     if (error) throw error;
-    console.info("[DASHBOARD CARTS]", { status: "ok", count: data?.length ?? 0 });
     return (data as CheckoutSession[]) ?? [];
   } catch (error) {
     console.error("[DASHBOARD CARTS]", safeSupabaseError(error));
@@ -152,7 +149,6 @@ async function queryOrders(from?: string, to?: string) {
     throw error;
   }
   const orders = (data as DashboardOrder[]) ?? [];
-  console.info("[DASHBOARD ORDERS]", { status: "ok", count: orders.length });
   if (!orders.length) return orders;
   await queryOrderUtm(orders);
 
@@ -175,7 +171,6 @@ async function queryOrders(from?: string, to?: string) {
     }
     const result = orders.map((order) => ({ ...order, order_items: byOrder.get(order.id) ?? [] }));
     await enrichFinancialFields(result);
-    console.info("[DASHBOARD FINANCIAL]", { status: "ok" });
     return result;
   } catch (optionalError) {
     console.error("[DASHBOARD OPTIONAL ERROR] order_items query", optionalError);
@@ -195,7 +190,6 @@ async function queryOrderUtm(orders: DashboardOrder[]) {
         orders.map((order) => order.id),
       );
     if (error) throw error;
-    console.info("[DASHBOARD UTM]", { status: "ok" });
   } catch (error) {
     console.error("[DASHBOARD UTM]", safeSupabaseError(error));
   }

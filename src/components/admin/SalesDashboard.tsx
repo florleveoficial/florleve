@@ -65,7 +65,7 @@ function persistDashboardFilter(filter: DashboardFilter) {
 }
 
 export function SalesDashboard() {
-  console.log("[FLOR LEVE DASHBOARD VERSION]", "sales-dashboard-v2");
+
   const [filter, setFilter] = useState<DashboardFilter>(readDashboardFilter);
   const [data, setData] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,7 +104,7 @@ export function SalesDashboard() {
         scheduleRefresh,
       )
       .subscribe((status) => {
-        if (status === "SUBSCRIBED") console.info("[DASHBOARD REALTIME]", { status: "connected" });
+
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           console.error("[DASHBOARD REALTIME]", { status });
         }

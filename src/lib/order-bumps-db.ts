@@ -154,12 +154,6 @@ async function getProductsForBumps(bumps: OrderBump[]) {
   const matched = products.filter((product) => ids.has(product.id));
   if (bumps.length && matched.length !== bumps.length) {
     const missing = [...ids].filter((id) => !matched.some((p) => p.id === id));
-    console.warn("[OrderBumps] Some products not found in catalog", {
-      bumpProductIds: [...ids],
-      matchedCount: matched.length,
-      totalProducts: products.length,
-      missingProductIds: missing,
-    });
   }
   return matched;
 }
@@ -201,7 +195,6 @@ export async function getAllActiveOrderBumps(): Promise<OrderBump[]> {
   }
 
   const rows = (data ?? []) as OrderBump[];
-  console.debug("[OrderBumps] Fetched active bumps:", rows.length);
   if (!rows.length) return [];
   const { data: conditions, error: condError } = await db
     .from("order_bump_products")
@@ -223,7 +216,6 @@ export async function getAllActiveOrderBumps(): Promise<OrderBump[]> {
     row.condition_product_ids = conditionMap.get(row.id) ?? [];
   });
   const products = await getProductsForBumps(rows);
-  console.debug("[OrderBumps] Matched products for bumps:", products.length, "of", rows.length);
   return attachProducts(rows, products);
 }
 
@@ -256,7 +248,6 @@ export function getEligibleBumps(
       if (bump.hide_if_in_cart && bump.product && regularSlugs.has(bump.product.slug)) reasons.push("hide_if_in_cart");
       if (bump.audience_type === "minimum_cart_value" && total < bump.minimum_cart_value) reasons.push(`min_cart_value(${total} < ${bump.minimum_cart_value})`);
       if (bump.audience_type === "products" && !(bump.condition_product_ids ?? []).some((id) => cartProductIds.has(id))) reasons.push("condition_products_not_in_cart");
-      console.debug("[getEligibleBumps] bump filtered:", bump.id, bump.title, reasons.join(", ") || "unknown");
     }
   }
   return result;

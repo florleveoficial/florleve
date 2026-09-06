@@ -46,7 +46,7 @@ function Divider() {
   );
 }
 
-function AuthPanel() {
+function AuthPanel({ redirectTo }: { redirectTo?: string }) {
   const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
@@ -206,7 +206,7 @@ function AuthPanel() {
           <div className="my-5">
             <Divider />
           </div>
-          <GoogleButton />
+          <GoogleButton {...(redirectTo ? { redirectTo } : {})} />
           <p className="mt-6 text-center text-sm text-muted-foreground">
             Ainda não tem conta?{" "}
             <button
@@ -285,7 +285,7 @@ function AuthPanel() {
           <div className="my-5">
             <Divider />
           </div>
-          <GoogleButton />
+          <GoogleButton {...(redirectTo ? { redirectTo } : {})} />
           <p className="mt-6 text-center text-sm text-muted-foreground">
             Já tem conta?{" "}
             <button
@@ -702,12 +702,6 @@ function CustomerOrders({ userId }: { userId: string | null }) {
         data: { user },
         error: userError,
       } = await supabase.auth.getUser();
-      console.debug("[ORDERS ACCOUNT] auth", {
-        expectedUserId: userId,
-        authUserId: user?.id ?? null,
-        authEmail: user?.email ?? null,
-        error: userError?.message ?? null,
-      });
       if (userError || !user || user.id !== userId) {
         if (active) {
           setLoadError(true);
@@ -728,13 +722,6 @@ function CustomerOrders({ userId }: { userId: string | null }) {
         .eq("customer_id", userId)
         .order("created_at", { ascending: false });
       if (active) {
-        console.debug("[ORDERS ACCOUNT] result", {
-          userId: user.id,
-          rows: data?.length ?? 0,
-          error: error
-            ? { message: error.message, code: error.code, details: error.details, hint: error.hint }
-            : null,
-        });
         if (error) {
           console.error("[ORDERS ACCOUNT ERROR]", error);
           setLoadError(true);
@@ -919,11 +906,12 @@ function fulfillmentLabel(status: string) {
 
 function ContaPage() {
   const { user, loading } = useAuth();
-  // Retorno pós-login do Admin: somente rotas /admin (evita open redirect).
+  // Retorno pós-login: aceita /admin e /checkout (evita open redirect).
   // Leitura flexível para não tornar `search` obrigatório nas rotas filhas.
   const search = useSearch({ strict: false }) as Record<string, unknown>;
   const redirect = typeof search["redirect"] === "string" ? search["redirect"] : null;
-  const safeRedirect = redirect?.startsWith("/admin") ? redirect : null;
+  const safeRedirect =
+    redirect && (redirect.startsWith("/admin") || redirect === "/checkout") ? redirect : null;
 
   if (!loading && user && safeRedirect) {
     return <Navigate to={safeRedirect} replace />;
@@ -936,7 +924,7 @@ function ContaPage() {
       ) : user ? (
         <AccountArea />
       ) : (
-        <AuthPanel />
+        <AuthPanel {...(safeRedirect ? { redirectTo: safeRedirect } : {})} />
       )}
     </div>
   );

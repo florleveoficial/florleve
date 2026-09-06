@@ -26,6 +26,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { RequireAdmin } from "@/components/admin/RequireAdmin";
+import { DROPSHIPPING_ENABLED } from "@/lib/features";
 
 type NavItem = {
   label: string;
@@ -106,6 +107,10 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   const { displayName, signOut } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const visibleNavGroups = DROPSHIPPING_ENABLED
+    ? navGroups
+    : navGroups.filter((g) => g.label !== "Dropshipping");
+
   // Drawer mobile: trava o scroll da página atrás e restaura ao fechar.
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -155,7 +160,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
               </div>
 
               <nav className="space-y-5 max-lg:min-h-0 max-lg:flex-1 max-lg:overflow-x-hidden max-lg:overflow-y-auto max-lg:pb-[calc(24px+env(safe-area-inset-bottom))] max-lg:[-webkit-overflow-scrolling:touch]">
-                {navGroups.map((group) => (
+                {visibleNavGroups.map((group) => (
                   <div key={group.label ?? "top"}>
                     {group.label ? (
                       <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#B0A6BC]">
@@ -198,7 +203,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             </div>
           </aside>
 
-          <div className="flex-1">
+          <div className="min-w-0 flex-1 overflow-x-hidden">
             <header className="sticky top-0 z-20 border-b border-[#E9E1F1] bg-white/90 backdrop-blur-md">
               <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
                 <div className="flex items-center gap-3">

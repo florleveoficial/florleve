@@ -161,7 +161,8 @@ function AdminProductsPage() {
           </div>
         </div>
 
-        <div className="mt-6 overflow-x-auto">
+        {/* Desktop table */}
+        <div className="mt-6 hidden overflow-x-auto lg:block">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-[#F9F6FB] text-[#5D5868]">
               <tr>
@@ -246,6 +247,67 @@ function AdminProductsPage() {
               ))}
             </tbody>
           </table>
+        </div>
+
+        {/* Mobile cards */}
+        <div className="mt-6 grid gap-3 lg:hidden">
+          {filteredProducts.map((product) => (
+            <div key={product.id} className="rounded-xl border border-[#E9E1F1] bg-white p-4">
+              <div className="flex items-start gap-3">
+                <img
+                  src={
+                    resolveProductImageUrl(product.product_images?.[0]?.storage_path) ||
+                    "/banner-01-home.png"
+                  }
+                  alt={product.name}
+                  loading="lazy"
+                  decoding="async"
+                  className="size-12 shrink-0 rounded-xl bg-white object-contain"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium text-[#1D1921]">{product.name}</p>
+                  <p className="text-xs text-[#6D7280]">
+                    {product.sku ?? "—"}
+                    {product.categories?.name ? ` · ${product.categories.name}` : ""}
+                  </p>
+                </div>
+                <StatusBadge
+                  status={
+                    product.status === "active"
+                      ? "Ativo"
+                      : product.status === "draft"
+                        ? "Rascunho"
+                        : product.status === "inactive"
+                          ? "Inativo"
+                          : "Esgotado"
+                  }
+                />
+              </div>
+              <div className="mt-3 flex items-center justify-between text-sm">
+                <span className="font-semibold text-[#1D1921]">
+                  {formatCurrency(Number(product.price ?? 0))}
+                </span>
+                <span className="text-xs text-[#4B4656]">Estoque: {product.stock ?? 0}</span>
+              </div>
+              <div className="mt-2 text-xs text-[#4B4656]">{formatLastChange(product)}</div>
+              <div className="mt-3 flex justify-end gap-2 border-t border-[#F0EAF7] pt-3">
+                <Link
+                  to="/admin/produtos/$id"
+                  params={{ id: product.id }}
+                  className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB]"
+                >
+                  <Pencil className="size-4" />
+                </Link>
+                <button
+                  type="button"
+                  className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB] hover:text-red-600"
+                  onClick={() => setProductToDelete({ id: product.id, name: product.name })}
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

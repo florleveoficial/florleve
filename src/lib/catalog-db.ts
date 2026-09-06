@@ -40,7 +40,6 @@ export function resolveProductImageUrl(value: string | null | undefined): string
   }
 
   if (trimmed.startsWith("blob:")) {
-    console.warn("[product-images] blob URL não pode ser exibida na página pública:", trimmed);
     return "";
   }
 
@@ -48,12 +47,10 @@ export function resolveProductImageUrl(value: string | null | undefined): string
     try {
       return supabase.storage.from(PRODUCT_IMAGES_BUCKET).getPublicUrl(trimmed).data.publicUrl;
     } catch (error) {
-      console.warn("[product-images] falha ao gerar URL pública:", error);
       return trimmed;
     }
   }
 
-  console.warn("[product-images] storage_path sem URL pública válida:", trimmed);
   return "";
 }
 
@@ -233,7 +230,6 @@ async function fetchProductImages(
     const { data, error } = await query;
 
     if (error) {
-      console.warn("Product images query failed:", error.message);
       return [];
     }
 
@@ -259,13 +255,11 @@ export async function getPublicCategories(): Promise<Category[]> {
       .order("sort_order", { ascending: true });
 
     if (error) {
-      console.warn("Catalog categories query failed:", error.message);
       return [];
     }
 
     return (data ?? []).map(toPublicCategory);
   } catch (error) {
-    console.warn("Catalog categories unavailable:", error);
     return [];
   }
 }
@@ -279,13 +273,11 @@ export async function getPublicProducts(): Promise<Product[]> {
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.warn("Catalog products query failed:", error.message);
       return [];
     }
 
     return await withPublicProductImages((data ?? []) as ProductRow[]);
   } catch (error) {
-    console.warn("Catalog products unavailable:", error);
     return [];
   }
 }
@@ -300,13 +292,11 @@ export async function getBestSellers(): Promise<Product[]> {
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.warn("Best sellers query failed:", error.message);
       return [];
     }
 
     return await withPublicProductImages((data ?? []) as ProductRow[]);
   } catch (error) {
-    console.warn("Best sellers unavailable:", error);
     return [];
   }
 }
@@ -321,13 +311,11 @@ export async function getNovelties(): Promise<Product[]> {
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.warn("Novelties query failed:", error.message);
       return [];
     }
 
     return await withPublicProductImages((data ?? []) as ProductRow[]);
   } catch (error) {
-    console.warn("Novelties unavailable:", error);
     return [];
   }
 }
@@ -342,13 +330,11 @@ export async function getOffers(): Promise<Product[]> {
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.warn("Offers query failed:", error.message);
       return [];
     }
 
     return await withPublicProductImages((data ?? []) as ProductRow[]);
   } catch (error) {
-    console.warn("Offers unavailable:", error);
     return [];
   }
 }
@@ -363,13 +349,11 @@ export async function getFeaturedProducts(): Promise<Product[]> {
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.warn("Featured products query failed:", error.message);
       return [];
     }
 
     return await withPublicProductImages((data ?? []) as ProductRow[]);
   } catch (error) {
-    console.warn("Featured products unavailable:", error);
     return [];
   }
 }
@@ -386,7 +370,6 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
       .maybeSingle();
 
     if (error) {
-      console.warn("Product lookup failed:", error.message);
       return null;
     }
 
@@ -398,7 +381,6 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
 
     return product;
   } catch (error) {
-    console.warn("Product lookup unavailable:", error);
     return null;
   }
 }
@@ -413,7 +395,6 @@ export async function getProductsByCategorySlug(slug: string): Promise<Product[]
       .maybeSingle();
 
     if (categoryError) {
-      console.warn("Category lookup failed:", categoryError.message);
       return [];
     }
 
@@ -427,13 +408,11 @@ export async function getProductsByCategorySlug(slug: string): Promise<Product[]
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.warn("Products by category query failed:", error.message);
       return [];
     }
 
     return await withPublicProductImages((data ?? []) as ProductRow[]);
   } catch (error) {
-    console.warn("Products by category unavailable:", error);
     return [];
   }
 }
@@ -453,13 +432,11 @@ export async function searchCatalogProducts(term: string, limit?: number): Promi
     const { data, error } = await query;
 
     if (error) {
-      console.warn("Search query failed:", error.message);
       return [];
     }
 
     return await withPublicProductImages((data ?? []) as ProductRow[]);
   } catch (error) {
-    console.warn("Search catalog unavailable:", error);
     return [];
   }
 }
@@ -472,7 +449,6 @@ export async function getAdminProducts() {
       .order("updated_at", { ascending: false });
 
     if (error) {
-      console.warn("Admin products query failed:", error.message);
       return [];
     }
 
@@ -480,7 +456,6 @@ export async function getAdminProducts() {
     const images = await Promise.all(rows.map((row) => fetchProductImages(row.id, true)));
     return rows.map((row, i) => ({ ...row, product_images: images[i] }));
   } catch (error) {
-    console.warn("Admin products unavailable:", error);
     return [];
   }
 }
@@ -493,13 +468,11 @@ export async function getAdminCategories() {
       .order("sort_order", { ascending: true });
 
     if (error) {
-      console.warn("Admin categories query failed:", error.message);
       return [];
     }
 
     return data ?? [];
   } catch (error) {
-    console.warn("Admin categories unavailable:", error);
     return [];
   }
 }
@@ -519,13 +492,11 @@ export async function getAdminProductById(productId: string) {
       .maybeSingle();
 
     if (error) {
-      console.warn("Admin product lookup failed:", error.message);
       return null;
     }
 
     return data ?? null;
   } catch (error) {
-    console.warn("Admin product lookup unavailable:", error);
     return null;
   }
 }
@@ -647,13 +618,11 @@ export async function isProductSlugTaken(slug: string): Promise<boolean> {
       .maybeSingle();
 
     if (error) {
-      console.warn("Slug check failed:", error.message);
       return false;
     }
 
     return !!data;
   } catch (error) {
-    console.warn("Slug check unavailable:", error);
     return false;
   }
 }

@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Plug } from "lucide-react";
 import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
 import { useAuth } from "@/lib/auth";
+import { DROPSHIPPING_ENABLED } from "@/lib/features";
 import {
   ALIEXPRESS_CAPABILITIES,
   ALIEXPRESS_FLAGS,
@@ -11,6 +12,9 @@ import {
 
 export const Route = createFileRoute("/admin/integracoes")({
   ssr: false,
+  beforeLoad: () => {
+    if (!DROPSHIPPING_ENABLED) throw redirect({ to: "/admin" });
+  },
   head: () => ({ meta: [{ title: "Integrações — Flor Leve Admin" }] }),
   component: IntegrationsPage,
 });

@@ -1,12 +1,16 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
 import { useAuth } from "@/lib/auth";
+import { DROPSHIPPING_ENABLED } from "@/lib/features";
 import { formatLongOrderDate } from "@/lib/admin-orders";
 import { getSyncLogs, getWebhookEvents } from "@/lib/suppliers";
 
 export const Route = createFileRoute("/admin/logs")({
   ssr: false,
+  beforeLoad: () => {
+    if (!DROPSHIPPING_ENABLED) throw redirect({ to: "/admin" });
+  },
   loader: async () => ({
     webhooks: await getWebhookEvents(50),
     syncs: await getSyncLogs(100),

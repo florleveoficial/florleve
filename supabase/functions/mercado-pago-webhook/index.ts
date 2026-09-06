@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { getCorsHeaders, jsonResponse, createSupabaseClient } from "../_shared/utils.ts";
 import { recordCouponUsage } from "../_shared/coupons.ts";
+import { verifySignature } from "../_shared/webhook-verify.ts";
 
 const MERCADO_PAGO_WEBHOOK_SECRET = Deno.env.get("MERCADO_PAGO_WEBHOOK_SECRET")?.trim() || "";
 const MERCADO_PAGO_ACCESS_TOKEN =
@@ -10,48 +11,6 @@ const MERCADO_PAGO_ACCESS_TOKEN =
     ?.trim()
     .replace(/^Bearer\s+/i, "") || "";
 const MERCADO_PAGO_API_URL = Deno.env.get("MERCADO_PAGO_API_URL") || "https://api.mercadopago.com";
-
-async function verifySignature(
-  signature: string,
-  requestId: string,
-  paymentId: string,
-): Promise<boolean> {
-  try {
-    // Mercado Pago signature format: ts=timestamp,v1=hash
-    const parts = signature.split(",");
-    const tsPart = parts.find((p) => p.startsWith("ts="));
-    const v1Part = parts.find((p) => p.startsWith("v1="));
-
-    if (!tsPart || !v1Part) return false;
-
-    const timestamp = tsPart.split("=")[1];
-    const hash = v1Part.split("=")[1];
-
-    const manifest = `id:${paymentId};request-id:${requestId};ts:${timestamp};`;
-
-    const encoder = new TextEncoder();
-    const keyData = encoder.encode(MERCADO_PAGO_WEBHOOK_SECRET);
-    const messageData = encoder.encode(manifest);
-
-    const cryptoKey = await crypto.subtle.importKey(
-      "raw",
-      keyData,
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"],
-    );
-
-    const signatureBuffer = await crypto.subtle.sign("HMAC", cryptoKey, messageData);
-    const expectedHash = Array.from(new Uint8Array(signatureBuffer))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-
-    return expectedHash === hash;
-  } catch (error) {
-    console.error("Signature verification error:", error);
-    return false;
-  }
-}
 
 async function fetchPaymentFromMP(paymentId: string) {
   const response = await fetch(`${MERCADO_PAGO_API_URL}/v1/payments/${paymentId}`, {
@@ -107,33 +66,69 @@ serve(async (req) => {
         headers: cors,
       });
     }
+
+    if (!MERCADO_PAGO_WEBHOOK_SECRET) {
+      console.error("MERCADO_PAGO_WEBHOOK_SECRET is not configured — webhook rejected");
+      return new Response("Webhook secret not configured", {
+        status: 500,
+        headers: cors,
+      });
+    }
+
+    // --- Headers ---
     const signature = req.headers.get("x-signature");
     const requestId = req.headers.get("x-request-id");
+
+    if (!signature) {
+      return new Response("Missing x-signature header", { status: 400, headers: cors });
+    }
+    if (!requestId) {
+      return new Response("Missing x-request-id header", { status: 400, headers: cors });
+    }
+
+    // --- data.id from QUERY PARAMS ONLY (official spec) ---
+    const url = new URL(req.url);
+    const queryDataId = url.searchParams.get("data.id") ?? url.searchParams.get("data_id") ?? "";
+
+    // --- Body (for consistency check only — NOT used in manifest) ---
     const body = await req.text();
-
-    if (!signature || !requestId) {
-      console.error("Missing signature headers");
-      return new Response("Missing signature headers", { status: 400, headers: cors });
-    }
-
     const notification = JSON.parse(body);
-    const paymentId = notification.data?.id;
+    const bodyDataId = notification.data?.id != null ? String(notification.data.id) : null;
 
-    if (!paymentId) {
-      console.error("No payment ID in notification");
-      return new Response("No payment ID", { status: 400, headers: cors });
+    // data.id is REQUIRED from query params for signature verification
+    if (!queryDataId) {
+      console.error("No data.id in query params");
+      return new Response("No data.id in query params", { status: 400, headers: cors });
     }
 
-    if (MERCADO_PAGO_WEBHOOK_SECRET) {
-      const isValid = await verifySignature(signature, requestId, paymentId.toString());
-      if (!isValid) {
-        console.error("Invalid signature");
-        return new Response("Invalid signature", { status: 401, headers: cors });
-      }
+    // If body also has data.id and it differs from query, reject
+    if (bodyDataId && queryDataId !== bodyDataId) {
+      console.error("data.id mismatch between query and body");
+      return new Response("data.id mismatch", { status: 400, headers: cors });
     }
+
+    // --- Signature verification — data.id from query only ---
+    const isValid = await verifySignature(signature, requestId, queryDataId, MERCADO_PAGO_WEBHOOK_SECRET);
+    if (!isValid) {
+      console.error("Invalid webhook signature", {
+        signaturePresent: true,
+        requestIdPresent: true,
+        dataIdPresent: Boolean(queryDataId),
+        signatureValid: false,
+      });
+      return new Response("Invalid signature", { status: 401, headers: cors });
+    }
+
+    // Signature valid — log safely (no secrets)
+    console.log("Webhook signature verified", {
+      signaturePresent: true,
+      requestIdPresent: true,
+      dataIdPresent: Boolean(queryDataId),
+      signatureValid: true,
+    });
 
     // Fetch payment directly from MP to get authoritative status
-    const payment = await fetchPaymentFromMP(paymentId.toString());
+    const payment = await fetchPaymentFromMP(queryDataId);
     const externalReference = payment.external_reference; // Our order ID
 
     if (!externalReference) {
@@ -144,7 +139,7 @@ serve(async (req) => {
     const supabase = createSupabaseClient();
     const { paymentStatus } = mapMPStatus(payment.status);
     console.log("Payment notification received", {
-      paymentId,
+      dataId: queryDataId,
       status: payment.status,
       externalReference,
     });
@@ -166,10 +161,10 @@ serve(async (req) => {
       await supabase.from("webhook_events").upsert(
         {
           provider: "mercado_pago",
-          event_id: `${paymentId}:${payment.status}`,
+          event_id: `${queryDataId}:${payment.status}`,
           event_type: notification.type ?? "payment",
           order_id: externalReference,
-          payment_id: paymentId.toString(),
+          payment_id: queryDataId,
           status: "received",
         },
         { onConflict: "provider,event_id" },
@@ -248,14 +243,15 @@ serve(async (req) => {
         .from("webhook_events")
         .update({ status: "processed" })
         .eq("provider", "mercado_pago")
-        .eq("event_id", `${paymentId}:${payment.status}`);
+        .eq("event_id", `${queryDataId}:${payment.status}`);
     } catch (logError) {
       console.error("Webhook event status update failed:", logError);
     }
 
     return new Response("OK", { status: 200, headers: cors });
-  } catch (error) {
+  } catch (error: unknown) {
     console.error("Webhook error:", error);
-    return jsonResponse({ error: error.message }, 500, cors);
+    const message = error instanceof Error ? error.message : "Unknown error";
+    return jsonResponse({ error: message }, 500, cors);
   }
 });

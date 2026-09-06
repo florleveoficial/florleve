@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
 import { DropshippingDashboard } from "@/components/admin/DropshippingDashboard";
 import { SalesDashboard } from "@/components/admin/SalesDashboard";
+import { DROPSHIPPING_ENABLED } from "@/lib/features";
 
 export const Route = createFileRoute("/admin/")({
   ssr: false,
@@ -23,9 +24,11 @@ function DashboardPage() {
       />
 
       <SalesDashboard />
-      <div className="mt-6">
-        <DropshippingDashboard />
-      </div>
+      {DROPSHIPPING_ENABLED ? (
+        <div className="mt-6">
+          <DropshippingDashboard />
+        </div>
+      ) : null}
     </AdminLayout>
   );
 }

@@ -57,31 +57,50 @@ function ClientsPage() {
           description="Os clientes aparecerão aqui quando uma compra for registrada."
         />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-[#E9E1F1] bg-white">
-          <table className="w-full min-w-[620px] text-left text-sm">
-            <thead className="border-b border-[#E9E1F1] bg-[#FBF9FD] text-xs uppercase tracking-wide text-[#7D728A]">
-              <tr>
-                <th className="px-5 py-3">Cliente</th>
-                <th className="px-5 py-3">Telefone</th>
-                <th className="px-5 py-3">Cadastro</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#EFE8F7]">
-              {clients.map((client) => (
-                <tr key={client.id}>
-                  <td className="px-5 py-4">
-                    <p className="font-medium">{client.full_name || "Cliente"}</p>
-                    <p className="text-xs text-[#8B8294]">{client.email}</p>
-                  </td>
-                  <td className="px-5 py-4">{client.phone || "Não informado"}</td>
-                  <td className="px-5 py-4 text-[#7D728A]">
-                    {new Date(client.created_at).toLocaleDateString("pt-BR")}
-                  </td>
+        <>
+          {/* Desktop table */}
+          <div className="hidden overflow-x-auto rounded-2xl border border-[#E9E1F1] bg-white lg:block">
+            <table className="w-full min-w-[620px] text-left text-sm">
+              <thead className="border-b border-[#E9E1F1] bg-[#FBF9FD] text-xs uppercase tracking-wide text-[#7D728A]">
+                <tr>
+                  <th className="px-5 py-3">Cliente</th>
+                  <th className="px-5 py-3">Telefone</th>
+                  <th className="px-5 py-3">Cadastro</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-[#EFE8F7]">
+                {clients.map((client) => (
+                  <tr key={client.id}>
+                    <td className="px-5 py-4">
+                      <p className="font-medium">{client.full_name || "Cliente"}</p>
+                      <p className="text-xs text-[#8B8294]">{client.email}</p>
+                    </td>
+                    <td className="px-5 py-4">{client.phone || "Não informado"}</td>
+                    <td className="px-5 py-4 text-[#7D728A]">
+                      {new Date(client.created_at).toLocaleDateString("pt-BR")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile cards */}
+          <div className="grid gap-3 lg:hidden">
+            {clients.map((client) => (
+              <div key={client.id} className="rounded-2xl border border-[#E9E1F1] bg-white p-4">
+                <p className="font-medium text-[#1D1921]">{client.full_name || "Cliente"}</p>
+                <p className="mt-0.5 text-xs text-[#8B8294]">{client.email}</p>
+                <div className="mt-2 flex items-center justify-between text-xs text-[#4B4656]">
+                  <span>{client.phone || "Não informado"}</span>
+                  <span className="text-[#7D728A]">
+                    {new Date(client.created_at).toLocaleDateString("pt-BR")}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
       )}
     </AdminLayout>
   );
