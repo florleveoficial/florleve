@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import {
   getBestSellers,
   getFeaturedProducts,
+  getNovelties,
   getOffers,
   getPublicCategories,
   getPublicProducts,
@@ -17,17 +18,18 @@ import { getPublishedStoreReviews } from "@/lib/store-reviews-db";
 
 export const Route = createFileRoute("/")({
   loader: async () => {
-    const [bestSellers, categories, products, featured, banners, offers, storeReviews] =
+    const [bestSellers, categories, products, featured, banners, offers, storeReviews, novelties] =
       await Promise.all([
-        getBestSellers(),
+        getBestSellers(8),
         getPublicCategories(),
         getPublicProducts(),
-        getFeaturedProducts(),
+        getFeaturedProducts(8),
         getPublishedBanners(1),
-        getOffers(),
-        getPublishedStoreReviews(),
+        getOffers(4),
+        getPublishedStoreReviews(4),
+        getNovelties(4),
       ]);
-    return { bestSellers, categories, products, featured, banners, offers, storeReviews };
+    return { bestSellers, categories, products, featured, banners, offers, storeReviews, novelties };
   },
   head: () => ({
     meta: [
@@ -55,9 +57,8 @@ const perks = [
 ];
 
 function Home() {
-  const { bestSellers, categories, products, featured, banners, offers, storeReviews } =
+  const { bestSellers, categories, products, featured, banners, offers, storeReviews, novelties } =
     Route.useLoaderData();
-  const novelties = products.filter((p) => p.novelty);
   const heroBanner = banners[0];
   const heroDesktopImage = heroBanner?.desktopImage || "/banner-01-home.png";
   const heroMobileImage = heroBanner?.mobileImage || heroDesktopImage;
@@ -261,7 +262,7 @@ function Home() {
           </Link>
         </div>
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {novelties.slice(0, 4).map((p) => (
+          {novelties.map((p) => (
             <ProductCard key={p.slug} product={p} />
           ))}
         </div>

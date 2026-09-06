@@ -8,9 +8,20 @@ import {
   Package,
   Search,
   ShoppingCart,
+  Trash2,
   Truck,
   Wallet,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -101,6 +112,11 @@ function OrdersPage() {
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleteIds, setBulkDeleteIds] = useState<string[] | null>(null);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
@@ -121,9 +137,10 @@ function OrdersPage() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let query = (supabase as any)
         .from("orders")
-        .select("*, order_items(id, product_name, product_image, sku, quantity, total_price)", {
-          count: "exact",
-        })
+        .select(
+          "id, order_number, created_at, customer_id, full_name, email, phone, payment_method, payment_status, fulfillment_status, total, shipping_address, tracking_code, order_items(id, product_image, product_name, sku, quantity, total_price)",
+          { count: "exact" },
+        )
         .order("created_at", { ascending: false })
         .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
       query = applyFilters(query, filters, range, matchingIds);
@@ -165,14 +182,119 @@ function OrdersPage() {
 
   useEffect(() => {
     void load();
-    // Polling keeps the operational list current without changing checkout behavior.
-    const refresh = window.setInterval(() => void load(), 15000);
-    return () => window.clearInterval(refresh);
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let refresh: any = null;
+
+    function startPolling() {
+      if (refresh) return;
+      refresh = window.setInterval(() => {
+        if (!document.hidden) void load();
+      }, 15000);
+    }
+
+    function onVisibilityChange() {
+      if (document.hidden) {
+        if (refresh) {
+          window.clearInterval(refresh);
+          refresh = null;
+        }
+      } else {
+        void load();
+        startPolling();
+      }
+    }
+
+    startPolling();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      if (refresh) window.clearInterval(refresh);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [load]);
 
   function updateFilters(next: Partial<Filters>) {
     setPage(1);
     setFilters((current) => ({ ...current, ...next }));
+  }
+
+  async function handleDeleteOrder() {
+    if (!orderToDelete || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteOrderSingle(orderToDelete.id);
+      toast.success("Pedido excluído com sucesso.");
+      setOrderToDelete(null);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(orderToDelete.id);
+        return next;
+      });
+      void load();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Não foi possível excluir o pedido.";
+      toast.error(msg);
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+
+  const deletableOrders = orders.filter(canDeleteOrder);
+  const allDeletableSelected =
+    deletableOrders.length > 0 && deletableOrders.every((o) => selectedIds.has(o.id));
+
+  function toggleSelectAll() {
+    if (allDeletableSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(deletableOrders.map((o) => o.id)));
+    }
+  }
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  async function handleBulkDelete() {
+    if (!bulkDeleteIds || bulkDeleteIds.length === 0 || isBulkDeleting) return;
+    setIsBulkDeleting(true);
+    try {
+      const result = await deleteOrdersBulk(bulkDeleteIds);
+      const deletedCount = result.deleted.length;
+      const blockedCount = result.blocked.length + result.notFound.length;
+
+      if (deletedCount > 0 && blockedCount === 0) {
+        toast.success(
+          deletedCount === 1
+            ? "Pedido excluído com sucesso."
+            : `${deletedCount} pedidos excluídos com sucesso.`,
+        );
+      } else if (deletedCount > 0) {
+        toast.success(
+          `${deletedCount} pedidos excluídos. ${blockedCount} pedido(s) não pôde(m) ser excluído(s).`,
+        );
+      } else {
+        toast.error("Nenhum pedido pôde ser excluído.");
+      }
+
+      setBulkDeleteIds(null);
+      setSelectedIds(new Set());
+      void load();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Não foi possível excluir os pedidos.";
+      toast.error(msg);
+    } finally {
+      setIsBulkDeleting(false);
+    }
   }
 
   return (
@@ -209,8 +331,8 @@ function OrdersPage() {
       </div>
 
       <section className="overflow-hidden rounded-2xl border border-[#E8E2EA] bg-white">
-        <div className="overflow-x-auto border-b border-[#EEEAF1] p-3">
-          <div className="flex min-w-max items-center gap-1 rounded-xl border border-[#E8E2EA] p-1">
+        <div className="border-b border-[#EEEAF1] p-3">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#E8E2EA] p-1">
             {(["all", "yesterday", "today", "month", "30days", "lastmonth"] as PeriodFilter[]).map(
               (period) => (
                 <FilterButton
@@ -235,14 +357,14 @@ function OrdersPage() {
                     dateTo: event.target.value,
                   })
                 }
-                className="w-28 bg-transparent text-xs outline-none"
+                className="w-24 bg-transparent text-xs outline-none sm:w-28"
                 aria-label="Data específica"
               />
             </label>
           </div>
         </div>
         <div className="flex flex-col gap-3 border-b border-[#EEEAF1] p-3 lg:flex-row lg:items-center">
-          <div className="flex min-w-0 gap-1 overflow-x-auto pb-1 lg:pb-0">
+          <div className="flex flex-wrap gap-1 pb-1 lg:pb-0">
             {(
               [
                 "all",
@@ -266,7 +388,7 @@ function OrdersPage() {
           <select
             value={filters.supplier}
             onChange={(event) => updateFilters({ supplier: event.target.value as SupplierFilter })}
-            className="h-10 shrink-0 rounded-xl border border-[#E8E2EA] bg-white px-3 text-sm text-[#5E5665]"
+            className="h-10 w-full shrink-0 rounded-xl border border-[#E8E2EA] bg-white px-3 text-sm text-[#5E5665] lg:w-auto"
             aria-label="Filtrar por fornecedor"
           >
             {(Object.keys(SUPPLIER_FILTER_LABELS) as SupplierFilter[]).map((value) => (
@@ -297,24 +419,144 @@ function OrdersPage() {
             description="Ajuste os filtros ou aguarde uma nova compra."
           />
         ) : (
-          <OrdersContent orders={orders} />
+          <OrdersContent
+            orders={orders}
+            onDelete={(o) => setOrderToDelete(o)}
+            selectedIds={selectedIds}
+            onToggleSelect={toggleSelect}
+            allDeletableSelected={allDeletableSelected}
+            onToggleSelectAll={toggleSelectAll}
+            onBulkDelete={() => setBulkDeleteIds(Array.from(selectedIds))}
+            selectedCount={selectedIds.size}
+            isBulkDeleting={isBulkDeleting}
+            onClearSelection={() => setSelectedIds(new Set())}
+          />
         )}
 
         {!loading && !error && totalCount > 0 ? (
           <Pagination page={page} totalPages={totalPages} onChange={setPage} />
         ) : null}
       </section>
+
+      <AlertDialog open={orderToDelete !== null} onOpenChange={(open) => !open && !isDeleting && setOrderToDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir pedido?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta ação excluirá o pedido{" "}
+              <strong className="font-mono">{orderToDelete?.order_number}</strong> e não poderá ser
+              desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 text-white hover:bg-red-700"
+              disabled={isDeleting || !orderToDelete}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDeleteOrder();
+              }}
+            >
+              {isDeleting ? "Excluindo..." : "Excluir pedido"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={bulkDeleteIds !== null} onOpenChange={(open) => !open && !isBulkDeleting && setBulkDeleteIds(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Excluir {bulkDeleteIds?.length ?? 0} pedido{(bulkDeleteIds?.length ?? 0) > 1 ? "s" : ""}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Os pedidos selecionados serão removidos permanentemente do sistema. Esta ação não poderá ser
+              desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isBulkDeleting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 text-white hover:bg-red-700"
+              disabled={isBulkDeleting || !bulkDeleteIds}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleBulkDelete();
+              }}
+            >
+              {isBulkDeleting ? "Excluindo..." : "Excluir pedido" + ((bulkDeleteIds?.length ?? 0) > 1 ? "s" : "")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AdminLayout>
   );
 }
 
-function OrdersContent({ orders }: { orders: Order[] }) {
+function OrdersContent({
+  orders,
+  onDelete,
+  selectedIds,
+  onToggleSelect,
+  allDeletableSelected,
+  onToggleSelectAll,
+  onBulkDelete,
+  selectedCount,
+  isBulkDeleting,
+  onClearSelection,
+}: {
+  orders: Order[];
+  onDelete: (order: Order) => void;
+  selectedIds: Set<string>;
+  onToggleSelect: (id: string) => void;
+  allDeletableSelected: boolean;
+  onToggleSelectAll: () => void;
+  onBulkDelete: () => void;
+  selectedCount: number;
+  isBulkDeleting: boolean;
+  onClearSelection: () => void;
+}) {
   return (
     <>
+      {selectedCount > 0 ? (
+        <div className="flex flex-wrap items-center gap-3 border-b border-[#F0ECF2] bg-[#FFF7ED] px-4 py-3 text-sm">
+          <span className="font-medium text-[#EA580C]">
+            {selectedCount} pedido{selectedCount > 1 ? "s" : ""} selecionado{selectedCount > 1 ? "s" : ""}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onBulkDelete}
+              disabled={isBulkDeleting}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+            >
+              <Trash2 className="size-3.5" />
+              {isBulkDeleting ? "Excluindo..." : "Excluir selecionados"}
+            </button>
+            <button
+              type="button"
+              onClick={onClearSelection}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8E2EA] bg-white px-3 py-1.5 text-xs font-medium text-[#5E5665] transition-colors hover:bg-[#FCFBFC]"
+            >
+              Limpar seleção
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div className="hidden overflow-x-auto lg:block">
         <table className="w-full min-w-[1120px] text-left text-sm">
           <thead className="border-b border-[#EEEAF1] bg-[#FCFBFC] text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B8294]">
             <tr>
+              <th className="w-10 px-5 py-4">
+                <input
+                  type="checkbox"
+                  checked={allDeletableSelected}
+                  onChange={onToggleSelectAll}
+                  className="size-4 accent-[#EA580C]"
+                  aria-label="Selecionar todos excluíveis"
+                />
+              </th>
               {[
                 "Pedido",
                 "Data",
@@ -334,23 +576,46 @@ function OrdersContent({ orders }: { orders: Order[] }) {
           </thead>
           <tbody className="divide-y divide-[#F0ECF2]">
             {orders.map((order) => (
-              <OrderTableRow key={order.id} order={order} />
+              <OrderTableRow
+                key={order.id}
+                order={order}
+                onDelete={() => onDelete(order)}
+                isSelected={selectedIds.has(order.id)}
+                onToggleSelect={() => onToggleSelect(order.id)}
+              />
             ))}
           </tbody>
         </table>
       </div>
       <div className="grid gap-3 p-3 lg:hidden">
         {orders.map((order) => (
-          <OrderMobileCard key={order.id} order={order} />
+          <OrderMobileCard
+            key={order.id}
+            order={order}
+            onDelete={() => onDelete(order)}
+            isSelected={selectedIds.has(order.id)}
+            onToggleSelect={() => onToggleSelect(order.id)}
+          />
         ))}
       </div>
     </>
   );
 }
 
-function OrderTableRow({ order }: { order: Order }) {
+function OrderTableRow({
+  order,
+  onDelete,
+  isSelected,
+  onToggleSelect,
+}: {
+  order: Order;
+  onDelete: () => void;
+  isSelected: boolean;
+  onToggleSelect: () => void;
+}) {
   const items = order.order_items ?? [];
   const navigate = useNavigate();
+  const deletable = canDeleteOrder(order);
 
   function openOrder(event: React.MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
@@ -359,6 +624,17 @@ function OrderTableRow({ order }: { order: Order }) {
 
   return (
     <tr className="group hover:bg-[#FEFDFE]">
+      <td className="w-10 px-5 py-4">
+        {deletable ? (
+          <input
+            type="checkbox"
+            checked={isSelected}
+            onChange={onToggleSelect}
+            className="size-4 accent-[#EA580C]"
+            aria-label={`Selecionar ${order.order_number}`}
+          />
+        ) : null}
+      </td>
       <td className="px-5 py-4 font-mono text-xs font-semibold text-[#2D2632]">
         <Link to="/admin/pedidos/$id" params={{ id: order.id }} className="hover:text-[#EA580C]">
           {order.order_number}
@@ -389,21 +665,47 @@ function OrderTableRow({ order }: { order: Order }) {
         </span>
       </td>
       <td className="px-5 py-4">
-        <button
-          type="button"
-          onClick={openOrder}
-          className="relative z-10 inline-grid size-9 cursor-pointer place-items-center rounded-full border border-[#E8E2EA] text-[#6B6472] transition-colors hover:border-[#EA580C] hover:bg-[#FFF7ED] hover:text-[#EA580C]"
-          aria-label={`Visualizar ${order.order_number}`}
-        >
-          <Eye className="size-4" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={openOrder}
+            className="relative z-10 inline-grid size-9 cursor-pointer place-items-center rounded-full border border-[#E8E2EA] text-[#6B6472] transition-colors hover:border-[#EA580C] hover:bg-[#FFF7ED] hover:text-[#EA580C]"
+            aria-label={`Visualizar ${order.order_number}`}
+          >
+            <Eye className="size-4" />
+          </button>
+          {deletable ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete();
+              }}
+              className="relative z-10 inline-grid size-9 cursor-pointer place-items-center rounded-full border border-[#E8E2EA] text-[#6B6472] transition-colors hover:border-[#EF4444] hover:bg-[#FEF2F2] hover:text-[#EF4444]"
+              aria-label={`Excluir ${order.order_number}`}
+            >
+              <Trash2 className="size-4" />
+            </button>
+          ) : null}
+        </div>
       </td>
     </tr>
   );
 }
 
-function OrderMobileCard({ order }: { order: Order }) {
+function OrderMobileCard({
+  order,
+  onDelete,
+  isSelected,
+  onToggleSelect,
+}: {
+  order: Order;
+  onDelete: () => void;
+  isSelected: boolean;
+  onToggleSelect: () => void;
+}) {
   const navigate = useNavigate();
+  const deletable = canDeleteOrder(order);
 
   function openOrder(event: React.MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
@@ -412,37 +714,63 @@ function OrderMobileCard({ order }: { order: Order }) {
 
   return (
     <article className="rounded-xl border border-[#E8E2EA] p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <Link
-            to="/admin/pedidos/$id"
-            params={{ id: order.id }}
-            className="font-mono text-xs font-bold text-[#EA580C]"
-          >
-            {order.order_number}
-          </Link>
-          <p className="mt-1 text-xs text-[#8B8294]">
-            {formatOrderDate(order.created_at)} · {formatRelativeDate(order.created_at)}
-          </p>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start gap-2 min-w-0 flex-1">
+          {deletable ? (
+            <input
+              type="checkbox"
+              checked={isSelected}
+              onChange={onToggleSelect}
+              className="mt-0.5 size-4 shrink-0 accent-[#EA580C]"
+              aria-label={`Selecionar ${order.order_number}`}
+            />
+          ) : null}
+          <div className="min-w-0 flex-1">
+            <Link
+              to="/admin/pedidos/$id"
+              params={{ id: order.id }}
+              className="break-all font-mono text-xs font-bold text-[#EA580C]"
+            >
+              {order.order_number}
+            </Link>
+            <p className="mt-1 text-xs text-[#8B8294]">
+              {formatOrderDate(order.created_at)} · {formatRelativeDate(order.created_at)}
+            </p>
+          </div>
         </div>
         <StatusBadge value={order.payment_status} />
       </div>
-      <div className="mt-4 flex items-center justify-between gap-3">
+      <div className="mt-3 flex items-center justify-between gap-2">
         <CustomerInline order={order} />
-        <button
-          type="button"
-          onClick={openOrder}
-          className="relative z-10 inline-grid size-10 shrink-0 cursor-pointer place-items-center rounded-full border border-[#E8E2EA] transition-colors hover:border-[#EA580C] hover:bg-[#FFF7ED] hover:text-[#EA580C]"
-          aria-label={`Visualizar ${order.order_number}`}
-        >
-          <Eye className="size-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={openOrder}
+            className="relative z-10 inline-grid size-9 cursor-pointer place-items-center rounded-full border border-[#E8E2EA] transition-colors hover:border-[#EA580C] hover:bg-[#FFF7ED] hover:text-[#EA580C]"
+            aria-label={`Visualizar ${order.order_number}`}
+          >
+            <Eye className="size-4" />
+          </button>
+          {deletable ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete();
+              }}
+              className="relative z-10 inline-grid size-9 cursor-pointer place-items-center rounded-full border border-[#E8E2EA] transition-colors hover:border-[#EF4444] hover:bg-[#FEF2F2] hover:text-[#EF4444]"
+              aria-label={`Excluir ${order.order_number}`}
+            >
+              <Trash2 className="size-4" />
+            </button>
+          ) : null}
+        </div>
       </div>
-      <div className="mt-4 flex items-center justify-between border-t border-[#F0ECF2] pt-3 text-xs">
-        <span className="text-[#8B8294]">
+      <div className="mt-3 flex items-center justify-between border-t border-[#F0ECF2] pt-3 text-xs">
+        <span className="min-w-0 truncate text-[#8B8294]">
           {getPaymentMethodLabel(order.payment_method)} · {order.order_items?.length ?? 0} itens
         </span>
-        <strong className="font-mono">{formatCurrencyBRL(order.total)}</strong>
+        <strong className="shrink-0 pl-2 font-mono">{formatCurrencyBRL(order.total)}</strong>
       </div>
     </article>
   );
@@ -540,7 +868,7 @@ function FilterButton({
     <button
       type="button"
       onClick={onClick}
-      className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-medium transition-colors ${active ? "bg-[#262322] text-white" : "text-[#6B6472] hover:bg-[#F7F3F8]"}`}
+      className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors sm:px-3 sm:py-2 sm:text-xs ${active ? "bg-[#262322] text-white" : "text-[#6B6472] hover:bg-[#F7F3F8]"}`}
     >
       {children}
     </button>
@@ -572,6 +900,44 @@ function statusLabel(status: StatusFilter) {
   )[status];
 }
 
+const DELETABLE_PAYMENT_STATUSES = new Set(["rejected"]);
+const DELETABLE_FULFILLMENT_STATUSES = new Set(["delivered"]);
+
+function canDeleteOrder(order: Pick<Order, "payment_status" | "fulfillment_status">): boolean {
+  return (
+    DELETABLE_PAYMENT_STATUSES.has(order.payment_status) ||
+    DELETABLE_FULFILLMENT_STATUSES.has(order.fulfillment_status)
+  );
+}
+
+async function deleteOrderSingle(orderId: string): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any).rpc("delete_order_if_allowed", {
+    p_order_id: orderId,
+  });
+  if (error) throw error;
+  if (data && !data.success) {
+    throw new Error(data.error || "Este pedido não pode ser excluído.");
+  }
+}
+
+async function deleteOrdersBulk(orderIds: string[]): Promise<{
+  deleted: string[];
+  blocked: string[];
+  notFound: string[];
+}> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any).rpc("delete_orders_if_allowed", {
+    p_order_ids: orderIds,
+  });
+  if (error) throw error;
+  return {
+    deleted: data?.deleted ?? [],
+    blocked: data?.blocked ?? [],
+    notFound: data?.not_found ?? [],
+  };
+}
+
 function OrdersSkeleton() {
   return (
     <div className="space-y-3 p-5">
@@ -601,7 +967,7 @@ function Pagination({
   onChange: (page: number) => void;
 }) {
   return (
-    <div className="flex items-center justify-between border-t border-[#EEEAF1] px-4 py-3 text-xs text-[#817883]">
+    <div className="flex flex-col items-center justify-between gap-2 border-t border-[#EEEAF1] px-4 py-3 text-xs text-[#817883] sm:flex-row">
       <span>
         Página {page} de {totalPages}
       </span>
@@ -748,7 +1114,9 @@ async function exportOrders(filters: Filters) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let query = (supabase as any)
       .from("orders")
-      .select("*")
+      .select(
+        "id, order_number, created_at, full_name, email, phone, payment_method, payment_status, subtotal, discount, shipping_cost, total, shipping_address, tracking_code",
+      )
       .order("created_at", { ascending: false });
     query = applyFilters(query, filters, range, matchingIds);
     const { data, error } = await query;

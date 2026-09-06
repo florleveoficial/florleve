@@ -35,6 +35,7 @@ import {
   getAdminCategories,
   getAdminProductImages,
   isProductSlugTaken,
+  uploadProductImageToStorage,
 } from "@/lib/catalog-db";
 
 export const Route = createFileRoute("/admin/produtos/novo")({
@@ -387,11 +388,13 @@ function NewProductForm() {
         );
         const desiredCounts = new Map<string, number>();
         for (const [index, item] of mediaImages.entries()) {
-          const dataUrl = item.file ? await fileToDataUrl(item.file) : item.url;
-          const occurrence = (desiredCounts.get(dataUrl) ?? 0) + 1;
-          desiredCounts.set(dataUrl, occurrence);
-          if (occurrence <= (persistedCounts.get(dataUrl) ?? 0)) continue;
-          await addProductImage(savedProduct.id, dataUrl, index === 0, index);
+          const path = item.file
+            ? await uploadProductImageToStorage(savedProduct.id, item.file)
+            : item.url;
+          const occurrence = (desiredCounts.get(path) ?? 0) + 1;
+          desiredCounts.set(path, occurrence);
+          if (occurrence <= (persistedCounts.get(path) ?? 0)) continue;
+          await addProductImage(savedProduct.id, path, index === 0, index);
         }
       } catch (error) {
         logUnknownError("saved-product-images", error);

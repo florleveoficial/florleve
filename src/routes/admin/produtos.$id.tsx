@@ -35,8 +35,10 @@ import {
   getAdminCategories,
   getAdminProductById,
   getAdminProductImages,
+  removeProductImageFromStorage,
   saveProductImageOrder,
   updateProduct,
+  uploadProductImageToStorage,
 } from "@/lib/catalog-db";
 
 export type SupplierLink = {
@@ -368,11 +370,13 @@ function EditProductPage() {
         );
         const desiredCounts = new Map<string, number>();
         for (const image of nextMedia) {
-          const dataUrl = image.file ? await fileToDataUrl(image.file) : image.url;
-          const occurrence = (desiredCounts.get(dataUrl) ?? 0) + 1;
-          desiredCounts.set(dataUrl, occurrence);
-          if (image.id || occurrence <= (persistedCounts.get(dataUrl) ?? 0)) continue;
-          await addProductImage(product.id, dataUrl, image.sortOrder === 0, image.sortOrder);
+          const path = image.file
+            ? await uploadProductImageToStorage(product.id, image.file)
+            : image.url;
+          const occurrence = (desiredCounts.get(path) ?? 0) + 1;
+          desiredCounts.set(path, occurrence);
+          if (image.id || occurrence <= (persistedCounts.get(path) ?? 0)) continue;
+          await addProductImage(product.id, path, image.sortOrder === 0, image.sortOrder);
         }
 
         const dbImages = await getAdminProductImages(product.id);

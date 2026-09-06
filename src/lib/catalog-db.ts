@@ -242,8 +242,39 @@ async function fetchProductImages(
 }
 
 async function withPublicProductImages(rows: ProductRow[]): Promise<Product[]> {
-  const images = await Promise.all(rows.map((row) => fetchProductImages(row.id, true)));
-  return rows.map((row, i) => toPublicProduct({ ...row, product_images: images[i]! }));
+  if (rows.length === 0) return [];
+
+  const productIds = rows.map((r) => r.id);
+
+  // Batch fetch all primary images in a single query instead of N+1.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: allImages } = await (supabase as any)
+    .from("product_images")
+    .select("product_id, storage_path, is_primary, sort_order")
+    .in("product_id", productIds)
+    .order("is_primary", { ascending: false })
+    .order("sort_order", { ascending: true });
+
+  // Group by product_id, picking the best image per product.
+  const imagesByProduct = new Map<string, ProductImageRecord[]>();
+  for (const img of (allImages ?? []) as Array<{
+    product_id: string;
+    storage_path: string;
+    is_primary: boolean;
+    sort_order: number;
+  }>) {
+    const existing = imagesByProduct.get(img.product_id);
+    if (!existing) {
+      imagesByProduct.set(img.product_id, [
+        { id: "", storage_path: img.storage_path, is_primary: img.is_primary, sort_order: img.sort_order },
+      ]);
+    }
+  }
+
+  return rows.map((row) => {
+    const images = imagesByProduct.get(row.id) ?? [];
+    return toPublicProduct({ ...row, product_images: images });
+  });
 }
 
 export async function getPublicCategories(): Promise<Category[]> {
@@ -261,6 +292,91 @@ export async function getPublicCategories(): Promise<Category[]> {
     return (data ?? []).map(toPublicCategory);
   } catch (error) {
     return [];
+  }
+}
+
+export type PaginatedProducts = { products: Product[]; count: number };
+
+const DEFAULT_PAGE_SIZE = 24;
+
+export async function getPublicProductsPaginated(
+  page = 1,
+  pageSize = DEFAULT_PAGE_SIZE,
+): Promise<PaginatedProducts> {
+  try {
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+    const { data, error, count } = await supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS, { count: "exact" })
+      .eq("status", "active")
+      .order("created_at", { ascending: false })
+      .range(from, to);
+
+    if (error) return { products: [], count: 0 };
+    const products = await withPublicProductImages((data ?? []) as ProductRow[]);
+    return { products, count: count ?? 0 };
+  } catch {
+    return { products: [], count: 0 };
+  }
+}
+
+export async function getProductsByCategorySlugPaginated(
+  slug: string,
+  page = 1,
+  pageSize = DEFAULT_PAGE_SIZE,
+): Promise<PaginatedProducts> {
+  try {
+    const { data: category, error: categoryError } = await supabase
+      .from("categories")
+      .select("id")
+      .eq("slug", slug)
+      .eq("active", true)
+      .maybeSingle();
+
+    if (categoryError || !category) return { products: [], count: 0 };
+
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+    const { data, error, count } = await supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS, { count: "exact" })
+      .eq("status", "active")
+      .eq("category_id", category.id)
+      .order("created_at", { ascending: false })
+      .range(from, to);
+
+    if (error) return { products: [], count: 0 };
+    const products = await withPublicProductImages((data ?? []) as ProductRow[]);
+    return { products, count: count ?? 0 };
+  } catch {
+    return { products: [], count: 0 };
+  }
+}
+
+export async function searchCatalogProductsPaginated(
+  term: string,
+  page = 1,
+  pageSize = DEFAULT_PAGE_SIZE,
+): Promise<PaginatedProducts> {
+  if (!term.trim()) return { products: [], count: 0 };
+  try {
+    const pattern = `%${term.trim()}%`;
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+    const { data, error, count } = await supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS, { count: "exact" })
+      .eq("status", "active")
+      .or(`name.ilike.${pattern},sku.ilike.${pattern},short_description.ilike.${pattern}`)
+      .order("created_at", { ascending: false })
+      .range(from, to);
+
+    if (error) return { products: [], count: 0 };
+    const products = await withPublicProductImages((data ?? []) as ProductRow[]);
+    return { products, count: count ?? 0 };
+  } catch {
+    return { products: [], count: 0 };
   }
 }
 
@@ -282,14 +398,15 @@ export async function getPublicProducts(): Promise<Product[]> {
   }
 }
 
-export async function getBestSellers(): Promise<Product[]> {
+export async function getBestSellers(limit = 8): Promise<Product[]> {
   try {
     const { data, error } = await supabase
       .from("products")
       .select(PRODUCT_COLUMNS)
       .eq("status", "active")
       .eq("is_best_seller", true)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(limit);
 
     if (error) {
       return [];
@@ -301,14 +418,15 @@ export async function getBestSellers(): Promise<Product[]> {
   }
 }
 
-export async function getNovelties(): Promise<Product[]> {
+export async function getNovelties(limit = 4): Promise<Product[]> {
   try {
     const { data, error } = await supabase
       .from("products")
       .select(PRODUCT_COLUMNS)
       .eq("status", "active")
       .eq("is_new", true)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(limit);
 
     if (error) {
       return [];
@@ -320,14 +438,15 @@ export async function getNovelties(): Promise<Product[]> {
   }
 }
 
-export async function getOffers(): Promise<Product[]> {
+export async function getOffers(limit = 4): Promise<Product[]> {
   try {
     const { data, error } = await supabase
       .from("products")
       .select(PRODUCT_COLUMNS)
       .eq("status", "active")
       .eq("is_offer", true)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(limit);
 
     if (error) {
       return [];
@@ -339,14 +458,15 @@ export async function getOffers(): Promise<Product[]> {
   }
 }
 
-export async function getFeaturedProducts(): Promise<Product[]> {
+export async function getFeaturedProducts(limit = 8): Promise<Product[]> {
   try {
     const { data, error } = await supabase
       .from("products")
       .select(PRODUCT_COLUMNS)
       .eq("status", "active")
       .eq("is_featured", true)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(limit);
 
     if (error) {
       return [];
@@ -382,6 +502,60 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     return product;
   } catch (error) {
     return null;
+  }
+}
+
+export async function getProductsByIds(ids: string[]): Promise<Product[]> {
+  if (ids.length === 0) return [];
+  try {
+    const { data, error } = await supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS)
+      .in("id", ids)
+      .eq("status", "active");
+
+    if (error) return [];
+    return await withPublicProductImages((data ?? []) as ProductRow[]);
+  } catch {
+    return [];
+  }
+}
+
+export async function getProductsBySlugs(slugs: string[]): Promise<Product[]> {
+  if (slugs.length === 0) return [];
+  try {
+    const { data, error } = await supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS)
+      .in("slug", slugs)
+      .eq("status", "active");
+
+    if (error) return [];
+    return await withPublicProductImages((data ?? []) as ProductRow[]);
+  } catch {
+    return [];
+  }
+}
+
+export async function getRelatedProducts(
+  categoryId: string,
+  currentProductId: string,
+  limit = 8,
+): Promise<Product[]> {
+  try {
+    const { data, error } = await supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS)
+      .eq("status", "active")
+      .eq("category_id", categoryId)
+      .neq("id", currentProductId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    if (error) return [];
+    return await withPublicProductImages((data ?? []) as ProductRow[]);
+  } catch {
+    return [];
   }
 }
 
@@ -781,6 +955,42 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+export async function uploadProductImageToStorage(
+  productId: string,
+  file: File,
+): Promise<string> {
+  if (!PRODUCT_IMAGES_BUCKET) {
+    throw new Error("Armazenamento de imagens não está configurado.");
+  }
+
+  const ext = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1] || "jpg";
+  const objectId = crypto.randomUUID();
+  const path = `products/${productId}/${objectId}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(PRODUCT_IMAGES_BUCKET)
+    .upload(path, file, {
+      contentType: file.type,
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw new Error(`Falha ao enviar imagem para Storage: ${uploadError.message}`);
+  }
+
+  return path;
+}
+
+export async function removeProductImageFromStorage(path: string): Promise<void> {
+  if (!PRODUCT_IMAGES_BUCKET) return;
+  if (path.startsWith("data:") || path.startsWith("http")) return;
+  try {
+    await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]);
+  } catch {
+    // Best-effort cleanup
+  }
+}
+
 export async function addProductImage(
   productId: string,
   storagePath: string,
@@ -821,11 +1031,33 @@ export async function updateProductImage(productImageId: string, storagePath: st
 }
 
 export async function deleteProductImage(productImageId: string) {
+  const { data: img } = await supabase
+    .from("product_images")
+    .select("storage_path")
+    .eq("id", productImageId)
+    .single();
+
+  const storagePath = img?.storage_path ?? null;
+
   const { error } = await supabase.from("product_images").delete().eq("id", productImageId);
   if (error) {
     logUnknownError("delete-product-image", error);
     throw error;
   }
+
+  if (
+    PRODUCT_IMAGES_BUCKET &&
+    storagePath &&
+    !storagePath.startsWith("data:") &&
+    !storagePath.startsWith("http")
+  ) {
+    try {
+      await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([storagePath]);
+    } catch {
+      // Best-effort cleanup — DB already deleted, orphan is harmless
+    }
+  }
+
   invalidateProductImageCache();
 }
 

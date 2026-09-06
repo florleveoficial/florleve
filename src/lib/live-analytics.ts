@@ -82,7 +82,7 @@ async function fetchSessions(from: Date): Promise<AnalyticsSession[]> {
     )
     .gte("created_at", from.toISOString())
     .order("last_seen", { ascending: false })
-    .limit(2000);
+    .limit(500);
   if (error) throw error;
   return (data ?? []) as AnalyticsSession[];
 }
@@ -93,7 +93,7 @@ async function fetchOrders(from: Date): Promise<LiveOrder[]> {
     .select("id, total, payment_status, email, customer_id, created_at, shipping_address")
     .gte("created_at", from.toISOString())
     .order("created_at", { ascending: false })
-    .limit(2000);
+    .limit(500);
   if (error) throw error;
   return ((data ?? []) as Array<LiveOrder & { shipping_address?: unknown }>).map((order) => {
     const address =

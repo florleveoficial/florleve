@@ -6,7 +6,7 @@ import { ProductTitle } from "@/components/ProductTitle";
 import { Button } from "@/components/ui/button";
 import { VariantColorLabel } from "@/components/VariantColorLabel";
 import { formatPrice, installment, type Product } from "@/lib/catalog";
-import { getPublicProducts, resolveVariantProductImage } from "@/lib/catalog-db";
+import { getProductsBySlugs, resolveVariantProductImage } from "@/lib/catalog-db";
 import {
   FREE_SHIPPING_LABEL,
   getPixPrice,
@@ -32,7 +32,17 @@ export const Route = createFileRoute("/carrinho")({
     ],
   }),
   loader: async () => {
-    const [products] = await Promise.all([getPublicProducts()]);
+    let cartSlugs: string[] = [];
+    try {
+      const raw = localStorage.getItem("florleve.cart");
+      if (raw) {
+        const cart = JSON.parse(raw) as Array<{ slug: string }>;
+        cartSlugs = [...new Set(cart.map((l) => l.slug))];
+      }
+    } catch {
+      // ignore
+    }
+    const products = cartSlugs.length > 0 ? await getProductsBySlugs(cartSlugs) : [];
     return { products };
   },
   component: CartPage,

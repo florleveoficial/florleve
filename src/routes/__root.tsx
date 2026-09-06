@@ -18,6 +18,7 @@ import { SiteBranding } from "@/components/SiteBranding";
 import { Toaster } from "@/components/ui/sonner";
 import { StoreProvider } from "@/lib/store";
 import { AuthProvider } from "@/lib/auth";
+import { GlobalPageLoader } from "@/components/GlobalPageLoader";
 
 function NotFoundComponent() {
   return (
@@ -141,6 +142,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <StoreProvider>
+          <GlobalPageLoader />
           <SiteBranding />
           <div
             className={`flex min-h-screen flex-col ${pathname.startsWith("/produto/") ? "min-w-0 overflow-x-clip" : ""}`}

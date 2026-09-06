@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { getPublicProducts } from "@/lib/catalog-db";
+import { getProductsBySlugs } from "@/lib/catalog-db";
 
 export type CartLine = {
   slug: string;
@@ -69,10 +69,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       let favorites = rawFavs;
 
       try {
-        const products = await getPublicProducts();
-        const valid = new Set(products.map((p) => p.slug));
-        cart = rawCart.filter((line) => valid.has(line.slug));
-        favorites = rawFavs.filter((slug) => valid.has(slug));
+        const allSlugs = [...new Set([...rawCart.map((l) => l.slug), ...rawFavs])];
+        if (allSlugs.length > 0) {
+          const products = await getProductsBySlugs(allSlugs);
+          const valid = new Set(products.map((p) => p.slug));
+          cart = rawCart.filter((line) => valid.has(line.slug));
+          favorites = rawFavs.filter((slug) => valid.has(slug));
+        }
       } catch {
         // Mantém os dados como estão se não for possível validar o catálogo.
       }

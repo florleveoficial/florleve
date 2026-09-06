@@ -31,9 +31,10 @@ import {
 import {
   getProductBySlug,
   getPublicCategories,
-  getPublicProducts,
+  getRelatedProducts,
   resolveProductImageUrl,
 } from "@/lib/catalog-db";
+import { supabase } from "@/integrations/supabase/client";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { getProductReviews } from "@/lib/product-reviews";
 import { useStore } from "@/lib/store";
@@ -41,13 +42,23 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/produto/$slug")({
   loader: async ({ params }) => {
-    const [product, categories, products] = await Promise.all([
+    const [product, categories] = await Promise.all([
       getProductBySlug(params.slug),
       getPublicCategories(),
-      getPublicProducts(),
     ]);
     if (!product) throw notFound();
-    const productReviews = await getProductReviews(product.id).catch(() => []);
+
+    // Fetch category ID for related products query
+    const { data: categoryRow } = await supabase
+      .from("categories")
+      .select("id")
+      .eq("slug", product.category)
+      .maybeSingle();
+
+    const [productReviews, related] = await Promise.all([
+      getProductReviews(product.id).catch(() => []),
+      getRelatedProducts(categoryRow?.id ?? "", product.id, 8),
+    ]);
     const productReviewCount = productReviews.length;
     const productReviewAverage = productReviewCount
       ? productReviews.reduce((sum, review) => sum + review.rating, 0) / productReviewCount
@@ -62,14 +73,7 @@ export const Route = createFileRoute("/produto/$slug")({
         reviews: productReviewCount,
       },
       category: categories.find((item) => item.slug === product.category),
-      related: [
-        ...products.filter(
-          (item) => item.category === product.category && item.slug !== product.slug,
-        ),
-        ...products.filter(
-          (item) => item.category !== product.category && item.slug !== product.slug,
-        ),
-      ].slice(0, 8),
+      related,
       descriptionHtml,
       productReviews,
     };

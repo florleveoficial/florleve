@@ -1,20 +1,30 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
+import { z } from "zod";
 import { ProductCard } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
 import {
   getBestSellers,
   getNovelties,
   getOffers,
-  getProductsByCategorySlug,
+  getProductsByCategorySlugPaginated,
   getPublicCategories,
 } from "@/lib/catalog-db";
 import type { Product } from "@/lib/catalog";
 
+const PAGE_SIZE = 24;
+
+const categorySearchSchema = z.object({
+  page: z.coerce.number().min(1).default(1),
+});
+
 export const Route = createFileRoute("/categoria/$slug")({
-  loader: async ({ params }) => {
+  validateSearch: categorySearchSchema,
+  loaderDeps: ({ search }) => ({ page: search.page }),
+  loader: async ({ params, deps }) => {
     const categories = await getPublicCategories();
     let category = categories.find((item) => item.slug === params.slug);
     let items: Product[] = [];
+    let count = 0;
 
     if (params.slug === "mais-vendidos") {
       category = {
@@ -23,7 +33,8 @@ export const Route = createFileRoute("/categoria/$slug")({
         description: "Os queridinhos da nossa loja.",
         image: null,
       };
-      items = await getBestSellers();
+      items = await getBestSellers(8);
+      count = items.length;
     } else if (params.slug === "novidades") {
       category = {
         slug: "novidades",
@@ -31,7 +42,8 @@ export const Route = createFileRoute("/categoria/$slug")({
         description: "Os lançamentos que acabaram de chegar.",
         image: null,
       };
-      items = await getNovelties();
+      items = await getNovelties(4);
+      count = items.length;
     } else if (params.slug === "ofertas") {
       category = {
         slug: "ofertas",
@@ -39,15 +51,18 @@ export const Route = createFileRoute("/categoria/$slug")({
         description: "Aproveite nossas melhores ofertas.",
         image: null,
       };
-      items = await getOffers();
+      items = await getOffers(4);
+      count = items.length;
     } else {
-      items = await getProductsByCategorySlug(params.slug);
-      if (!category) throw notFound();
+      const result = await getProductsByCategorySlugPaginated(params.slug, deps.page, PAGE_SIZE);
+      items = result.products;
+      count = result.count;
+      if (!category && items.length === 0) throw notFound();
     }
-    return { category, items };
+    return { category, items, count, page: deps.page, slug: params.slug };
   },
   head: ({ loaderData }) => {
-    if (!loaderData) {
+    if (!loaderData?.category) {
       return {
         meta: [
           { title: "Categoria não encontrada — Flor Leve" },
@@ -65,26 +80,21 @@ export const Route = createFileRoute("/categoria/$slug")({
       ],
     };
   },
-  notFoundComponent: CategoryNotFound,
   component: CategoryPage,
 });
 
-function CategoryNotFound() {
-  return (
-    <div className="container-page py-24 text-center">
-      <h1 className="text-3xl">Categoria não encontrada</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        O endereço acessado não corresponde a nenhuma categoria da loja.
-      </p>
-      <Button asChild className="mt-6">
-        <Link to="/produtos">Ver todos os produtos</Link>
-      </Button>
-    </div>
-  );
-}
-
 function CategoryPage() {
-  const { category, items } = Route.useLoaderData();
+  const { category, items, count, page, slug } = Route.useLoaderData();
+  const navigate = Route.useNavigate();
+
+  const isSpecial = ["mais-vendidos", "novidades", "ofertas"].includes(slug);
+  const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
+
+  function goToPage(p: number) {
+    void navigate({ search: { page: p } });
+  }
+
+  if (!category) return null;
 
   return (
     <div className="container-page py-10">
@@ -93,37 +103,62 @@ function CategoryPage() {
           Início
         </Link>
         <span className="px-2">/</span>
-        <Link to="/produtos" className="hover:text-primary">
-          Produtos
-        </Link>
-        <span className="px-2">/</span>
         <span className="text-foreground">{category.name}</span>
       </nav>
 
-      <header className="mb-10 max-w-2xl">
+      <header className="mb-8">
         <h1 className="text-4xl">{category.name}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{category.description}</p>
+        {category.description ? (
+          <p className="mt-2 text-sm text-muted-foreground">{category.description}</p>
+        ) : null}
+        {!isSpecial ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {count} {count === 1 ? "produto" : "produtos"}
+          </p>
+        ) : null}
       </header>
 
-      {items.length ? (
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {items.map((p, index) => (
-            <ProductCard key={p.slug} product={p} priority={index === 0} />
-          ))}
-        </div>
-      ) : (
-        <div className="rounded-2xl border border-border bg-card p-12 text-center">
-          <p className="text-sm text-muted-foreground">
-            {category.slug === "novidades"
-              ? "Ainda não temos novidades disponíveis. Volte em breve."
-              : category.slug === "ofertas"
-                ? "Ainda não temos ofertas disponíveis. Volte em breve."
-                : "Ainda não temos produtos nesta categoria. Volte em breve."}
-          </p>
-          <Button asChild variant="outline" className="mt-6">
-            <Link to="/produtos">Ver todos os produtos</Link>
+      {items.length === 0 ? (
+        <div className="rounded-2xl border border-border bg-card p-14 text-center">
+          <p className="text-lg font-medium">Nenhum produto encontrado</p>
+          <Button asChild className="mt-6">
+            <Link to="/produtos">Ver catálogo</Link>
           </Button>
         </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            {items.map((p, index) => (
+              <ProductCard key={p.slug} product={p} priority={index === 0 && page === 1} />
+            ))}
+          </div>
+
+          {totalPages > 1 ? (
+            <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
+              <span className="text-sm text-muted-foreground">
+                Página {page} de {totalPages}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => goToPage(page - 1)}
+                >
+                  Anterior
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= totalPages}
+                  onClick={() => goToPage(page + 1)}
+                >
+                  Próxima
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </>
       )}
     </div>
   );

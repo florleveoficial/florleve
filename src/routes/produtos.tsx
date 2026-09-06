@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { z } from "zod";
 import { ProductCard } from "@/components/ProductCard";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -8,13 +10,29 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { getPublicCategories, getPublicProducts } from "@/lib/catalog-db";
+import { getPublicCategories, getPublicProductsPaginated } from "@/lib/catalog-db";
 import { cn } from "@/lib/utils";
 
+const PAGE_SIZE = 24;
+
+const productsSearchSchema = z.object({
+  page: z.coerce.number().min(1).default(1),
+  category: z.string().optional(),
+});
+
 export const Route = createFileRoute("/produtos")({
-  loader: async () => {
-    const [categories, products] = await Promise.all([getPublicCategories(), getPublicProducts()]);
-    return { categories, products };
+  validateSearch: productsSearchSchema,
+  loaderDeps: ({ search }) => ({ page: search.page, category: search.category }),
+    loader: async ({ deps }) => {
+    const [categories, result] = await Promise.all([
+      getPublicCategories(),
+      deps.category && deps.category !== "todos"
+        ? import("@/lib/catalog-db").then((m) =>
+            m.getProductsByCategorySlugPaginated(deps.category!, deps.page, PAGE_SIZE),
+          )
+        : getPublicProductsPaginated(deps.page, PAGE_SIZE),
+    ]);
+    return { categories, ...result, page: deps.page, category: deps.category ?? "todos" };
   },
   head: () => ({
     meta: [
@@ -35,17 +53,26 @@ export const Route = createFileRoute("/produtos")({
 });
 
 function ProductsPage() {
-  const { categories, products } = Route.useLoaderData();
-  const [active, setActive] = useState<string>("todos");
+  const { categories, products, count, page, category } = Route.useLoaderData();
   const [sort, setSort] = useState("relevancia");
+  const navigate = useNavigate({ from: Route.fullPath });
 
-  const list = useMemo(() => {
-    const out = active === "todos" ? [...products] : products.filter((p) => p.category === active);
-    if (sort === "menor") out.sort((a, b) => a.price - b.price);
-    if (sort === "maior") out.sort((a, b) => b.price - a.price);
-    if (sort === "avaliacao") out.sort((a, b) => b.rating - a.rating);
-    return out;
-  }, [active, products, sort]);
+  const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
+
+  const sorted = [...products].sort((a, b) => {
+    if (sort === "menor") return a.price - b.price;
+    if (sort === "maior") return b.price - a.price;
+    if (sort === "avaliacao") return b.rating - a.rating;
+    return 0;
+  });
+
+  function goToPage(p: number) {
+    void navigate({ search: (prev) => ({ ...prev, page: p }) });
+  }
+
+  function setCategory(slug: string) {
+    void navigate({ search: { page: 1, category: slug === "todos" ? undefined : slug } });
+  }
 
   return (
     <div className="container-page py-10">
@@ -60,7 +87,7 @@ function ProductsPage() {
       <header className="mb-8">
         <h1 className="text-4xl">Todos os produtos</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          {list.length} {list.length === 1 ? "produto encontrado" : "produtos encontrados"}
+          {count} {count === 1 ? "produto encontrado" : "produtos encontrados"}
         </p>
       </header>
 
@@ -73,10 +100,10 @@ function ProductsPage() {
             <button
               key={c.slug}
               type="button"
-              onClick={() => setActive(c.slug)}
+              onClick={() => setCategory(c.slug)}
               className={cn(
                 "rounded-full border border-border px-4 py-2 text-sm transition-colors",
-                active === c.slug
+                category === c.slug
                   ? "border-primary bg-primary text-primary-foreground"
                   : "bg-card hover:bg-accent",
               )}
@@ -102,10 +129,36 @@ function ProductsPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {list.map((p, index) => (
-          <ProductCard key={p.slug} product={p} priority={index === 0} />
+        {sorted.map((p, index) => (
+          <ProductCard key={p.slug} product={p} priority={index === 0 && page === 1} />
         ))}
       </div>
+
+      {totalPages > 1 ? (
+        <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
+          <span className="text-sm text-muted-foreground">
+            Página {page} de {totalPages}
+          </span>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page <= 1}
+              onClick={() => goToPage(page - 1)}
+            >
+              Anterior
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page >= totalPages}
+              onClick={() => goToPage(page + 1)}
+            >
+              Próxima
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

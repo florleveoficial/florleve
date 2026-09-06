@@ -82,3 +82,21 @@ export async function verifyAuth(req: Request): Promise<{ user: unknown; error?:
 export function generateIdempotencyKey(): string {
   return crypto.randomUUID();
 }
+
+const ADMIN_EMAIL = "florleveoficial@gmail.com";
+
+export async function verifyAdmin(
+  req: Request,
+): Promise<{ user: { id: string; email?: string }; error?: Response }> {
+  const { user, error: authError } = await verifyAuth(req);
+  if (authError) return { user: null as never, error: authError };
+  const authUser = user as { id: string; email?: string };
+  if ((authUser.email ?? "").trim().toLowerCase() !== ADMIN_EMAIL) {
+    const cors = getCorsHeaders(req);
+    return {
+      user: null as never,
+      error: jsonResponse({ error: "Acesso restrito ao administrador." }, 403, cors),
+    };
+  }
+  return { user: authUser, error: undefined };
+}
