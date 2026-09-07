@@ -621,7 +621,7 @@ function AccountArea() {
                   Acesso admin
                 </div>
                 <Button asChild size="sm" className="rounded-full">
-                  <Link to="/admin">Entrar na área admin</Link>
+                  <a href="https://admin.florleve.com.br">Entrar na área admin</a>
                 </Button>
               </div>
             ) : null}
