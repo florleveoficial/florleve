@@ -46,6 +46,11 @@ export function makeMediaUid(): string {
 type MediaGalleryProps = {
   items: MediaItem[];
   onChange: (items: MediaItem[]) => void;
+  /**
+   * "featured" (padrão): primeira foto em destaque 2x2.
+   * "uniform": todos os cards com o mesmo tamanho (usado no Editar produto).
+   */
+  layout?: "featured" | "uniform";
 };
 
 const ACCEPTED_TYPES = [
@@ -76,7 +81,8 @@ function fileToObjectUrl(file: File): string {
   return URL.createObjectURL(file);
 }
 
-export default function MediaGallery({ items, onChange }: MediaGalleryProps) {
+export default function MediaGallery({ items, onChange, layout = "featured" }: MediaGalleryProps) {
+  const uniform = layout === "uniform";
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [menuIndex, setMenuIndex] = useState<number | null>(null);
   const [addMode, setAddMode] = useState<"upload" | "url" | null>(null);
@@ -301,7 +307,11 @@ export default function MediaGallery({ items, onChange }: MediaGalleryProps) {
       ) : (
         <>
           <div
-            className="grid grid-cols-3 gap-3 sm:grid-cols-4"
+            className={
+              uniform
+                ? "grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+                : "grid grid-cols-3 gap-3 sm:grid-cols-4"
+            }
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => e.preventDefault()}
           >
@@ -311,15 +321,24 @@ export default function MediaGallery({ items, onChange }: MediaGalleryProps) {
                 <div
                   key={item.uid}
                   className={cn(
-                    "group relative overflow-hidden rounded-xl border border-[#E9E1F1] bg-[#FAF8FC] transition-shadow hover:shadow-md",
-                    isPrimary ? "col-span-2 row-span-2 sm:col-span-2 sm:row-span-2" : "",
+                    "group relative min-w-0 overflow-hidden rounded-xl border border-[#E9E1F1] bg-[#FAF8FC] transition-shadow hover:shadow-md",
+                    uniform
+                      ? "aspect-square w-full"
+                      : isPrimary
+                        ? "col-span-2 row-span-2 sm:col-span-2 sm:row-span-2"
+                        : "",
                   )}
                   draggable
                   onDragStart={(e) => handleDragStart(index, e)}
                   onDragOver={(e) => handleDragOver(index, e)}
                   onDrop={(e) => handleDrop(index, e)}
                 >
-                  <MediaThumbnail src={item.url} alt={`Mídia ${index + 1}`} isPrimary={isPrimary} />
+                  <MediaThumbnail
+                    src={item.url}
+                    alt={`Mídia ${index + 1}`}
+                    isPrimary={isPrimary}
+                    uniform={uniform}
+                  />
 
                   {isPrimary && (
                     <span className="absolute left-2 top-2 rounded-full bg-[#6D28D9] px-2 py-0.5 text-[10px] font-semibold text-white">
@@ -400,9 +419,17 @@ export default function MediaGallery({ items, onChange }: MediaGalleryProps) {
             <button
               type="button"
               onClick={() => setAddMode("upload")}
-              className="flex aspect-square items-center justify-center rounded-xl border-2 border-dashed border-[#D1C2E6] bg-[#FAF8FC] text-[#6D28D9] transition-colors hover:border-[#6D28D9] hover:bg-[#F3E8FF]"
+              className="flex aspect-square w-full min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-[#D1C2E6] bg-[#FAF8FC] p-2 text-center text-[#6D28D9] transition-colors hover:border-[#6D28D9] hover:bg-[#F3E8FF]"
             >
-              <ImagePlus className="size-6" />
+              <ImagePlus className="size-6 shrink-0" />
+              {uniform && (
+                <>
+                  <span className="text-xs font-semibold leading-tight">Adicionar foto</span>
+                  <span className="text-[10px] leading-tight text-[#6D7280]">
+                    JPG, PNG, WebP, GIF, AVIF, SVG
+                  </span>
+                </>
+              )}
             </button>
           </div>
 
@@ -517,9 +544,21 @@ export default function MediaGallery({ items, onChange }: MediaGalleryProps) {
   );
 }
 
-function MediaThumbnail({ src, alt, isPrimary }: { src: string; alt: string; isPrimary: boolean }) {
+function MediaThumbnail({
+  src,
+  alt,
+  isPrimary,
+  uniform = false,
+}: {
+  src: string;
+  alt: string;
+  isPrimary: boolean;
+  uniform?: boolean;
+}) {
   const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading");
   const imgRef = useRef<HTMLImageElement>(null);
+  // No modo uniform todos os cards (incl. principal) usam a mesma proporção.
+  const featured = isPrimary && !uniform;
 
   return (
     <div className="relative h-full w-full">
@@ -527,7 +566,7 @@ function MediaThumbnail({ src, alt, isPrimary }: { src: string; alt: string; isP
         <div
           className={cn(
             "absolute inset-0 z-10 grid place-items-center bg-black/30",
-            isPrimary ? "min-h-full" : "aspect-square",
+            featured ? "min-h-full" : "aspect-square",
           )}
         >
           <Loader2 className="size-6 animate-spin text-white" />
@@ -538,7 +577,7 @@ function MediaThumbnail({ src, alt, isPrimary }: { src: string; alt: string; isP
         <div
           className={cn(
             "absolute inset-0 z-10 grid place-items-center bg-[#FAF8FC]",
-            isPrimary ? "min-h-full" : "aspect-square",
+            featured ? "min-h-full" : "aspect-square",
           )}
         >
           <ImageOff className="size-5 text-[#6D7280]" />
@@ -555,8 +594,8 @@ function MediaThumbnail({ src, alt, isPrimary }: { src: string; alt: string; isP
         src={src}
         alt={alt}
         className={cn(
-          "w-full bg-white object-contain",
-          isPrimary ? "aspect-square sm:aspect-auto sm:h-full" : "aspect-square",
+          "h-full w-full bg-white object-contain",
+          featured ? "sm:aspect-auto" : "aspect-square",
         )}
         loading="lazy"
         decoding="async"

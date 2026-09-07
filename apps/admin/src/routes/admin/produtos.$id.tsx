@@ -470,7 +470,7 @@ function EditProductPage() {
         <div className="mb-6">
           <h2 className="text-lg font-semibold text-[#1D1921]">Fotos do produto</h2>
           <div className="mt-4">
-            <MediaGallery items={mediaImages} onChange={setMediaImages} />
+            <MediaGallery items={mediaImages} onChange={setMediaImages} layout="uniform" />
           </div>
         </div>
 
