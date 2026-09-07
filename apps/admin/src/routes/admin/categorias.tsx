@@ -237,7 +237,7 @@ function CategoryCard({
 
 function CategoriesPage() {
   const initialData = Route.useLoaderData();
-  const [data, setData] = useState(initialData);
+  const [data, setData] = useState(initialData ?? []);
   const [search, setSearch] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -666,11 +666,11 @@ function CategoriesPage() {
             </div>
             <div>
               <Label htmlFor="category-order">Ordem</Label>
-              <Input
-                id="category-order"
-                type="number"
-                min={1}
-                max={data.length}
+                <Input
+                  id="category-order"
+                  type="number"
+                  min={1}
+                  max={Math.max(1, data.length)}
                 value={form.sort_order}
                 onChange={(event) =>
                   setForm((prev) => ({
