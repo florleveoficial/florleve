@@ -66,11 +66,20 @@ create policy "Admins can manage review sources" on public.product_review_source
   using (public.is_admin())
   with check (public.is_admin());
 
-drop policy if exists "Admins can manage imported reviews" on public.imported_reviews;
-create policy "Admins can manage imported reviews" on public.imported_reviews
-  for all to authenticated
-  using (public.is_admin())
-  with check (public.is_admin());
+-- ── imported_reviews (tabela legada: nunca criada; importados vivem em
+--    reviews.is_imported — e o import está desativado). Guarda anti-42P01:
+--    só toca na policy se a tabela existir.
+-- ─────────────────────────────────────────────────────────────────────────
+DO $$
+BEGIN
+  IF to_regclass('public.imported_reviews') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "Admins can manage imported reviews" ON public.imported_reviews;
+    EXECUTE 'CREATE POLICY "Admins can manage imported reviews"'
+      || ' ON public.imported_reviews FOR ALL TO authenticated'
+      || ' USING (public.is_admin()) WITH CHECK (public.is_admin())';
+  END IF;
+END
+$$;
 
 -- ── analytics (already fixed in 20260904 migration, but ensure) ─────
 -- analytics_sessions and analytics_events already use is_admin().

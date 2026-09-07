@@ -57,14 +57,16 @@ CREATE POLICY "Product variants are admin-writable"
 -- ---------------------------------------------------------------------------
 -- banners
 -- ---------------------------------------------------------------------------
+-- Remove a policy antiga e permissiva (qualquer autenticado escrevia).
 DROP POLICY IF EXISTS "Banners are manageable by authenticated users" ON public.banners;
 
-CREATE POLICY "Banners are admin-writable"
-  ON public.banners
-  FOR ALL
-  TO authenticated
-  USING (public.is_admin())
-  WITH CHECK (public.is_admin());
+-- Bloco auto-suficiente (pode ser rodado sozinho, quantas vezes for preciso).
+DO $$ BEGIN
+  DROP POLICY IF EXISTS "Banners are admin-writable" ON public.banners;
+  EXECUTE 'CREATE POLICY "Banners are admin-writable"'
+    || ' ON public.banners FOR ALL TO authenticated'
+    || ' USING (public.is_admin()) WITH CHECK (public.is_admin())';
+END $$;
 
 -- ---------------------------------------------------------------------------
 -- collections
