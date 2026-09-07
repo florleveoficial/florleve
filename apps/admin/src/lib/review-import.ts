@@ -305,7 +305,9 @@ export type ProductReviewSource = {
 export async function getProductReviewSources(productId: string): Promise<ProductReviewSource[]> {
   const { data, error } = await db
     .from("product_review_sources")
-    .select("*")
+    .select(
+      "id, product_id, marketplace, source_product_id, source_url, auto_sync_enabled, last_import_at, last_sync_at, active, created_at, updated_at",
+    )
     .eq("product_id", productId)
     .order("created_at", { ascending: false });
   if (error) {
@@ -317,12 +319,17 @@ export async function getProductReviewSources(productId: string): Promise<Produc
     sources.map(async (source) => {
       const count = await db
         .from("reviews")
-        .select("id")
+        .select("id", { count: "exact", head: true })
         .eq("product_id", productId)
         .eq("is_imported", true)
         .eq("source", source.marketplace)
         .eq("source_product_id", source.source_product_id);
-      source.importedCount = Array.isArray(count.data) ? count.data.length : 0;
+      source.importedCount =
+        typeof count.count === "number"
+          ? count.count
+          : Array.isArray(count.data)
+            ? count.data.length
+            : 0;
     }),
   );
   return sources;

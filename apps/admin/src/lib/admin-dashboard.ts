@@ -150,19 +150,13 @@ async function queryOrders(from?: string, to?: string) {
   }
   const orders = (data as DashboardOrder[]) ?? [];
   if (!orders.length) return orders;
-  await queryOrderUtm(orders);
 
   try {
     // The base item columns are available in the original orders migration.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: items, error: itemsError } = await (supabase as any)
-      .from("order_items")
-      .select("id, order_id, product_id, variant_id, product_name, quantity, total_price")
-      .in(
-        "order_id",
-        orders.map((order) => order.id),
-      );
-    if (itemsError) throw itemsError;
+    const items = await queryOrderItemsByOrderIds(
+      orders.map((order) => order.id),
+      "id, order_id, product_id, variant_id, product_name, quantity, total_price",
+    );
     const byOrder = new Map<string, NonNullable<DashboardOrder["order_items"]>>();
     for (const item of items ?? []) {
       const current = byOrder.get(item.order_id) ?? [];
@@ -178,35 +172,52 @@ async function queryOrders(from?: string, to?: string) {
   }
 }
 
-async function queryOrderUtm(orders: DashboardOrder[]) {
-  try {
-    // Attribution is optional and never blocks the order metrics.
+async function queryOrderItemsByOrderIds(
+  orderIds: string[],
+  columns: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+): Promise<any[]> {
+  const unique = [...new Set(orderIds.filter(Boolean))];
+  const rows: unknown[] = [];
+  // PostgREST tem limite prático de tamanho de URL: fatia os IN em lotes.
+  for (let i = 0; i < unique.length; i += 200) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await (supabase as any)
-      .from("orders")
-      .select("id, utm_source, utm_medium, utm_campaign, utm_content, utm_term")
-      .in(
-        "id",
-        orders.map((order) => order.id),
-      );
+    const { data, error } = await (supabase as any)
+      .from("order_items")
+      .select(columns)
+      .in("order_id", unique.slice(i, i + 200));
     if (error) throw error;
-  } catch (error) {
-    console.error("[DASHBOARD UTM]", safeSupabaseError(error));
+    rows.push(...((data ?? []) as unknown[]));
   }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return rows as any[];
+}
+
+async function queryOrdersByIds(orderIds: string[], columns: string) {
+  const unique = [...new Set(orderIds.filter(Boolean))];
+  const rows: DashboardOrder[] = [];
+  for (let i = 0; i < unique.length; i += 200) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (supabase as any).from("orders").select(columns).in("id", unique.slice(i, i + 200));
+    if (error) throw error;
+    rows.push(...(((data ?? []) as DashboardOrder[]) ?? []));
+  }
+  return rows;
+}
+
+async function queryOrderUtm(_orders: DashboardOrder[]) {
+  // Removido: a query anterior buscava utm_* mas descartava o resultado
+  // (somente { error } era lido). Mantido o stub para referência futura.
+  return;
 }
 
 async function enrichFinancialFields(orders: DashboardOrder[]) {
   try {
     // Financial snapshots are optional while older deployments finish migrations.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data, error } = await (supabase as any)
-      .from("orders")
-      .select("id, payment_fee_amount_snapshot, card_installments")
-      .in(
-        "id",
-        orders.map((order) => order.id),
-      );
-    if (error) throw error;
+    const data = await queryOrdersByIds(
+      orders.map((order) => order.id),
+      "id, payment_fee_amount_snapshot, card_installments",
+    );
     const fields = new Map(
       (data ?? []).map((row: DashboardOrder & { id: string }) => [row.id, row]),
     );
@@ -218,15 +229,10 @@ async function enrichFinancialFields(orders: DashboardOrder[]) {
   const items = orders.flatMap((order) => order.order_items ?? []);
   try {
     // Snapshot columns are optional. Current catalog costs cover older orders.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data, error } = await (supabase as any)
-      .from("order_items")
-      .select("id, supplier_cost_total_snapshot")
-      .in(
-        "order_id",
-        orders.map((order) => order.id),
-      );
-    if (error) throw error;
+    const data = await queryOrderItemsByOrderIds(
+      orders.map((order) => order.id),
+      "id, supplier_cost_total_snapshot",
+    );
     const snapshots = new Map<string, number | null>(
       (data ?? []).map((row: { id: string; supplier_cost_total_snapshot: number | null }) => [
         row.id,
@@ -249,26 +255,28 @@ async function enrichFinancialFields(orders: DashboardOrder[]) {
   ];
   if (!productIds.length && !variantIds.length) return;
   try {
-    type OptionalCostQuery = {
-      select: (columns: string) => {
-        in: (
-          column: string,
-          values: string[],
-        ) => Promise<{
-          data: unknown[] | null;
-          error: unknown;
-        }>;
-      };
-    };
-    const fromOptionalTable = (table: string) =>
-      (supabase.from as unknown as (table: string) => OptionalCostQuery)(table);
-    const [{ data: products, error: productsError }, { data: variants, error: variantsError }] =
-      await Promise.all([
-        fromOptionalTable("products").select("id, cost_price").in("id", productIds),
-        fromOptionalTable("product_variants").select("id, cost").in("id", variantIds),
-      ]);
-    if (productsError) throw productsError;
-    if (variantsError) throw variantsError;
+    async function fetchCostsBatched(
+      table: string,
+      columns: string,
+      ids: string[],
+    ): Promise<unknown[]> {
+      const unique = [...new Set(ids.filter(Boolean))];
+      const rows: unknown[] = [];
+      for (let i = 0; i < unique.length; i += 200) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data, error } = await (supabase as any)
+          .from(table)
+          .select(columns)
+          .in("id", unique.slice(i, i + 200));
+        if (error) throw error;
+        rows.push(...((data ?? []) as unknown[]));
+      }
+      return rows;
+    }
+    const [products, variants] = await Promise.all([
+      productIds.length ? fetchCostsBatched("products", "id, cost_price", productIds) : [],
+      variantIds.length ? fetchCostsBatched("product_variants", "id, cost", variantIds) : [],
+    ]);
     const productCosts = new Map(
       ((products as Array<{ id: string; cost_price: number | null }> | null) ?? []).map((row) => [
         row.id,

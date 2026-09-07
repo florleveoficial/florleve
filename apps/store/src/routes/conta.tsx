@@ -720,7 +720,8 @@ function CustomerOrders({ userId }: { userId: string | null }) {
           "id, order_number, total, payment_method, payment_status, fulfillment_status, tracking_code, created_at, order_items(product_name, variant_name, quantity, unit_price)",
         )
         .eq("customer_id", userId)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(100);
       if (active) {
         if (error) {
           console.error("[ORDERS ACCOUNT ERROR]", error);

@@ -5,6 +5,8 @@ type ReviewQuery = PromiseLike<ReviewResult> & {
   select: (columns?: string) => ReviewQuery;
   eq: (column: string, value: unknown) => ReviewQuery;
   order: (column: string, options?: { ascending?: boolean }) => ReviewQuery;
+  limit: (count: number) => ReviewQuery;
+  range: (from: number, to: number) => ReviewQuery;
   insert: (values: unknown) => ReviewQuery;
   update: (values: unknown) => ReviewQuery;
   single: () => ReviewQuery;
@@ -48,7 +50,11 @@ function normalize(row: Record<string, unknown>): ProductReview {
   };
 }
 
-export async function getProductReviews(productId: string, sort: ReviewSort = "recent") {
+export async function getProductReviews(
+  productId: string,
+  sort: ReviewSort = "recent",
+  limit = 100,
+) {
   const order = sort === "highest" ? "rating" : sort === "lowest" ? "rating" : "created_at";
   const ascending = sort === "oldest" || sort === "lowest";
   const result = await db
@@ -59,7 +65,8 @@ export async function getProductReviews(productId: string, sort: ReviewSort = "r
     .eq("product_id", productId)
     .eq("status", "approved")
     .eq("active", true)
-    .order(order, { ascending });
+    .order(order, { ascending })
+    .limit(limit);
   if (result.error) throw result.error;
   const list = Array.isArray(result.data)
     ? result.data.map((row) => normalize(row as Record<string, unknown>))

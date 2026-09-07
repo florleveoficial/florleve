@@ -27,10 +27,13 @@ function ClientsPage() {
     const loadClients = async () => {
       // The admin RLS policy controls access to customer records.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      // Teto de segurança: a tela lista todos sem paginação (paginação real
+      // com .range() seria a próxima etapa — ver relatório).
       const { data, error } = await (supabase as any)
         .from("customers")
         .select("id, email, full_name, phone, created_at")
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(500);
       if (active) {
         if (error) console.error("Could not load clients", error);
         setClients((data as Client[]) ?? []);

@@ -94,7 +94,10 @@ export function parseAliExpressInput(input: string): { productId: string } | { e
 }
 
 export async function getSuppliers(): Promise<Supplier[]> {
-  const { data, error } = await db.from("suppliers").select("*").order("name");
+  const { data, error } = await db
+    .from("suppliers")
+    .select("id, slug, name, type, status, store_url, last_sync_at, last_error")
+    .order("name");
   if (error) throw error;
   return (data ?? []) as Supplier[];
 }
@@ -173,7 +176,7 @@ export function simulatePrice(cost: number, rules: PriceRule[]): PriceSimulation
 export async function getPriceRules(): Promise<PriceRule[]> {
   const { data, error } = await db
     .from("price_rules")
-    .select("*")
+    .select("id, name, min_cost, max_cost, multiplier, rounding, min_price, min_margin_percent, active")
     .order("min_cost", { ascending: true });
   if (error) throw error;
   return (data ?? []) as PriceRule[];

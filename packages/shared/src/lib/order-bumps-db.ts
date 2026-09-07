@@ -1,6 +1,6 @@
 import { supabase } from "../integrations/supabase/client";
 import type { Product } from "./catalog";
-import { getPublicProducts } from "./catalog-db";
+import { getProductsByIds } from "./catalog-db";
 
 export type OrderBumpDiscountType = "percentage" | "fixed" | "custom";
 export type OrderBumpAudience = "all" | "products" | "categories" | "minimum_cart_value";
@@ -39,10 +39,13 @@ type OrderBumpPayload = Omit<
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
 
+const ORDER_BUMP_COLUMNS =
+  "id, product_id, title, headline, description, custom_image, discount_type, discount_value, sale_price, button_text, badge_text, show_discount, position, active, payment_methods, audience_type, minimum_cart_value, hide_if_in_cart, created_at, updated_at";
+
 export async function getAdminOrderBumps(): Promise<OrderBump[]> {
   const { data, error } = await db
     .from("order_bumps")
-    .select("*")
+    .select(ORDER_BUMP_COLUMNS)
     .order("position", { ascending: true })
     .order("created_at", { ascending: false });
   if (error) throw error;
@@ -73,7 +76,7 @@ export async function getAdminOrderBumps(): Promise<OrderBump[]> {
 export async function getActiveOrderBumps(paymentMethod = "pix"): Promise<OrderBump[]> {
   const { data, error } = await db
     .from("order_bumps")
-    .select("*")
+    .select(ORDER_BUMP_COLUMNS)
     .eq("active", true)
     .contains("payment_methods", [paymentMethod])
     .order("position", { ascending: true });
@@ -149,13 +152,10 @@ async function replaceConditions(orderBumpId: string, productIds: string[]) {
 }
 
 async function getProductsForBumps(bumps: OrderBump[]) {
-  const products = await getPublicProducts();
-  const ids = new Set(bumps.map((bump) => bump.product_id));
-  const matched = products.filter((product) => ids.has(product.id));
-  if (bumps.length && matched.length !== bumps.length) {
-    const missing = [...ids].filter((id) => !matched.some((p) => p.id === id));
-  }
-  return matched;
+  const ids = [...new Set(bumps.map((bump) => bump.product_id).filter(Boolean))];
+  if (!ids.length) return [];
+  // Busca somente os produtos vinculados aos bumps (antes: catálogo inteiro).
+  return getProductsByIds(ids);
 }
 
 function attachProducts(bumps: OrderBump[], products: Product[]) {
@@ -186,7 +186,7 @@ export type CheckoutCartLine = {
 export async function getAllActiveOrderBumps(): Promise<OrderBump[]> {
   const { data, error } = await db
     .from("order_bumps")
-    .select("*")
+    .select(ORDER_BUMP_COLUMNS)
     .eq("active", true)
     .order("position", { ascending: true });
   if (error) {

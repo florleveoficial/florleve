@@ -195,7 +195,7 @@ export async function loadProductVariants(productId: string): Promise<{
   try {
     const result = await db
       .from("product_variants")
-      .select("*")
+      .select("id, product_id, sku, price, compare_at_price, stock, option_values, image_url, created_at")
       .eq("product_id", productId)
       .order("created_at", { ascending: true });
 

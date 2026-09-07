@@ -398,6 +398,23 @@ export async function getPublicProducts(): Promise<Product[]> {
   }
 }
 
+export async function getPublicProductsCount(): Promise<number> {
+  try {
+    const { count, error } = await supabase
+      .from("products")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "active");
+
+    if (error) {
+      return 0;
+    }
+
+    return count ?? 0;
+  } catch (error) {
+    return 0;
+  }
+}
+
 export async function getBestSellers(limit = 8): Promise<Product[]> {
   try {
     const { data, error } = await supabase
@@ -591,19 +608,17 @@ export async function getProductsByCategorySlug(slug: string): Promise<Product[]
   }
 }
 
-export async function searchCatalogProducts(term: string, limit?: number): Promise<Product[]> {
+export async function searchCatalogProducts(term: string, limit = 24): Promise<Product[]> {
   const q = term.trim();
   if (!q) return [];
 
   try {
-    let query = supabase
+    const { data, error } = await supabase
       .from("products")
       .select(PRODUCT_COLUMNS)
       .eq("status", "active")
-      .or(`name.ilike.%${q}%,sku.ilike.%${q}%,description.ilike.%${q}%`);
-    if (limit != null) query = query.limit(limit);
-
-    const { data, error } = await query;
+      .or(`name.ilike.%${q}%,sku.ilike.%${q}%,description.ilike.%${q}%`)
+      .limit(limit);
 
     if (error) {
       return [];
@@ -627,8 +642,38 @@ export async function getAdminProducts() {
     }
 
     const rows = (data ?? []) as ProductRow[];
-    const images = await Promise.all(rows.map((row) => fetchProductImages(row.id, true)));
-    return rows.map((row, i) => ({ ...row, product_images: images[i] }));
+    if (!rows.length) return [];
+
+    // Uma única query em lote em vez de N requests (uma por produto).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: allImages } = await (supabase as any)
+      .from("product_images")
+      .select("product_id, storage_path, is_primary, sort_order")
+      .in(
+        "product_id",
+        rows.map((row) => row.id),
+      )
+      .order("is_primary", { ascending: false })
+      .order("sort_order", { ascending: true });
+
+    const byProduct = new Map<string, ProductImageRecord[]>();
+    for (const img of (allImages ?? []) as Array<{
+      product_id: string;
+      storage_path: string;
+      is_primary: boolean;
+      sort_order: number;
+    }>) {
+      const list = byProduct.get(img.product_id) ?? [];
+      list.push({
+        id: "",
+        storage_path: img.storage_path,
+        is_primary: img.is_primary,
+        sort_order: img.sort_order,
+      });
+      byProduct.set(img.product_id, list);
+    }
+
+    return rows.map((row) => ({ ...row, product_images: byProduct.get(row.id) ?? [] }));
   } catch (error) {
     return [];
   }
@@ -638,7 +683,7 @@ export async function getAdminCategories() {
   try {
     const { data, error } = await supabase
       .from("categories")
-      .select("*")
+      .select("id, name, slug, description, image_path, sort_order, active, created_at, updated_at")
       .order("sort_order", { ascending: true });
 
     if (error) {

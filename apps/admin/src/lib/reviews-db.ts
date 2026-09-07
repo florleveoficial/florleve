@@ -9,12 +9,13 @@ type LoosableResult = {
 };
 
 type LooseBuilder = PromiseLike<LoosableResult> & {
-  select: (columns?: string, opts?: { count?: string }) => LooseBuilder;
+  select: (columns?: string, opts?: { count?: string; head?: boolean }) => LooseBuilder;
   eq: (column: string, value: unknown) => LooseBuilder;
   in: (column: string, values: unknown[]) => LooseBuilder;
   or: (filter: string) => LooseBuilder;
   order: (column: string, options?: { ascending?: boolean }) => LooseBuilder;
   range: (from: number, to: number) => LooseBuilder;
+  limit: (count: number) => LooseBuilder;
   maybeSingle: () => LooseBuilder;
   single: () => LooseBuilder;
   insert: (values: unknown) => LooseBuilder;
@@ -458,16 +459,19 @@ export async function deleteReview(reviewId: string, productId?: string | null):
 
 export async function getPendingReviewsCount(): Promise<number> {
   try {
-    const result = await db.from("reviews").select("id").eq("status", "pending");
+    const result = await db
+      .from("reviews")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending");
     if (result.error) return 0;
-    return asArray<{ id: string }>(result.data).length;
+    return typeof result.count === "number" ? result.count : 0;
   } catch (error) {
     logUnknownError("reviews-pending-count", error);
     return 0;
   }
 }
 
-export async function getPublishedReviews(): Promise<AdminReview[]> {
+export async function getPublishedReviews(limit = 120): Promise<AdminReview[]> {
   try {
     const result = await db
       .from("reviews")
@@ -475,7 +479,8 @@ export async function getPublishedReviews(): Promise<AdminReview[]> {
         "id, product_id, customer_name, rating, comment, active, likes, created_at, product:products(name, slug, product_images(storage_path, is_primary, sort_order))",
       )
       .eq("active", true)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(limit);
 
     if (result.error) {
       logUnknownError("reviews-public-load", result.error);

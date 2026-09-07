@@ -14,6 +14,7 @@ type LooseBuilder = PromiseLike<LooseResult> & {
   update: (values: unknown) => LooseBuilder;
   delete: () => LooseBuilder;
   limit: (count: number) => LooseBuilder;
+  range: (from: number, to: number) => LooseBuilder;
 };
 
 type SupabaseClientLike = {
@@ -131,12 +132,13 @@ export async function submitStoreReview(input: StoreReviewInput): Promise<void> 
   }
 }
 
-export async function getAdminStoreReviews(): Promise<StoreReview[]> {
+export async function getAdminStoreReviews(limit = 500): Promise<StoreReview[]> {
   try {
     const result = await db
       .from("store_reviews")
       .select(reviewColumns)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(limit);
     if (result.error) {
       logUnknownError("store-reviews-admin-load", result.error);
       return [];

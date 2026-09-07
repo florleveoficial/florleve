@@ -109,7 +109,9 @@ export function SalesDashboard() {
           console.error("[DASHBOARD REALTIME]", { status });
         }
       });
-    const interval = window.setInterval(scheduleRefresh, 60000);
+    // Fallback de 5 min: o Realtime acima já atualiza a cada evento de
+    // orders/checkout_sessions (debounce 300ms). Antes: 60s fixos.
+    const interval = window.setInterval(scheduleRefresh, 300000);
     return () => {
       void supabase.removeChannel(channel);
       window.clearTimeout(refreshTimer.current);

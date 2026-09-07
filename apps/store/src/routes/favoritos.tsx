@@ -1,8 +1,22 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { ProductCard } from "@/components/ProductCard";
 import { Button } from "@florleve/shared/components/ui/button";
-import { getPublicProducts } from "@florleve/shared/lib/catalog-db";
+import type { Product } from "@florleve/shared/lib/catalog";
+import { getProductsBySlugs } from "@florleve/shared/lib/catalog-db";
 import { useStore } from "@florleve/shared/lib/store";
+
+function readFavoriteSlugs(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem("florleve.favorites");
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return [...new Set((Array.isArray(parsed) ? parsed : []).filter((s): s is string => typeof s === "string"))];
+  } catch {
+    return [];
+  }
+}
 
 export const Route = createFileRoute("/favoritos")({
   head: () => ({
@@ -18,7 +32,8 @@ export const Route = createFileRoute("/favoritos")({
     ],
   }),
   loader: async () => {
-    const [products] = await Promise.all([getPublicProducts()]);
+    const slugs = readFavoriteSlugs();
+    const products = slugs.length > 0 ? await getProductsBySlugs(slugs) : [];
     return { products };
   },
   component: FavoritesPage,
@@ -27,7 +42,24 @@ export const Route = createFileRoute("/favoritos")({
 function FavoritesPage() {
   const loader = Route.useLoaderData();
   const { favorites } = useStore();
-  const items = loader.products.filter((p) => favorites.includes(p.slug));
+  const [extraProducts, setExtraProducts] = useState<Product[]>([]);
+  const allProducts = [...loader.products, ...extraProducts.filter((p) => !loader.products.some((l) => l.slug === p.slug))];
+  const items = allProducts.filter((p) => favorites.includes(p.slug));
+
+  useEffect(() => {
+    const known = new Set(allProducts.map((p) => p.slug));
+    const missing = [...new Set(favorites.filter((s) => !known.has(s)))];
+    if (!missing.length) return;
+    let cancelled = false;
+    void getProductsBySlugs(missing).then((fetched) => {
+      if (!cancelled && fetched.length)
+        setExtraProducts((prev) => [...prev, ...fetched.filter((p) => !prev.some((e) => e.slug === p.slug))]);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [favorites]);
 
   return (
     <div className="container-page py-10">

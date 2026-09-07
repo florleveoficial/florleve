@@ -85,7 +85,9 @@ function CustomerOrderDetail() {
       }
       const { data: found, error: orderError } = await (supabase as any)
         .from("orders")
-        .select("*")
+        .select(
+          "id, order_number, full_name, email, phone, cpf, shipping_address, subtotal, discount, coupon_discount, coupon_code, pix_discount, shipping_cost, total, payment_method, payment_status, fulfillment_status, tracking_code, tracking_carrier, created_at, paid_at, mercado_pago_payment_id, payment_card",
+        )
         .eq("id", id)
         .eq("customer_id", user.id)
         .maybeSingle();
@@ -105,10 +107,15 @@ function CustomerOrderDetail() {
         { data: historyData, error: historyError },
         settings,
       ] = await Promise.all([
-        (supabase as any).from("order_items").select("*").eq("order_id", id),
+        (supabase as any)
+          .from("order_items")
+          .select(
+            "id, product_id, variant_id, product_name, variant_name, variant_options, sku, product_image, quantity, unit_price, original_price, line_total, total_price",
+          )
+          .eq("order_id", id),
         (supabase as any)
           .from("order_status_history")
-          .select("*")
+          .select("id, event_type, status, description, created_at")
           .eq("order_id", id)
           .order("created_at", { ascending: true }),
         getStoreSettings(),

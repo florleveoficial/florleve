@@ -3,7 +3,8 @@ import { useCallback, useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useStore } from "@florleve/shared/lib/store";
 import { supabase } from "@florleve/shared/integrations/supabase/client";
-import { getPublicProducts } from "@florleve/shared/lib/catalog-db";
+import { getProductsBySlugs } from "@florleve/shared/lib/catalog-db";
+import type { Product } from "@florleve/shared/lib/catalog";
 import {
   fetchCep,
   isValidCep,
@@ -78,14 +79,31 @@ export const Route = createFileRoute("/checkout")({
     ],
   }),
   loader: async () => {
-    const [products, storeReviews, orderBumps] = await Promise.all([
-      getPublicProducts(),
+    const [storeReviews, orderBumps] = await Promise.all([
       getPublishedStoreReviews(),
       getAllActiveOrderBumps().catch((err) => {
         console.error("[Checkout loader] getAllActiveOrderBumps failed:", err);
         return [] as OrderBump[];
       }),
     ]);
+
+    // Busca somente os produtos do carrinho + produtos das ofertas (order
+    // bumps). Antes: catálogo inteiro (getPublicProducts) em toda visita.
+    let cartSlugs: string[] = [];
+    try {
+      const raw = typeof window !== "undefined" ? localStorage.getItem("florleve.cart") : null;
+      if (raw) {
+        const cart = JSON.parse(raw) as Array<{ slug: string }>;
+        cartSlugs = [...new Set(cart.map((l) => l.slug).filter(Boolean))];
+      }
+    } catch {
+      cartSlugs = [];
+    }
+    const bumpSlugs = orderBumps
+      .map((bump) => bump.product?.slug)
+      .filter((slug): slug is string => Boolean(slug));
+    const slugs = [...new Set([...cartSlugs, ...bumpSlugs])];
+    const products = slugs.length > 0 ? await getProductsBySlugs(slugs) : [];
 
     return { products, storeReviews, orderBumps };
   },
@@ -215,6 +233,13 @@ function CheckoutPage() {
   );
   const [mercadoPagoReady, setMercadoPagoReady] = useState(false);
   const [mercadoPagoInitError, setMercadoPagoInitError] = useState(false);
+  // Produtos adicionados ao carrinho após o loader (ex.: outra aba): busca
+  // complementar somente dos slugs ausentes, preservando a resolução anterior.
+  const [extraProducts, setExtraProducts] = useState<Product[]>([]);
+  const allProducts = useMemo(
+    () => [...loader.products, ...extraProducts.filter((p) => !loader.products.some((l) => l.slug === p.slug))],
+    [loader.products, extraProducts],
+  );
   const [cardReady, setCardReady] = useState(false);
   const [brickMountKey, setBrickMountKey] = useState(0);
   const handleCardReady = useCallback(() => {
@@ -268,14 +293,27 @@ function CheckoutPage() {
   const items: ResolvedItem[] = useMemo(() => {
     return cart
       .map((line) => {
-        const product = loader.products.find((p) => p.slug === line.slug);
+        const product = allProducts.find((p) => p.slug === line.slug);
         return product ? { line, product } : null;
       })
       .filter(
         (v): v is { line: ResolvedItem["line"]; product: ResolvedItem["product"] } => v !== null,
       )
       .map(({ line, product }) => ({ line, product, variant: resolveVariant(product, line) }));
-  }, [cart, loader.products]);
+  }, [cart, allProducts]);
+
+  useEffect(() => {
+    const known = new Set(allProducts.map((p) => p.slug));
+    const missing = [...new Set(cart.map((line) => line.slug).filter((s) => !known.has(s)))];
+    if (!missing.length) return;
+    let cancelled = false;
+    void getProductsBySlugs(missing).then((fetched) => {
+      if (!cancelled && fetched.length) setExtraProducts((prev) => [...prev, ...fetched.filter((p) => !prev.some((e) => e.slug === p.slug))]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [cart, allProducts]);
 
   const summary = useMemo(
     () =>

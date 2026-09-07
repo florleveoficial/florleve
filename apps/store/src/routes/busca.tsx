@@ -14,6 +14,8 @@ const searchSchema = z.object({
 export const Route = createFileRoute("/busca")({
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => ({ q: search.q ?? "", page: search.page }),
+  // Busca pública: cache curto (2 min) por (q, page).
+  staleTime: 2 * 60 * 1000,
   loader: async ({ deps }) => {
     if (!deps.q) return { products: [], count: 0, q: "", page: 1 };
     const result = await searchCatalogProductsPaginated(deps.q, deps.page, PAGE_SIZE);

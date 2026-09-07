@@ -20,6 +20,8 @@ const categorySearchSchema = z.object({
 export const Route = createFileRoute("/categoria/$slug")({
   validateSearch: categorySearchSchema,
   loaderDeps: ({ search }) => ({ page: search.page }),
+  // Vitrine pública: cache de 5 min por (slug, page).
+  staleTime: 5 * 60 * 1000,
   loader: async ({ params, deps }) => {
     const categories = await getPublicCategories();
     let category = categories.find((item) => item.slug === params.slug);

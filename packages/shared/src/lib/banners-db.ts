@@ -5,10 +5,11 @@ import { assertPersistableImageUrl, logUnknownError } from "./utils";
 type LoosableResult = {
   data: unknown;
   error: unknown;
+  count?: number | null;
 };
 
 type LooseBuilder = PromiseLike<LoosableResult> & {
-  select: (columns?: string) => LooseBuilder;
+  select: (columns?: string, opts?: { count?: string; head?: boolean }) => LooseBuilder;
   eq: (column: string, value: unknown) => LooseBuilder;
   order: (column: string, options?: { ascending?: boolean }) => LooseBuilder;
   limit: (count: number) => LooseBuilder;
@@ -217,11 +218,11 @@ async function normalizeBannersOrder(): Promise<void> {
 
 export async function getBannersCount(activeOnly = false): Promise<number> {
   try {
-    const builder = db.from("banners").select("id");
-    if (activeOnly) builder.eq("active", true);
+    let builder = db.from("banners").select("id", { count: "exact", head: true });
+    if (activeOnly) builder = builder.eq("active", true);
     const result = await builder;
     if (result.error) return 0;
-    return asArray<{ id: string }>(result.data).length;
+    return typeof result.count === "number" ? result.count : 0;
   } catch (error) {
     logUnknownError("banners-count", error);
     return 0;

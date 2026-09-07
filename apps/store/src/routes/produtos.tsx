@@ -23,6 +23,8 @@ const productsSearchSchema = z.object({
 export const Route = createFileRoute("/produtos")({
   validateSearch: productsSearchSchema,
   loaderDeps: ({ search }) => ({ page: search.page, category: search.category }),
+  // Catálogo público paginado: cache de 5 min por (page, category).
+  staleTime: 5 * 60 * 1000,
     loader: async ({ deps }) => {
     const [categories, result] = await Promise.all([
       getPublicCategories(),

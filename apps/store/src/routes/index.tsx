@@ -11,25 +11,45 @@ import {
   getNovelties,
   getOffers,
   getPublicCategories,
-  getPublicProducts,
+  getPublicProductsCount,
 } from "@florleve/shared/lib/catalog-db";
 import { getPublishedBanners } from "@florleve/shared/lib/banners-db";
 import { getPublishedStoreReviews } from "@florleve/shared/lib/store-reviews-db";
 
 export const Route = createFileRoute("/")({
+  // Vitrine pública: reaproveita o loader por 5 min entre navegações
+  // (menos egress; catálogo/página estática mudam pouco).
+  staleTime: 5 * 60 * 1000,
   loader: async () => {
-    const [bestSellers, categories, products, featured, banners, offers, storeReviews, novelties] =
-      await Promise.all([
-        getBestSellers(8),
-        getPublicCategories(),
-        getPublicProducts(),
-        getFeaturedProducts(8),
-        getPublishedBanners(1),
-        getOffers(4),
-        getPublishedStoreReviews(4),
-        getNovelties(4),
-      ]);
-    return { bestSellers, categories, products, featured, banners, offers, storeReviews, novelties };
+    const [
+      bestSellers,
+      categories,
+      productsCount,
+      featured,
+      banners,
+      offers,
+      storeReviews,
+      novelties,
+    ] = await Promise.all([
+      getBestSellers(8),
+      getPublicCategories(),
+      getPublicProductsCount(),
+      getFeaturedProducts(8),
+      getPublishedBanners(1),
+      getOffers(4),
+      getPublishedStoreReviews(4),
+      getNovelties(4),
+    ]);
+    return {
+      bestSellers,
+      categories,
+      productsCount,
+      featured,
+      banners,
+      offers,
+      storeReviews,
+      novelties,
+    };
   },
   head: () => ({
     meta: [
@@ -57,8 +77,16 @@ const perks = [
 ];
 
 function Home() {
-  const { bestSellers, categories, products, featured, banners, offers, storeReviews, novelties } =
-    Route.useLoaderData();
+  const {
+    bestSellers,
+    categories,
+    productsCount,
+    featured,
+    banners,
+    offers,
+    storeReviews,
+    novelties,
+  } = Route.useLoaderData();
   const heroBanner = banners[0];
   const heroDesktopImage = heroBanner?.desktopImage || "/banner-01-home.png";
   const heroMobileImage = heroBanner?.mobileImage || heroDesktopImage;
@@ -156,7 +184,7 @@ function Home() {
                   Produtos
                 </dt>
                 <dd className="mt-2 text-2xl font-semibold leading-none text-[#28232E] sm:text-3xl">
-                  {products.length}
+                  {productsCount}
                 </dd>
               </div>
             </dl>

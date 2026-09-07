@@ -63,12 +63,13 @@ export async function createChatConversation(name: string, phone: string, messag
   return data as ChatConversation;
 }
 
-export async function getChatMessages(conversationId: string) {
+export async function getChatMessages(conversationId: string, limit = 200) {
   const { data, error } = await db
     .from("chat_messages")
     .select("id, conversation_id, sender_type, sender_id, message, created_at, read_at")
     .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .limit(limit);
   if (error) throw error;
   return (data ?? []) as ChatMessage[];
 }
@@ -88,22 +89,24 @@ export async function getChatAvailability() {
   return Boolean(data);
 }
 
-export async function getChatConversations() {
+export async function getChatConversations(limit = 200) {
   const { data, error } = await db
     .from("chat_conversations")
     .select(
       "id, customer_user_id, customer_name, customer_phone, status, assigned_agent_id, created_at, updated_at, last_message_at",
     )
-    .order("last_message_at", { ascending: false });
+    .order("last_message_at", { ascending: false })
+    .limit(limit);
   if (error) throw error;
   return (data ?? []) as ChatConversation[];
 }
 
-export async function getChatAgents() {
+export async function getChatAgents(limit = 100) {
   const { data, error } = await db
     .from("chat_agents")
     .select("id, user_id, email, display_name, approval_status, is_online, created_at, updated_at")
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .limit(limit);
   if (error) throw error;
   return (data ?? []) as ChatAgent[];
 }

@@ -150,10 +150,14 @@ function OrdersPage() {
       setTotalCount(count ?? 0);
 
       // Metrics use only scalar order fields and remain independent of page size.
+      // Limitado a 2000 linhas como teto de segurança (agregação server-side via
+      // RPC seria a próxima etapa — ver relatório). Sem limit, o dashboard
+      // baixava a tabela filtrada inteira a cada 15s.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let metricsQuery = (supabase as any)
         .from("orders")
-        .select("payment_status, fulfillment_status, total");
+        .select("payment_status, fulfillment_status, total")
+        .limit(2000);
       metricsQuery = applyDateFilter(metricsQuery, range);
       const { data: metricRows, error: metricError } = await metricsQuery;
       if (metricError) throw metricError;
@@ -188,9 +192,11 @@ function OrdersPage() {
 
     function startPolling() {
       if (refresh) return;
+      // Polling reduzido de 15s para 60s (a lista recarrega em qualquer
+      // filtro/página/ação; realtime não cobre esta tabela).
       refresh = window.setInterval(() => {
         if (!document.hidden) void load();
-      }, 15000);
+      }, 60000);
     }
 
     function onVisibilityChange() {
@@ -1086,11 +1092,13 @@ async function getSearchOrderIds(search: string): Promise<string[] | null> {
       .select("id")
       .or(
         `order_number.ilike.%${value}%,full_name.ilike.%${value}%,email.ilike.%${value}%,phone.ilike.%${value}%,tracking_code.ilike.%${value}%`,
-      ),
+      )
+      .limit(200),
     client
       .from("order_items")
       .select("order_id")
-      .or(`product_name.ilike.%${value}%,sku.ilike.%${value}%`),
+      .or(`product_name.ilike.%${value}%,sku.ilike.%${value}%`)
+      .limit(200),
   ]);
   if (orders.error) throw orders.error;
   if (items.error) throw items.error;

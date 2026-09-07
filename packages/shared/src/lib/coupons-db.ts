@@ -138,7 +138,9 @@ const db = supabase as any;
 export async function getAdminCoupons(): Promise<Coupon[]> {
   const { data, error } = await db
     .from("coupons")
-    .select("*")
+    .select(
+      "id, code, type, value, min_purchase, max_discount, starts_at, expires_at, usage_limit_total, usage_limit_per_customer, active, usage_count, created_at, updated_at",
+    )
     .order("created_at", { ascending: false });
   if (error) throw error;
   return (data ?? []) as Coupon[];
