@@ -7,7 +7,7 @@ import { Input } from "@florleve/shared/components/ui/input";
 import { Label } from "@florleve/shared/components/ui/label";
 import { Textarea } from "@florleve/shared/components/ui/textarea";
 import { supabase } from "@florleve/shared/integrations/supabase/client";
-import { deleteReviewImages, updateAdminReview, type AdminReview } from "@/lib/reviews-db";
+import { deleteReviewImages, updateAdminReview, type AdminReview, type AdminReviewChanges } from "@/lib/reviews-db";
 import { importedFromLabel } from "@/lib/review-import";
 import { getErrorMessage, logUnknownError } from "@florleve/shared/lib/utils";
 import { cn } from "@florleve/shared/lib/utils";
@@ -38,6 +38,7 @@ export function EditReviewModal({
   const [comment, setComment] = useState("");
   const [status, setStatus] = useState<"pending" | "approved" | "rejected">("pending");
   const [sourceDate, setSourceDate] = useState("");
+  const [createdDate, setCreatedDate] = useState("");
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
   const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -52,6 +53,7 @@ export function EditReviewModal({
         review.status === "approved" || review.status === "rejected" ? review.status : "pending",
       );
       setSourceDate(review.isImported ? formatDateInput(review.sourceCreatedAt ?? null) : "");
+      setCreatedDate(!review.isImported ? formatDateInput(review.createdAt) : "");
       setPhotos(review.photos.map((url, index) => ({ key: `stored-${index}`, url, stored: true })));
       setSaving(false);
     }
@@ -132,24 +134,21 @@ export function EditReviewModal({
       const removed = review.photos.filter((url) => !kept.has(url));
       if (removed.length) await deleteReviewImages(removed);
 
-      await updateAdminReview(
-        review.id,
-        {
-          customer_name: customerName.trim(),
-          rating,
-          comment: comment.trim(),
-          photos: finalUrls,
-          status,
-          ...(isImported
-            ? {
-                source_created_at: sourceDate
-                  ? new Date(`${sourceDate}T12:00:00`).toISOString()
-                  : null,
-              }
-            : {}),
-        },
-        review.productId,
-      );
+      const changes: AdminReviewChanges = {
+        customer_name: customerName.trim(),
+        rating,
+        comment: comment.trim(),
+        photos: finalUrls,
+        status,
+      };
+      if (isImported) {
+        changes.source_created_at = sourceDate
+          ? new Date(`${sourceDate}T12:00:00`).toISOString()
+          : null;
+      } else if (createdDate) {
+        changes.created_at = new Date(`${createdDate}T12:00:00`).toISOString();
+      }
+      await updateAdminReview(review.id, changes, review.productId);
       onSaved({
         ...review,
         customerName: customerName.trim(),
@@ -158,7 +157,13 @@ export function EditReviewModal({
         photos: finalUrls,
         status,
         active: status === "approved",
-        ...(isImported ? { sourceCreatedAt: sourceDate || null } : {}),
+        ...(isImported
+          ? { sourceCreatedAt: sourceDate || null }
+          : {
+              createdAt: createdDate
+                ? new Date(`${createdDate}T12:00:00`).toISOString()
+                : review.createdAt,
+            }),
       } as AdminReview);
       toast.success("Avaliação atualizada com sucesso.");
       onOpenChange(false);
@@ -283,18 +288,23 @@ export function EditReviewModal({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <Label>{isImported ? "Data da origem" : "Data"}</Label>
+              <Label htmlFor="edit-date">{isImported ? "Data da origem" : "Data"}</Label>
               {isImported ? (
                 <Input
+                  id="edit-date"
                   type="date"
                   value={sourceDate}
                   onChange={(e) => setSourceDate(e.target.value)}
                   className="mt-2"
                 />
               ) : (
-                <p className="mt-2 rounded-full bg-[#F7F4FA] px-4 py-2.5 text-sm text-[#4B4656]">
-                  {new Date(review.createdAt).toLocaleDateString("pt-BR")}
-                </p>
+                <Input
+                  id="edit-date"
+                  type="date"
+                  value={createdDate}
+                  onChange={(e) => setCreatedDate(e.target.value)}
+                  className="mt-2"
+                />
               )}
             </div>
             <div>

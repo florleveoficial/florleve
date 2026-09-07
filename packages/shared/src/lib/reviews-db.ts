@@ -362,11 +362,12 @@ export type AdminReviewChanges = {
   photos?: string[];
   status?: "pending" | "approved" | "rejected";
   source_created_at?: string | null;
+  created_at?: string | null;
 };
 
 // Atualização administrativa com allowlist explícita. Qualquer campo fora da
 // lista (id, product_id, source, source_review_id, source_product_id,
-// is_imported, verified, created_at, dedup_hash...) é ignorado e nunca chega
+// is_imported, verified, dedup_hash...) é ignorado e nunca chega
 // ao banco — review importada jamais vira review real por edição.
 export async function updateAdminReview(
   reviewId: string,
@@ -381,6 +382,7 @@ export async function updateAdminReview(
     status?: string;
     active?: boolean;
     source_created_at?: string | null;
+    created_at?: string;
   };
   const patch: ReviewPatch = {};
   if (typeof changes.customer_name === "string" && changes.customer_name.trim()) {
@@ -414,6 +416,17 @@ export async function updateAdminReview(
       if (!Number.isFinite(time)) throw new Error("Data inválida.");
       patch.source_created_at = new Date(time).toISOString();
     }
+  }
+  // created_at (data exibida de avaliações de clientes) é NOT NULL no banco:
+  // string vazia/nula significa "não alterar".
+  if (
+    changes.created_at !== undefined &&
+    changes.created_at !== null &&
+    changes.created_at !== ""
+  ) {
+    const time = new Date(changes.created_at).getTime();
+    if (!Number.isFinite(time)) throw new Error("Data inválida.");
+    patch.created_at = new Date(time).toISOString();
   }
   if (!Object.keys(patch).length) throw new Error("Nenhuma alteração válida para salvar.");
   const result = await db.from("reviews").update(patch).eq("id", reviewId);
