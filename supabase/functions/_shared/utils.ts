@@ -3,6 +3,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 const ALLOWED_ORIGINS = [
   "https://www.florleve.com.br",
   "https://florleve.com.br",
+  "https://admin.florleve.com.br",
+  // Somente desenvolvimento local:
   "http://localhost:3000",
   "http://localhost:8080",
 ];

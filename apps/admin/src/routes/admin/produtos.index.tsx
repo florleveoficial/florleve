@@ -1,0 +1,345 @@
+import { useMemo, useState } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { AdminLayout, PageHeader, StatusBadge } from "@/components/admin/AdminLayout";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@florleve/shared/components/ui/alert-dialog";
+import { Input } from "@florleve/shared/components/ui/input";
+import { deleteProduct, getAdminProducts, resolveProductImageUrl } from "@florleve/shared/lib/catalog-db";
+import { clearNewProductDraft } from "@/lib/product-draft";
+import { formatCurrency, getErrorMessage, logUnknownError } from "@florleve/shared/lib/utils";
+
+function newFreshId(): string {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `new-${Date.now()}`;
+}
+
+export const Route = createFileRoute("/admin/produtos/")({
+  ssr: false,
+  loader: async () => {
+    const rows = await getAdminProducts();
+    return rows;
+  },
+  head: () => ({
+    meta: [
+      { title: "Produtos — Flor Leve Admin" },
+      { name: "description", content: "Gerencie os produtos da Flor Leve." },
+    ],
+  }),
+  component: AdminProductsPage,
+});
+
+function AdminProductsPage() {
+  const data = Route.useLoaderData();
+  const navigate = useNavigate();
+  const [rows, setRows] = useState(data);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("Todos");
+  const [productToDelete, setProductToDelete] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleNewProduct = () => {
+    clearNewProductDraft();
+    void navigate({
+      to: "/admin/produtos/novo",
+      search: { fresh: newFreshId() },
+    });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!productToDelete || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteProduct(productToDelete.id);
+      setRows((current) => current.filter((product) => product.id !== productToDelete.id));
+      toast.success("Produto excluído com sucesso.");
+      setProductToDelete(null);
+    } catch (error) {
+      logUnknownError("delete-product-confirm", error);
+      toast.error(`Não foi possível excluir o produto: ${getErrorMessage(error)}`);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const formatLastChange = (product: (typeof rows)[number]) => {
+    const timestamp = product.updated_at ?? product.created_at;
+    if (!timestamp) return "—";
+    const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return "—";
+    const formatter = new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    return (
+      <span title={`Última alteração: ${formatter.format(date)}`}>
+        {formatter.format(date).replace(",", "")}
+      </span>
+    );
+  };
+
+  const filteredProducts = useMemo(() => {
+    const term = search.toLowerCase();
+    return rows.filter((product) => {
+      const name = String(product.name ?? "").toLowerCase();
+      const sku = String(product.sku ?? "").toLowerCase();
+      const category = String(product.categories?.name ?? "").toLowerCase();
+      const status =
+        product.status === "active"
+          ? "Ativo"
+          : product.status === "draft"
+            ? "Rascunho"
+            : product.status === "inactive"
+              ? "Inativo"
+              : "Esgotado";
+      const matchesTerm = name.includes(term) || sku.includes(term) || category.includes(term);
+      const matchesStatus = statusFilter === "Todos" || status === statusFilter;
+      return matchesTerm && matchesStatus;
+    });
+  }, [rows, search, statusFilter]);
+
+  return (
+    <AdminLayout>
+      <PageHeader
+        title="Produtos"
+        description="Gerencie todos os produtos da Flor Leve."
+        action={
+          <button
+            type="button"
+            onClick={handleNewProduct}
+            className="inline-flex items-center gap-2 rounded-full bg-[#6D28D9] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#5B21B6]"
+          >
+            <Plus className="size-4" />
+            Novo produto
+          </button>
+        }
+      />
+
+      <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+          <div className="relative w-full max-w-md">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7D728A]" />
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Buscar produto por nome ou SKU..."
+              className="rounded-full border-[#E9E1F1] pl-10"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {["Todos", "Ativo", "Rascunho", "Inativo", "Esgotado"].map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => setStatusFilter(option)}
+                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                  statusFilter === option
+                    ? "border-[#C4B5FD] bg-[#F3E8FF] text-[#6D28D9]"
+                    : "border-[#E9E1F1] bg-white text-[#4B4656]"
+                }`}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Desktop table */}
+        <div className="mt-6 hidden overflow-x-auto lg:block">
+          <table className="min-w-full text-left text-sm">
+            <thead className="bg-[#F9F6FB] text-[#5D5868]">
+              <tr>
+                {[
+                  "Produto",
+                  "SKU",
+                  "Categoria",
+                  "Preço",
+                  "Estoque",
+                  "Status",
+                  "Última alteração",
+                  "Ações",
+                ].map((header) => (
+                  <th key={header} className="px-4 py-3 font-medium">
+                    {header}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredProducts.map((product) => (
+                <tr key={product.id} className="border-t border-[#F0EAF7] hover:bg-[#FAF8FC]">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={
+                          resolveProductImageUrl(product.product_images?.[0]?.storage_path) ||
+                          "/banner-01-home.png"
+                        }
+                        alt={product.name}
+                        loading="lazy"
+                        decoding="async"
+                        className="size-11 rounded-xl bg-white object-contain"
+                      />
+                      <div>
+                        <p className="font-medium text-[#1D1921]">{product.name}</p>
+                        <p className="text-xs text-[#6D7280]">{product.slug}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-[#4B4656]">{product.sku ?? "—"}</td>
+                  <td className="px-4 py-3 text-[#4B4656]">
+                    {product.categories?.name ?? "Sem categoria"}
+                  </td>
+                  <td className="px-4 py-3 font-medium text-[#1D1921]">
+                    {formatCurrency(Number(product.price ?? 0))}
+                  </td>
+                  <td className="px-4 py-3 text-[#4B4656]">{product.stock ?? 0}</td>
+                  <td className="px-4 py-3">
+                    <StatusBadge
+                      status={
+                        product.status === "active"
+                          ? "Ativo"
+                          : product.status === "draft"
+                            ? "Rascunho"
+                            : product.status === "inactive"
+                              ? "Inativo"
+                              : "Esgotado"
+                      }
+                    />
+                  </td>
+                  <td className="px-4 py-3 text-[#4B4656]">{formatLastChange(product)}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <Link
+                        to="/admin/produtos/$id"
+                        params={{ id: product.id }}
+                        className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB]"
+                      >
+                        <Pencil className="size-4" />
+                      </Link>
+                      <button
+                        type="button"
+                        className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB] hover:text-red-600"
+                        onClick={() => setProductToDelete({ id: product.id, name: product.name })}
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile cards */}
+        <div className="mt-6 grid gap-3 lg:hidden">
+          {filteredProducts.map((product) => (
+            <div key={product.id} className="rounded-xl border border-[#E9E1F1] bg-white p-4">
+              <div className="flex items-start gap-3">
+                <img
+                  src={
+                    resolveProductImageUrl(product.product_images?.[0]?.storage_path) ||
+                    "/banner-01-home.png"
+                  }
+                  alt={product.name}
+                  loading="lazy"
+                  decoding="async"
+                  className="size-12 shrink-0 rounded-xl bg-white object-contain"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium text-[#1D1921]">{product.name}</p>
+                  <p className="text-xs text-[#6D7280]">
+                    {product.sku ?? "—"}
+                    {product.categories?.name ? ` · ${product.categories.name}` : ""}
+                  </p>
+                </div>
+                <StatusBadge
+                  status={
+                    product.status === "active"
+                      ? "Ativo"
+                      : product.status === "draft"
+                        ? "Rascunho"
+                        : product.status === "inactive"
+                          ? "Inativo"
+                          : "Esgotado"
+                  }
+                />
+              </div>
+              <div className="mt-3 flex items-center justify-between text-sm">
+                <span className="font-semibold text-[#1D1921]">
+                  {formatCurrency(Number(product.price ?? 0))}
+                </span>
+                <span className="text-xs text-[#4B4656]">Estoque: {product.stock ?? 0}</span>
+              </div>
+              <div className="mt-2 text-xs text-[#4B4656]">{formatLastChange(product)}</div>
+              <div className="mt-3 flex justify-end gap-2 border-t border-[#F0EAF7] pt-3">
+                <Link
+                  to="/admin/produtos/$id"
+                  params={{ id: product.id }}
+                  className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB]"
+                >
+                  <Pencil className="size-4" />
+                </Link>
+                <button
+                  type="button"
+                  className="rounded-lg border border-[#E9E1F1] p-2 text-[#4B4656] hover:bg-[#F7F3FB] hover:text-red-600"
+                  onClick={() => setProductToDelete({ id: product.id, name: product.name })}
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <AlertDialog
+        open={productToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) setProductToDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir produto?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja excluir &ldquo;{productToDelete?.name}&rdquo;? Essa ação não
+              poderá ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 text-white hover:bg-red-700"
+              disabled={isDeleting || !productToDelete}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleConfirmDelete();
+              }}
+            >
+              {isDeleting ? "Excluindo..." : "Excluir produto"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </AdminLayout>
+  );
+}
