@@ -1,7 +1,8 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useStore } from "@florleve/shared/lib/store";
+import { useAuth } from "@florleve/shared/lib/auth";
 import { supabase } from "@florleve/shared/integrations/supabase/client";
 import { getProductsBySlugs } from "@florleve/shared/lib/catalog-db";
 import type { Product } from "@florleve/shared/lib/catalog";
@@ -65,12 +66,6 @@ let initializedMercadoPagoPublicKey: string | null = null;
 
 export const Route = createFileRoute("/checkout")({
   ssr: false,
-  beforeLoad: async () => {
-    const { data } = await supabase.auth.getSession();
-    if (!data.session) {
-      throw redirect({ to: "/conta", search: { redirect: "/checkout" } });
-    }
-  },
   head: () => ({
     meta: [
       { title: "Checkout — Flor Leve" },
@@ -79,6 +74,10 @@ export const Route = createFileRoute("/checkout")({
     ],
   }),
   loader: async () => {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) {
+      return { products: [] as Product[], storeReviews: [], orderBumps: [] as OrderBump[] };
+    }
     const [storeReviews, orderBumps] = await Promise.all([
       getPublishedStoreReviews(),
       getAllActiveOrderBumps().catch((err) => {
@@ -107,8 +106,15 @@ export const Route = createFileRoute("/checkout")({
 
     return { products, storeReviews, orderBumps };
   },
-  component: CheckoutPage,
+  component: CheckoutRoute,
 });
+
+function CheckoutRoute() {
+  const { user, loading } = useAuth();
+  if (loading) return <p role="status" className="p-6 text-center">Carregando...</p>;
+  if (!user) return <Navigate to="/conta" search={{ redirect: "/checkout" }} replace />;
+  return <CheckoutPage />;
+}
 
 // Brazilian states (UFs)
 export const BRAZILIAN_STATES = [
@@ -1459,7 +1465,6 @@ function CheckoutPage() {
 // (linhas do carrinho), mesma elegibilidade e o MESMO box do Preview do
 // Admin. Preço final sempre recalculado no backend — o frontend só envia o id.
 /* ------------------------------ Etapa título ------------------------------ */
-
 
 
 

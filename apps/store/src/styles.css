@@ -1,5 +1,6 @@
 @import "tailwindcss" source(none);
 @source "../src";
+@source "../../../packages/shared/src";
 @import "tw-animate-css";
 
 @keyframes step-complete {
