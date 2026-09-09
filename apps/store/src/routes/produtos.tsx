@@ -10,7 +10,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@florleve/shared/components/ui/select";
-import { getPublicCategories, getPublicProductsPaginated } from "@florleve/shared/lib/catalog-db";
+import {
+  getCategories,
+  getProductsByCategory,
+  getProductsPaginated,
+} from "@/lib/repositories";
 import { cn } from "@florleve/shared/lib/utils";
 
 const PAGE_SIZE = 24;
@@ -25,14 +29,12 @@ export const Route = createFileRoute("/produtos")({
   loaderDeps: ({ search }) => ({ page: search.page, category: search.category }),
   // Catálogo público paginado: cache de 5 min por (page, category).
   staleTime: 5 * 60 * 1000,
-    loader: async ({ deps }) => {
+    loader: async ({ deps, context }) => {
     const [categories, result] = await Promise.all([
-      getPublicCategories(),
+      getCategories(context.categoryScope),
       deps.category && deps.category !== "todos"
-        ? import("@florleve/shared/lib/catalog-db").then((m) =>
-            m.getProductsByCategorySlugPaginated(deps.category!, deps.page, PAGE_SIZE),
-          )
-        : getPublicProductsPaginated(deps.page, PAGE_SIZE),
+        ? getProductsByCategory(deps.category!, deps.page, PAGE_SIZE, context.categoryScope)
+        : getProductsPaginated(deps.page, PAGE_SIZE, context.categoryScope),
     ]);
     return { categories, ...result, page: deps.page, category: deps.category ?? "todos" };
   },

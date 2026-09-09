@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { ProductCard } from "@/components/ProductCard";
 import { Button } from "@florleve/shared/components/ui/button";
-import { searchCatalogProductsPaginated } from "@florleve/shared/lib/catalog-db";
+import { searchProducts } from "@/lib/repositories";
 
 const PAGE_SIZE = 24;
 
@@ -16,9 +16,9 @@ export const Route = createFileRoute("/busca")({
   loaderDeps: ({ search }) => ({ q: search.q ?? "", page: search.page }),
   // Busca pública: cache curto (2 min) por (q, page).
   staleTime: 2 * 60 * 1000,
-  loader: async ({ deps }) => {
+  loader: async ({ deps, context }) => {
     if (!deps.q) return { products: [], count: 0, q: "", page: 1 };
-    const result = await searchCatalogProductsPaginated(deps.q, deps.page, PAGE_SIZE);
+    const result = await searchProducts(deps.q, deps.page, PAGE_SIZE, context.categoryScope);
     return { ...result, q: deps.q, page: deps.page };
   },
   head: () => ({

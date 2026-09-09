@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Camera, CheckCircle2, ChevronDown, Star, ThumbsUp, X } from "lucide-react";
 import {
-  getProductReviews,
   submitProductReview,
   type ProductReview,
   type ReviewSort,
 } from "@/lib/product-reviews";
+import { getReviews } from "@/lib/repositories";
 import { cn } from "@florleve/shared/lib/utils";
 
 function Stars({
@@ -43,24 +43,29 @@ export function ProductReviewsSection({
   const [sort, setSort] = useState<ReviewSort>("recent");
   const [showForm, setShowForm] = useState(false);
   const [lightbox, setLightbox] = useState<string | null>(null);
-  const [visibleCount, setVisibleCount] = useState(5);
+  const [visibleCount, setVisibleCount] = useState(10);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (sort === "recent") return;
     setLoading(true);
-    void getProductReviews(productId, sort)
+    void getReviews(productId, sort)
       .then(setReviews)
       .finally(() => setLoading(false));
   }, [productId, sort]);
 
-  const distribution = [5, 4, 3, 2, 1].map((rating) => ({
-    rating,
-    count: reviews.filter((review) => review.rating === rating).length,
-  }));
-  const average = reviews.length
-    ? reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length
-    : 0;
+  const distribution = useMemo(
+    () =>
+      [5, 4, 3, 2, 1].map((rating) => ({
+        rating,
+        count: reviews.filter((review) => review.rating === rating).length,
+      })),
+    [reviews],
+  );
+  const average = useMemo(
+    () => (reviews.length ? reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length : 0),
+    [reviews],
+  );
 
   return (
     <section
@@ -122,7 +127,7 @@ export function ProductReviewsSection({
               value={sort}
               onChange={(event) => {
                 setSort(event.target.value as ReviewSort);
-                setVisibleCount(5);
+                setVisibleCount(10);
               }}
               className="absolute h-px w-px overflow-hidden opacity-0"
               aria-label="Ordenar avaliações"

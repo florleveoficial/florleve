@@ -11,8 +11,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Logo } from "@florleve/shared/components/Logo";
-import type { Category } from "@florleve/shared/lib/catalog";
-import { getPublicCategories } from "@florleve/shared/lib/catalog-db";
+import { useLoaderData } from "@tanstack/react-router";
 import {
   getSocialUrl,
   getStoreSettings,
@@ -24,7 +23,7 @@ type FooterSectionId = "categories" | "institutional" | "account" | "help";
 
 export function Footer() {
   const [settings, setSettings] = useState<StoreSettings | null>(null);
-  const [dbCategories, setDbCategories] = useState<Category[]>([]);
+  const { categories: dbCategories } = useLoaderData({ from: "__root__" });
   const [openSection, setOpenSection] = useState<FooterSectionId | null>(null);
   const [isDesktop, setIsDesktop] = useState(false);
 
@@ -34,11 +33,6 @@ export function Footer() {
       .catch(() => setSettings(null));
   }, []);
 
-  useEffect(() => {
-    getPublicCategories()
-      .then(setDbCategories)
-      .catch(() => setDbCategories([]));
-  }, []);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia("(min-width: 768px)");

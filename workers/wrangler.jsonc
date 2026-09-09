@@ -1,0 +1,64 @@
+{
+  // Flor Leve — API pública/cache (Cloudflare Workers + D1 + R2).
+  // NENHUM secret neste arquivo. Secrets via `wrangler secret put` (ver README).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "florleve-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": true,
+
+  // Observabilidade mínima (sem dados sensíveis nos logs).
+  "observability": {
+    "enabled": true
+  },
+
+  // D1 — somente dados PÚBLICOS da vitrine (nunca Auth/pedidos/pagamentos).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "florleve-public-db",
+      "database_id": "869d90e2-e583-4b79-8519-6339bcb4e258"
+    }
+  ],
+
+  // R2 — bucket único com prefixos (products/, reviews/, banners/,
+  // categories/, videos/, uploads/). Um bucket = menos configuração e
+  // custo; separação lógica por prefixo é suficiente aqui.
+  "r2_buckets": [
+    {
+      "binding": "PUBLIC_BUCKET",
+      "bucket_name": "florleve-public"
+    }
+  ],
+
+  // Cache CDN (Cache API) ligado por padrão nas rotas GET públicas.
+  // ENVIRONMENT controla o CORS: "dev" libera localhost; "production"
+  // permite SOMENTE os domínios da loja. Deploy de produção usa
+  // `wrangler deploy --env production` (nada de localhost liberado lá).
+  // Variáveis NÃO secretas podem ir em [vars] quando necessário.
+  "vars": {
+    "ENVIRONMENT": "dev"
+  },
+  "env": {
+    "production": {
+      "vars": {
+        "ENVIRONMENT": "production"
+      },
+      // ATENÇÃO: bindings NÃO são herdados pelo env — repetidos aqui
+      // de propósito (sem isso o deploy production fica sem D1/R2).
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "florleve-public-db",
+          "database_id": "869d90e2-e583-4b79-8519-6339bcb4e258"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "PUBLIC_BUCKET",
+          "bucket_name": "florleve-public"
+        }
+      ]
+    }
+  }
+}

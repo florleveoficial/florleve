@@ -484,20 +484,109 @@ export async function getPublicProducts(): Promise<Product[]> {
   }
 }
 
+const PRODUCT_COUNT_CACHE_TTL_MS = 60_000;
+let publicProductsCountCache: { value: number; expiresAt: number } | null = null;
+
 export async function getPublicProductsCount(): Promise<number> {
+  const now = Date.now();
+  const cached = publicProductsCountCache;
+  if (cached && cached.expiresAt > now) {
+    return cached.value;
+  }
+
   try {
     const { count, error } = await supabase
       .from("products")
       .select("id", { count: "exact", head: true })
       .eq("status", "active");
 
+    const nextCount = error ? cached?.value ?? 0 : count ?? 0;
+    publicProductsCountCache = { value: nextCount, expiresAt: Date.now() + PRODUCT_COUNT_CACHE_TTL_MS };
+    return nextCount;
+  } catch {
+    const fallbackCount = cached?.value ?? 0;
+    publicProductsCountCache = { value: fallbackCount, expiresAt: Date.now() + PRODUCT_COUNT_CACHE_TTL_MS };
+    return fallbackCount;
+  }
+}
+
+export async function getBestSellersRows(limit = 8): Promise<ProductRow[]> {
+  try {
+    const { data, error } = await supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS)
+      .eq("status", "active")
+      .eq("is_best_seller", true)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
     if (error) {
-      return 0;
+      return [];
     }
 
-    return count ?? 0;
-  } catch (error) {
-    return 0;
+    return (data ?? []) as ProductRow[];
+  } catch {
+    return [];
+  }
+}
+
+export async function getNoveltiesRows(limit = 4): Promise<ProductRow[]> {
+  try {
+    const { data, error } = await supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS)
+      .eq("status", "active")
+      .eq("is_new", true)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    if (error) {
+      return [];
+    }
+
+    return (data ?? []) as ProductRow[];
+  } catch {
+    return [];
+  }
+}
+
+export async function getOffersRows(limit = 4): Promise<ProductRow[]> {
+  try {
+    const { data, error } = await supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS)
+      .eq("status", "active")
+      .eq("is_offer", true)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    if (error) {
+      return [];
+    }
+
+    return (data ?? []) as ProductRow[];
+  } catch {
+    return [];
+  }
+}
+
+export async function getFeaturedProductsRows(limit = 8): Promise<ProductRow[]> {
+  try {
+    const { data, error } = await supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS)
+      .eq("status", "active")
+      .eq("is_featured", true)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    if (error) {
+      return [];
+    }
+
+    return (data ?? []) as ProductRow[];
+  } catch {
+    return [];
   }
 }
 

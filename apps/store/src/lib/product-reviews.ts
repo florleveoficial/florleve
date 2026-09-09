@@ -57,6 +57,8 @@ export async function getProductReviews(
 ) {
   const order = sort === "highest" ? "rating" : sort === "lowest" ? "rating" : "created_at";
   const ascending = sort === "oldest" || sort === "lowest";
+  // Fonte oficial: public.reviews do projeto principal (fotos, likes,
+  // verified preservados). Sempre filtrado no banco, nunca no React.
   const result = await db
     .from("reviews")
     .select(

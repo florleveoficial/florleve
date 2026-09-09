@@ -6,9 +6,8 @@ import {
   getBestSellers,
   getNovelties,
   getOffers,
-  getProductsByCategorySlugPaginated,
-  getPublicCategories,
 } from "@florleve/shared/lib/catalog-db";
+import { getCategories, getProductsByCategory } from "@/lib/repositories";
 import type { Product } from "@florleve/shared/lib/catalog";
 
 const PAGE_SIZE = 24;
@@ -22,8 +21,8 @@ export const Route = createFileRoute("/categoria/$slug")({
   loaderDeps: ({ search }) => ({ page: search.page }),
   // Vitrine pública: cache de 5 min por (slug, page).
   staleTime: 5 * 60 * 1000,
-  loader: async ({ params, deps }) => {
-    const categories = await getPublicCategories();
+  loader: async ({ params, deps, context }) => {
+    const categories = await getCategories(context.categoryScope);
     let category = categories.find((item) => item.slug === params.slug);
     let items: Product[] = [];
     let count = 0;
@@ -56,7 +55,7 @@ export const Route = createFileRoute("/categoria/$slug")({
       items = await getOffers(4);
       count = items.length;
     } else {
-      const result = await getProductsByCategorySlugPaginated(params.slug, deps.page, PAGE_SIZE);
+      const result = await getProductsByCategory(params.slug, deps.page, PAGE_SIZE, context.categoryScope);
       items = result.products;
       count = result.count;
       if (!category && items.length === 0) throw notFound();

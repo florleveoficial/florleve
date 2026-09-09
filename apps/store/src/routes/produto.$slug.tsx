@@ -28,36 +28,29 @@ import {
   getProductDiscountPercent,
   getTotalPixSavingsValue,
 } from "@/lib/checkout";
+import { resolveProductImageUrl } from "@florleve/shared/lib/catalog-db";
 import {
-  getProductBySlug,
-  getPublicCategories,
-  getRelatedProducts,
-  resolveProductImageUrl,
-} from "@florleve/shared/lib/catalog-db";
+  getCategories,
+  getProductDetail,
+  getRelated,
+  getReviews,
+} from "@/lib/repositories";
 import { supabase } from "@florleve/shared/integrations/supabase/client";
 import { sanitizeRichText } from "@florleve/shared/lib/rich-text";
-import { getProductReviews } from "@/lib/product-reviews";
 import { useStore } from "@florleve/shared/lib/store";
 import { cn } from "@florleve/shared/lib/utils";
 
 export const Route = createFileRoute("/produto/$slug")({
-  loader: async ({ params }) => {
+  loader: async ({ params, context }) => {
     const [product, categories] = await Promise.all([
-      getProductBySlug(params.slug),
-      getPublicCategories(),
+      getProductDetail(params.slug, context.categoryScope),
+      getCategories(context.categoryScope),
     ]);
     if (!product) throw notFound();
 
-    // Fetch category ID for related products query
-    const { data: categoryRow } = await supabase
-      .from("categories")
-      .select("id")
-      .eq("slug", product.category)
-      .maybeSingle();
-
     const [productReviews, related] = await Promise.all([
-      getProductReviews(product.id).catch(() => []),
-      getRelatedProducts(categoryRow?.id ?? "", product.id, 8),
+      getReviews(product.id).catch(() => []),
+      getRelated(product.category, product.id, 8, context.categoryScope),
     ]);
     const productReviewCount = productReviews.length;
     const productReviewAverage = productReviewCount

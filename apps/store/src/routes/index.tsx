@@ -1,3 +1,4 @@
+import { getScopedPublicCategories } from "@/lib/category-scope";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, BoxIcon, ShieldCheck, Sparkles, Star, Truck } from "lucide-react";
 import { CategoriesSection } from "@/components/CategoriesSection";
@@ -10,7 +11,11 @@ import {
   getFeaturedProducts,
   getNovelties,
   getOffers,
-  getPublicCategories,
+  getBestSellersRows,
+  getFeaturedProductsRows,
+  getNoveltiesRows,
+  getOffersRows,
+  getProductsByIds,
   getPublicProductsCount,
 } from "@florleve/shared/lib/catalog-db";
 import { getPublishedBanners } from "@florleve/shared/lib/banners-db";
@@ -20,36 +25,86 @@ export const Route = createFileRoute("/")({
   // Vitrine pública: reaproveita o loader por 5 min entre navegações
   // (menos egress; catálogo/página estática mudam pouco).
   staleTime: 5 * 60 * 1000,
-  loader: async () => {
+  loader: async ({ context }) => {
+    // Load product rows in parallel (no images yet), then fetch images once for unique ids.
     const [
-      bestSellers,
+      bestRows,
       categories,
       productsCount,
-      featured,
+      featuredRows,
       banners,
-      offers,
+      offersRows,
       storeReviews,
-      novelties,
+      noveltiesRows,
     ] = await Promise.all([
-      getBestSellers(8),
-      getPublicCategories(),
+      getBestSellersRows(8),
+      getScopedPublicCategories(context.categoryScope),
       getPublicProductsCount(),
-      getFeaturedProducts(8),
+      getFeaturedProductsRows(8),
       getPublishedBanners(1),
-      getOffers(4),
+      getOffersRows(4),
       getPublishedStoreReviews(4),
-      getNovelties(4),
+      getNoveltiesRows(4),
     ]);
-    return {
-      bestSellers,
-      categories,
-      productsCount,
-      featured,
-      banners,
-      offers,
-      storeReviews,
-      novelties,
-    };
+
+    // Collect all product ids from the four lists and deduplicate while preserving first occurrence order.
+    const allIds = [
+      ...bestRows.map((r) => r.id),
+      ...featuredRows.map((r) => r.id),
+      ...offersRows.map((r) => r.id),
+      ...noveltiesRows.map((r) => r.id),
+    ];
+
+    const uniqueIds: string[] = [];
+    const seen = new Set<string>();
+    for (const id of allIds) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        uniqueIds.push(id);
+      }
+    }
+
+    try {
+      // One batch call to get products (including images) for the unique ids.
+      const products = await getProductsByIds(uniqueIds);
+
+      // Recompose lists preserving original order and duplicates in UI.
+      const productsById = new Map(products.map((p) => [p.id, p]));
+
+      const bestSellers = bestRows.map((r) => productsById.get(r.id) ?? (null as any));
+      const featured = featuredRows.map((r) => productsById.get(r.id) ?? (null as any));
+      const offers = offersRows.map((r) => productsById.get(r.id) ?? (null as any));
+      const novelties = noveltiesRows.map((r) => productsById.get(r.id) ?? (null as any));
+      return {
+        bestSellers,
+        categories,
+        productsCount,
+        featured,
+        banners,
+        offers,
+        storeReviews,
+        novelties,
+      };
+    } catch (error) {
+      // If the global image query fails, fall back to the previous behavior (per-list with images).
+      const [bestSellers, featured, offers, novelties] = await Promise.all([
+        getBestSellers(8),
+        getFeaturedProducts(8),
+        getOffers(4),
+        getNovelties(4),
+      ]);
+
+      return {
+        bestSellers,
+        categories,
+        productsCount,
+        featured,
+        banners,
+        offers,
+        storeReviews,
+        novelties,
+      };
+    }
   },
   head: () => ({
     meta: [

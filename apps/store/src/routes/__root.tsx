@@ -1,3 +1,5 @@
+import { createCategoryScope } from "@/lib/category-scope";
+import { getCategories } from "@/lib/repositories";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -81,6 +83,10 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  beforeLoad: () => ({ categoryScope: createCategoryScope() }),
+  loader: async ({ context }) => ({
+    categories: await getCategories(context.categoryScope).catch(() => []),
+  }),
   head: () => ({
     meta: [
       { charSet: "utf-8" },

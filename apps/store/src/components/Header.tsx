@@ -6,8 +6,9 @@ import { Logo } from "@florleve/shared/components/Logo";
 import { MobileHeaderDivider } from "@florleve/shared/components/MobileHeaderDivider";
 import { ProductTitle } from "@florleve/shared/components/ProductTitle";
 import { Input } from "@florleve/shared/components/ui/input";
-import { formatPrice, type Category, type Product } from "@florleve/shared/lib/catalog";
-import { getPublicCategories, searchCatalogProducts } from "@florleve/shared/lib/catalog-db";
+import { formatPrice, type Product } from "@florleve/shared/lib/catalog";
+import { searchCatalogProducts } from "@florleve/shared/lib/catalog-db";
+import { useLoaderData } from "@tanstack/react-router";
 import { useStore } from "@florleve/shared/lib/store";
 import { useAuth } from "@florleve/shared/lib/auth";
 
@@ -161,7 +162,7 @@ export function Header() {
 
   const [term, setTerm] = useState("");
   const [open, setOpen] = useState(false);
-  const [dbCategories, setDbCategories] = useState<Category[]>([]);
+  const { categories: dbCategories } = useLoaderData({ from: "__root__" });
   const [suggestions, setSuggestions] = useState<Product[]>([]);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
@@ -184,11 +185,6 @@ export function Header() {
     }
   }, []);
 
-  useEffect(() => {
-    getPublicCategories()
-      .then(setDbCategories)
-      .catch(() => setDbCategories([]));
-  }, []);
 
   useEffect(() => {
     const q = term.trim();

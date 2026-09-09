@@ -10,6 +10,7 @@
   "scripts": {
     "dev:store": "npm run dev --workspace=apps/store",
     "dev:admin": "npm run dev --workspace=apps/admin",
+    "dev:worker": "npm --prefix workers run dev -- --port 8787 --ip 127.0.0.1",
     "build:store": "npm run build --workspace=apps/store",
     "build:admin": "npm run build --workspace=apps/admin",
     "lint": "eslint ."
