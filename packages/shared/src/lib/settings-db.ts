@@ -1,5 +1,6 @@
 import { supabase } from "../integrations/supabase/client";
-import { assertPersistableImageUrl, logUnknownError } from "./utils";
+import { logUnknownError } from "./utils";
+import { assertBrandingImageUrl } from "./branding-images";
 
 type LoosableResult = {
   data: unknown;
@@ -135,8 +136,8 @@ export async function saveStoreSettings(input: StoreSettingsInput): Promise<void
   const result = await db.from("settings").upsert(
     {
       id: 1,
-      logo: input.logo ? assertPersistableImageUrl(input.logo) : null,
-      favicon: input.favicon ? assertPersistableImageUrl(input.favicon) : null,
+      logo: input.logo ? assertBrandingImageUrl(input.logo) : null,
+      favicon: input.favicon ? assertBrandingImageUrl(input.favicon) : null,
       store_name: input.storeName.trim() || "Flor Leve",
       whatsapp: input.whatsapp.trim() || null,
       email: input.email.trim() || null,

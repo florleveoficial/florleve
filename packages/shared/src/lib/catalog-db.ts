@@ -1,3 +1,5 @@
+import { assertDescriptionImagePaths } from './description-images';
+import { assertCategoryImagePath } from './category-images';
 import { supabase } from "../integrations/supabase/client";
 import type { Database } from "../integrations/supabase/types";
 import type { Category, Product, ProductVariant } from "./catalog";
@@ -7,7 +9,7 @@ import { assertPersistableImageUrl, logUnknownError } from "./utils";
 const PRODUCT_IMAGES_BUCKET =
   (import.meta.env["VITE_PRODUCT_IMAGES_BUCKET"] as string | undefined) ||
   (import.meta.env["PRODUCT_IMAGES_BUCKET"] as string | undefined) ||
-  "";
+  "product-images";
 
 /**
  * Converte o valor salvo em product_images.storage_path em uma URL utilizável
@@ -244,36 +246,120 @@ async function fetchProductImages(
 async function withPublicProductImages(rows: ProductRow[]): Promise<Product[]> {
   if (rows.length === 0) return [];
 
+  try {
+    return await withPublicPrimaryProductImage(rows);
+  } catch {
+    // Fallback: the previous full-gallery path remains available so the UI does
+    // not break if metadata lookup fails for any reason.
+    const productIds = rows.map((r) => r.id);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: allImages } = await (supabase as any)
+      .from("product_images")
+      .select("product_id, storage_path, is_primary, sort_order")
+      .in("product_id", productIds)
+      .order("is_primary", { ascending: false })
+      .order("sort_order", { ascending: true });
+
+    const byProduct = new Map<string, ProductImageRecord[]>();
+    for (const img of (allImages ?? []) as Array<{
+      product_id: string;
+      storage_path: string;
+      is_primary: boolean;
+      sort_order: number;
+    }>) {
+      const list = byProduct.get(img.product_id) ?? [];
+      list.push({ id: "", storage_path: img.storage_path, is_primary: img.is_primary, sort_order: img.sort_order });
+      byProduct.set(img.product_id, list);
+    }
+
+    return rows.map((row) => ({ ...row, product_images: byProduct.get(row.id) ?? [] })).map(toPublicProduct);
+  }
+}
+
+/**
+ * Query A: fetch only metadata for all product_images of the rows being listed.
+ * Query B: fetch storage_path only for the selected image IDs.
+ *
+ * This avoids moving large `storage_path` blobs for products whose card only needs
+ * one image. It preserves the current rule: prefer is_primary, otherwise lowest
+ * sort_order; if no images exist, keep previous fallback behavior.
+ */
+export async function withPublicPrimaryProductImage(rows: ProductRow[]): Promise<Product[]> {
+  if (rows.length === 0) return [];
+
   const productIds = rows.map((r) => r.id);
 
-  // Batch fetch all primary images in a single query instead of N+1.
+  // Query A: metadata only; do not request storage_path here.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: allImages } = await (supabase as any)
+  const { data: imageMetadata, error: metadataError } = await (supabase as any)
     .from("product_images")
-    .select("product_id, storage_path, is_primary, sort_order")
+    .select("id, product_id, is_primary, sort_order")
     .in("product_id", productIds)
     .order("is_primary", { ascending: false })
     .order("sort_order", { ascending: true });
 
-  // Group by product_id, picking the best image per product.
-  const imagesByProduct = new Map<string, ProductImageRecord[]>();
-  for (const img of (allImages ?? []) as Array<{
+  if (metadataError) throw metadataError;
+
+  const metadataByProduct = new Map<string, Array<{ id: string; product_id: string; is_primary: boolean; sort_order: number }>>();
+  for (const img of (imageMetadata ?? []) as Array<{
+    id: string;
     product_id: string;
-    storage_path: string;
     is_primary: boolean;
     sort_order: number;
   }>) {
-    const existing = imagesByProduct.get(img.product_id);
-    if (!existing) {
-      imagesByProduct.set(img.product_id, [
-        { id: "", storage_path: img.storage_path, is_primary: img.is_primary, sort_order: img.sort_order },
-      ]);
+    const current = metadataByProduct.get(img.product_id) ?? [];
+    current.push(img);
+    metadataByProduct.set(img.product_id, current);
+  }
+
+  const selectedImageIds = new Map<string, string>();
+  for (const productId of productIds) {
+    const list = metadataByProduct.get(productId) ?? [];
+    if (!list.length) continue;
+    const chosen =
+      list.find((img) => img.is_primary) ??
+      [...list].sort((a, b) => a.sort_order - b.sort_order)[0] ??
+      null;
+    if (chosen) selectedImageIds.set(productId, chosen.id);
+  }
+
+  const selectedIds = Array.from(selectedImageIds.values());
+  const storageById = new Map<string, string>();
+
+  if (selectedIds.length > 0) {
+    // Query B: fetch storage_path only for the selected IDs.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: selectedStorage, error: storageError } = await (supabase as any)
+      .from("product_images")
+      .select("id, product_id, storage_path")
+      .in("id", selectedIds);
+
+    if (storageError) throw storageError;
+
+    for (const img of (selectedStorage ?? []) as Array<{
+      id: string;
+      product_id: string;
+      storage_path: string;
+    }>) {
+      storageById.set(img.id, img.storage_path);
     }
   }
 
   return rows.map((row) => {
-    const images = imagesByProduct.get(row.id) ?? [];
-    return toPublicProduct({ ...row, product_images: images });
+    const selectedId = selectedImageIds.get(row.id);
+    const selectedStoragePath = selectedId ? storageById.get(selectedId) ?? null : null;
+    const list = selectedStoragePath
+      ? [
+          {
+            id: selectedId!,
+            storage_path: selectedStoragePath,
+            is_primary: !!(metadataByProduct.get(row.id) ?? []).find((img) => img.id === selectedId && img.is_primary),
+            sort_order: (metadataByProduct.get(row.id) ?? []).find((img) => img.id === selectedId)?.sort_order ?? 0,
+          },
+        ]
+      : [];
+
+    return toPublicProduct({ ...row, product_images: list });
   });
 }
 
@@ -500,7 +586,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, name, slug, sku, short_description, description, description_images, price, compare_at_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, rating, reviews, is_featured, is_offer, is_new, is_best_seller, has_variants, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active), product_images!product_id(id, storage_path, is_primary, sort_order)",
+        "id, name, slug, sku, short_description, description, description_images, price, compare_at_price, category_id, stock, low_stock_threshold, track_inventory, allow_backorder, status, rating, reviews, is_featured, is_offer, is_new, is_best_seller, has_variants, checkout_url, is_available, sold_count, free_shipping, video_url, installments, seo_title, seo_description, created_at, updated_at, categories!category_id(id, name, slug, image_path, active)",
       )
       .eq("slug", slug)
       .eq("status", "active")
@@ -510,7 +596,10 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
       return null;
     }
 
-    const product = data ? toPublicProduct(data as ProductRow) : null;
+    // Keep the full PDP gallery separate from the product JSON aggregation:
+    // embedding large image payloads can time out an otherwise valid product.
+    const images = data ? await fetchProductImages(data.id) : [];
+    const product = data ? toPublicProduct({ ...data, product_images: images } as ProductRow) : null;
 
     if (product && data?.has_variants) {
       product.variants = await loadProductVariants(data.id);
@@ -734,7 +823,7 @@ export async function createProductCategory(payload: {
       name: payload.name,
       slug: payload.slug,
       description: payload.description ?? "",
-      image_path: payload.image_path ? assertPersistableImageUrl(payload.image_path) : null,
+      image_path: payload.image_path ? assertCategoryImagePath(payload.image_path) : null,
       active: payload.active ?? true,
       sort_order: payload.sort_order ?? 0,
     })
@@ -760,7 +849,7 @@ export async function updateProductCategory(
     ...updates,
     ...(updates.image_path !== undefined
       ? {
-          image_path: updates.image_path ? assertPersistableImageUrl(updates.image_path) : null,
+          image_path: updates.image_path ? assertCategoryImagePath(updates.image_path) : null,
         }
       : {}),
   };
@@ -883,7 +972,7 @@ export async function createProduct(payload: {
       sku: payload.sku,
       short_description: payload.short_description ?? "",
       description: payload.description ?? "",
-      description_images: (payload.description_images ?? []).map(assertPersistableImageUrl),
+      description_images: assertDescriptionImagePaths(payload.description_images ?? []),
       price: payload.price,
       compare_at_price: payload.compare_at_price ?? null,
       cost_price: payload.cost_price ?? null,
@@ -1002,13 +1091,20 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 
 export async function uploadProductImageToStorage(
   productId: string,
-  file: File,
+  file: Blob,
 ): Promise<string> {
   if (!PRODUCT_IMAGES_BUCKET) {
     throw new Error("Armazenamento de imagens não está configurado.");
   }
 
-  const ext = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1] || "jpg";
+  const extensions: Record<string, string> = {
+    "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
+  };
+  const ext = extensions[file.type];
+  if (!ext) throw new Error("Formato não suportado. Use JPG, PNG, WebP ou GIF.");
+  if (!file.size || file.size > 5 * 1024 * 1024) {
+    throw new Error("A imagem deve ter conteúdo e no máximo 5 MB.");
+  }
   const objectId = crypto.randomUUID();
   const path = `products/${productId}/${objectId}.${ext}`;
 
@@ -1026,6 +1122,25 @@ export async function uploadProductImageToStorage(
   return path;
 }
 
+async function persistProductImageInput(productId: string, input: string | Blob): Promise<string> {
+  if (typeof input !== "string") return uploadProductImageToStorage(productId, input);
+  const value = input.trim();
+  if (/^data:/i.test(value)) {
+    const match = /^data:(image\/(?:jpeg|png|webp|gif));base64,([a-z0-9+/=\s]+)$/i.exec(value);
+    if (!match) throw new Error("Imagem inválida. Selecione um arquivo JPG, PNG, WebP ou GIF.");
+    let binary: string;
+    try { binary = atob(match[2]!.replace(/\s/g, "")); }
+    catch { throw new Error("Não foi possível decodificar a imagem selecionada."); }
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    return uploadProductImageToStorage(productId, new Blob([bytes], { type: match[1]!.toLowerCase() }));
+  }
+  const path = assertPersistableImageUrl(value);
+  if (path.length > 2048 || /^(?:data|blob):/i.test(path)) {
+    throw new Error("Salve a imagem no Storage antes de cadastrar sua referência.");
+  }
+  return path;
+}
+
 export async function removeProductImageFromStorage(path: string): Promise<void> {
   if (!PRODUCT_IMAGES_BUCKET) return;
   if (path.startsWith("data:") || path.startsWith("http")) return;
@@ -1038,13 +1153,13 @@ export async function removeProductImageFromStorage(path: string): Promise<void>
 
 export async function addProductImage(
   productId: string,
-  storagePath: string,
+  storagePath: string | Blob,
   isPrimary = false,
   sortOrder = 0,
 ) {
   const payload: Database["public"]["Tables"]["product_images"]["Insert"] = {
     product_id: productId,
-    storage_path: assertPersistableImageUrl(storagePath),
+    storage_path: await persistProductImageInput(productId, storagePath),
     is_primary: isPrimary,
     sort_order: sortOrder,
   };
@@ -1052,6 +1167,9 @@ export async function addProductImage(
   const { data, error } = await supabase.from("product_images").insert(payload).select().single();
 
   if (error) {
+    if (typeof storagePath !== "string" || /^data:/i.test(storagePath.trim())) {
+      await removeProductImageFromStorage(payload.storage_path);
+    }
     logUnknownError("add-product-image", error);
     throw error;
   }
@@ -1059,15 +1177,22 @@ export async function addProductImage(
   return data;
 }
 
-export async function updateProductImage(productImageId: string, storagePath: string) {
+export async function updateProductImage(productImageId: string, storagePath: string | Blob) {
+  const { data: existing, error: lookupError } = await supabase.from("product_images")
+    .select("product_id").eq("id", productImageId).single();
+  if (lookupError) throw lookupError;
+  const path = await persistProductImageInput(existing.product_id, storagePath);
   const { data, error } = await supabase
     .from("product_images")
-    .update({ storage_path: assertPersistableImageUrl(storagePath), is_primary: true })
+    .update({ storage_path: path, is_primary: true })
     .eq("id", productImageId)
     .select()
     .single();
 
   if (error) {
+    if (typeof storagePath !== "string" || /^data:/i.test(storagePath.trim())) {
+      await removeProductImageFromStorage(path);
+    }
     logUnknownError("update-product-image", error);
     throw error;
   }
@@ -1167,7 +1292,7 @@ export async function updateProduct(productId: string, updates: ProductUpdateInp
     ...updates,
     ...(updates.description_images !== undefined
       ? {
-          description_images: (updates.description_images ?? []).map(assertPersistableImageUrl),
+          description_images: assertDescriptionImagePaths(updates.description_images ?? []),
         }
       : {}),
   };

@@ -1,3 +1,4 @@
+import { resolveProductImageUrl } from '@florleve/shared/lib/catalog-db';
 import { useEffect, useRef, useState } from "react";
 import { Boxes, ChevronDown, ChevronRight, ImagePlus, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -552,7 +553,7 @@ export default function VariantsSection({
                             <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-zinc-100">
                               {variant.imageUrl ? (
                                 <img
-                                  src={variant.imageUrl}
+                                  src={resolveProductImageUrl(variant.imageUrl)}
                                   alt={variant.title}
                                   className="h-full w-full bg-white object-contain"
                                   loading="lazy"
@@ -710,7 +711,7 @@ function VariantEditDialog({
               {draft.imageUrl ? (
                 <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-zinc-200">
                   <img
-                    src={draft.imageUrl}
+                    src={resolveProductImageUrl(draft.imageUrl)}
                     alt=""
                     loading="lazy"
                     decoding="async"
@@ -741,7 +742,7 @@ function VariantEditDialog({
                         )}
                       >
                         <img
-                          src={image}
+                          src={resolveProductImageUrl(image)}
                           alt=""
                           className="h-full w-full bg-white object-contain"
                           loading="lazy"

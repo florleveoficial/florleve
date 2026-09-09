@@ -1,6 +1,7 @@
 import { supabase } from "../integrations/supabase/client";
 import { resolveProductImageUrl } from "./catalog-db";
-import { assertPersistableImageUrl, logUnknownError } from "./utils";
+import { logUnknownError } from "./utils";
+import { assertBannerImagePaths } from "./banner-images";
 
 type LoosableResult = {
   data: unknown;
@@ -127,8 +128,8 @@ export type BannerInput = {
 };
 
 export async function createBanner(input: BannerInput): Promise<void> {
-  const image = input.image ? assertPersistableImageUrl(input.image) : null;
-  const mobileImage = input.mobileImage ? assertPersistableImageUrl(input.mobileImage) : image;
+  const image = input.image ? assertBannerImagePaths([input.image])[0]! : null;
+  const mobileImage = input.mobileImage ? assertBannerImagePaths([input.mobileImage])[0]! : image;
   const result = await db.from("banners").insert({
     name: input.name,
     desktop_image: image,
@@ -145,8 +146,8 @@ export async function createBanner(input: BannerInput): Promise<void> {
 }
 
 export async function updateBanner(bannerId: string, input: BannerInput): Promise<void> {
-  const image = input.image ? assertPersistableImageUrl(input.image) : null;
-  const mobileImage = input.mobileImage ? assertPersistableImageUrl(input.mobileImage) : image;
+  const image = input.image ? assertBannerImagePaths([input.image])[0]! : null;
+  const mobileImage = input.mobileImage ? assertBannerImagePaths([input.mobileImage])[0]! : image;
   const result = await db
     .from("banners")
     .update({

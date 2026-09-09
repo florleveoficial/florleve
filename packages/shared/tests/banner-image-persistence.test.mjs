@@ -1,0 +1,15 @@
+﻿import {test} from 'node:test';import assert from 'node:assert/strict';import {createServer} from 'vite';
+test('banner desktop/mobile persistence, upload failure, optional mobile and editing',async()=>{
+ const native=fetch,calls=[];let uploads=0,failAt=0;
+ globalThis.fetch=async(input,init={})=>{const u=new URL(typeof input==='string'?input:input.url),method=init.method??'GET';calls.push({path:u.pathname,method,body:init.body});if(u.pathname.startsWith('/storage/')){uploads++;return new Response(JSON.stringify(uploads===failAt?{message:'denied'}:{Key:'ok'}),{status:uploads===failAt?403:200,headers:{'Content-Type':'application/json'}});}if(method==='GET')return new Response('[]',{headers:{'Content-Type':'application/json'}});if(init.body){const b=JSON.parse(init.body);for(const k of ['desktop_image','mobile_image'])assert.ok(!/^(data|blob):/i.test(b[k]??''));}return new Response('{}',{headers:{'Content-Type':'application/json'}});};
+ const server=await createServer({configFile:false,envDir:false,define:{'import.meta.env.VITE_SUPABASE_URL':JSON.stringify('https://fake.supabase.co'),'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY':JSON.stringify('fake')},server:{middlewareMode:true},appType:'custom'});
+ try{const h=await server.ssrLoadModule('/packages/shared/src/lib/banner-images.ts'),db=await server.ssrLoadModule('/packages/shared/src/lib/banners-db.ts'),catalog=await server.ssrLoadModule('/packages/shared/src/lib/catalog-db.ts');const data=i=>'data:image/png;base64,'+Buffer.from([137,80,78,71,13,10,26,10,i]).toString('base64'),base={name:'test',image:'https://example.com/desktop.png',mobileImage:'',title:'title',link:'/products',active:false};
+ for(const field of ['image','mobileImage']){assert.equal(catalog.resolveProductImageUrl(data(0)),data(0));for(const bad of [data(0),'blob:test']){const n=calls.length;await assert.rejects(db.createBanner({...base,[field]:bad}));await assert.rejects(db.updateBanner('id',{...base,[field]:bad}));assert.equal(calls.length,n);}}
+ const images=await h.prepareBannerImages(data(1),data(2),'banner');await db.createBanner({...base,...images});assert.ok(images.image.startsWith('banners/'));assert.ok(images.mobileImage.startsWith('banners/'));
+ const n=uploads;assert.deepEqual(await h.prepareBannerImages(images.image,images.mobileImage,'banner'),images);assert.equal(n,uploads);
+ await db.updateBanner('id',{...base,...images});let b=JSON.parse(calls.at(-1).body);assert.equal(b.active,false);assert.equal(b.sort_order,undefined);
+ const noMobile=await h.prepareBannerImages(images.image,'','banner');await db.updateBanner('id',{...base,...noMobile});b=JSON.parse(calls.at(-1).body);assert.equal(b.mobile_image,b.desktop_image);
+ for(const offset of [1,2]){failAt=uploads+offset;const start=calls.length;await assert.rejects((async()=>{const pair=await h.prepareBannerImages(data(10+offset),data(20+offset),'fail'+offset);await db.createBanner({...base,...pair});})());assert.ok(calls.slice(start).every(c=>c.path.startsWith('/storage/')));}
+ await db.deleteBanner('id');assert.ok(calls.some(c=>c.method==='DELETE'));
+ }finally{await server.close();globalThis.fetch=native;}
+});

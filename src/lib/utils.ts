@@ -6,9 +6,17 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function assertPersistableImageUrl(value: string): string {
+  if (typeof value !== "string") throw new Error("Imagem invalida para persistencia.");
   const normalized = value.trim();
-  if (!normalized || normalized.startsWith("blob:")) {
-    throw new Error("A imagem ainda está sendo processada. Aguarde e tente novamente.");
+  if (!normalized || normalized.length > 2048 || /[\s\\\u0000-\u001f\u007f]/.test(normalized)) throw new Error("Imagem invalida para persistencia.");
+  if (normalized.startsWith("https://")) {
+    const url = new URL(normalized);
+    if (!url.hostname || url.username || url.password) throw new Error("URL de imagem invalida.");
+    return normalized;
+  }
+  // Single-root relative assets (e.g. /favicon.ico) remain compatible with the UI.
+  if (!/^\/?[a-zA-Z0-9_-][a-zA-Z0-9/_.-]*$/.test(normalized) || normalized.split("/").some(part => part === ".." || part === ".")) {
+    throw new Error("Envie a imagem ao Storage e salve apenas o path ou uma URL HTTPS.");
   }
   return normalized;
 }

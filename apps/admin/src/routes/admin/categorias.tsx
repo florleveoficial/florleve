@@ -1,3 +1,4 @@
+import { prepareCategoryImage } from '@florleve/shared/lib/category-images';
 import { useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
@@ -363,6 +364,8 @@ function CategoriesPage() {
 
     setSaving(true);
     try {
+      const originalImage = editingId ? data.find(category => category.id === editingId)?.image_path : undefined;
+      const imagePath = await prepareCategoryImage(form.image_path, originalImage);
       const payload = {
         name: form.name.trim(),
         slug:
@@ -376,7 +379,7 @@ function CategoriesPage() {
             .trim()
             .replace(/\s+/g, "-"),
         description: form.description.trim(),
-        image_path: form.image_path.trim() || null,
+        ...(imagePath !== undefined ? { image_path: imagePath } : {}),
         sort_order: Math.max(0, form.sort_order - 1),
         active: form.active,
       };

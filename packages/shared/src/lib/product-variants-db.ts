@@ -1,5 +1,5 @@
 import { supabase } from "../integrations/supabase/client";
-import { assertPersistableImageUrl } from "./utils";
+import { assertVariantImagePaths } from "./variant-images";
 import type { ProductVariant, ProductVariantOption } from "./catalog";
 
 function logSupabaseError(context: string, error: unknown, extra?: Record<string, unknown>) {
@@ -271,6 +271,7 @@ export async function saveProductVariants(
   options: VariantOptionInput[],
   variants: VariantInput[],
 ): Promise<void> {
+  assertVariantImagePaths(variants.filter(v => v.imageUrl?.trim()).map(v => v.imageUrl));
   if (!options.length || !variants.length) {
     await clearProductVariants(productId);
     return;
@@ -315,7 +316,7 @@ export async function saveProductVariants(
       compare_at_price: variant.compareAtPrice,
       stock: variant.stock,
       option_values: optionValues,
-      image_url: variant.imageUrl ? assertPersistableImageUrl(variant.imageUrl) : null,
+      image_url: variant.imageUrl ? assertVariantImagePaths([variant.imageUrl])[0]! : null,
     };
 
     if (matchedRow) {

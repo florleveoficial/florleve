@@ -1,3 +1,4 @@
+import { prepareBannerImages } from '@florleve/shared/lib/banner-images';
 import { useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, ImagePlus, Link2, Pencil, Plus, Trash2 } from "lucide-react";
@@ -114,12 +115,14 @@ function BannersPage() {
     }
     setSaving(true);
     try {
+      const images = await prepareBannerImages(form.image.trim(), form.mobileImage.trim(), editingId ?? undefined);
+      setForm(prev => ({ ...prev, ...images }));
       const payload = {
         name: form.name.trim(),
         title: form.title.trim(),
         link: form.link.trim(),
-        image: form.image.trim(),
-        mobileImage: form.mobileImage.trim(),
+        image: images.image,
+        mobileImage: images.mobileImage,
         active: form.active,
       };
       if (editingId) {

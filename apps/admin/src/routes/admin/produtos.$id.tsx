@@ -1,3 +1,5 @@
+import { prepareVariantImages } from '@florleve/shared/lib/variant-images';
+import { prepareDescriptionImages } from '@florleve/shared/lib/description-images';
 import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Download, Save, X } from "lucide-react";
@@ -32,13 +34,13 @@ import {
   addProductImage,
   deleteProductImage,
   fileToDataUrl,
+  resolveProductImageUrl,
   getAdminCategories,
   getAdminProductById,
   getAdminProductImages,
   removeProductImageFromStorage,
   saveProductImageOrder,
   updateProduct,
-  uploadProductImageToStorage,
 } from "@florleve/shared/lib/catalog-db";
 
 export type SupplierLink = {
@@ -273,6 +275,8 @@ function EditProductPage() {
       const rawDescription =
         form.description.trim() || form.short_description.trim() || form.name.trim();
       const description = await sanitizeRichText(rawDescription);
+      const descriptionPaths = await prepareDescriptionImages(descriptionImages, product.id);
+      setDescriptionImages(descriptionPaths);
 
       const previousCost = product.cost_price == null ? null : Number(product.cost_price);
       const nextCost = form.supplier_cost ? Number(form.supplier_cost) : null;
@@ -291,7 +295,7 @@ function EditProductPage() {
           status: form.status,
           short_description: form.short_description.trim() || form.name.trim(),
           description,
-          description_images: descriptionImages.slice(0, 4),
+          description_images: descriptionPaths,
           seo_title:
             (form.seo_title_touched ? form.seo_title.trim() : generateSeoTitle(form.name)) || null,
           seo_description:
@@ -339,7 +343,8 @@ function EditProductPage() {
 
       try {
         if (variantsData.enabled) {
-          await saveProductVariants(product.id, variantsData.options, variantsData.variants);
+          const preparedVariants = await prepareVariantImages(variantsData.variants, product.id);
+          await saveProductVariants(product.id, variantsData.options, preparedVariants);
         } else {
           await clearProductVariants(product.id);
         }
@@ -370,13 +375,15 @@ function EditProductPage() {
         );
         const desiredCounts = new Map<string, number>();
         for (const image of nextMedia) {
-          const path = image.file
-            ? await uploadProductImageToStorage(product.id, image.file)
-            : image.url;
+          const path = image.url;
           const occurrence = (desiredCounts.get(path) ?? 0) + 1;
           desiredCounts.set(path, occurrence);
           if (image.id || occurrence <= (persistedCounts.get(path) ?? 0)) continue;
-          await addProductImage(product.id, path, image.sortOrder === 0, image.sortOrder);
+          const savedImage = await addProductImage(product.id, image.file ?? path, image.sortOrder === 0, image.sortOrder);
+          image.id = savedImage.id;
+          setMediaImages((current) => current.map((item) => item.uid === image.uid
+            ? { ...item, id: savedImage.id }
+            : item));
         }
 
         const dbImages = await getAdminProductImages(product.id);
@@ -652,7 +659,7 @@ function EditProductPage() {
                     className="group relative overflow-hidden rounded-xl border border-[#E9E1F1]"
                   >
                     <img
-                      src={image}
+                      src={resolveProductImageUrl(image)}
                       alt={`Imagem da descrição ${index + 1}`}
                       className="aspect-square w-full object-cover"
                     />

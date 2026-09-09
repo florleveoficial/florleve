@@ -61,33 +61,28 @@ function SettingsPage() {
   const [form, setForm] = useState<StoreSettings>(initial);
   const [saving, setSaving] = useState(false);
   const [processingImages, setProcessingImages] = useState(0);
+  const [imagePreviews, setImagePreviews] = useState<Partial<Record<"logo" | "favicon", string>>>({});
+  const [failedImages, setFailedImages] = useState<Partial<Record<"logo" | "favicon", boolean>>>({});
   const logoRef = useRef<HTMLInputElement>(null);
   const faviconRef = useRef<HTMLInputElement>(null);
 
   const set = (patch: Partial<StoreSettings>) => setForm((prev) => ({ ...prev, ...patch }));
 
-  // Branding vai para o Supabase Storage (URL pública estável no banco).
-  // Fallback para data-URL local só se o Storage falhar (ex.: bucket ainda
-  // não criado) — o Admin nunca quebra e avisa com toast.
+  // Preview stays separate from values eligible for persistence.
   const handleBrandingFile = async (file: File, kind: "favicon" | "logo") => {
     setProcessingImages((count) => count + 1);
+    setFailedImages(prev => ({ ...prev, [kind]: true }));
     try {
+      // Unsupported preview formats (e.g. ICO) must not block a valid upload.
+      const preview = await fileToDataUrl(file).catch(() => null);
+      if (preview) setImagePreviews(prev => ({ ...prev, [kind]: preview }));
       const publicUrl = await uploadBrandingFile(file, kind);
       set({ [kind]: publicUrl } as Partial<StoreSettings>);
+      setImagePreviews(prev => ({ ...prev, [kind]: publicUrl }));
+      setFailedImages(prev => ({ ...prev, [kind]: false }));
     } catch (uploadError) {
       logUnknownError(`settings-${kind}-upload`, uploadError);
-      try {
-        const fallback = await fileToDataUrl(file);
-        set({ [kind]: fallback } as Partial<StoreSettings>);
-        toast.warning("Storage indisponível: imagem salva incorporada temporariamente.");
-      } catch (error) {
-        logUnknownError(`settings-${kind}`, error);
-        toast.error(
-          kind === "favicon"
-            ? "Não foi possível carregar o favicon."
-            : "Não foi possível carregar o logo.",
-        );
-      }
+      toast.error("Não foi possível enviar a imagem ao Storage. Selecione o arquivo novamente para tentar; o branding não foi salvo.");
     } finally {
       setProcessingImages((count) => Math.max(0, count - 1));
     }
@@ -107,6 +102,10 @@ function SettingsPage() {
       return;
     }
 
+    if (failedImages.logo || failedImages.favicon) {
+      toast.error("Conclua o envio das imagens antes de salvar as configurações.");
+      return;
+    }
     setSaving(true);
     try {
       await saveStoreSettings({
@@ -153,9 +152,9 @@ function SettingsPage() {
               <div>
                 <Label>Logo</Label>
                 <div className="mt-2 flex items-center gap-3">
-                  {form.logo ? (
+                  {(imagePreviews.logo || form.logo) ? (
                     <img
-                      src={form.logo}
+                      src={imagePreviews.logo || form.logo}
                       alt="Logo"
                       className="h-12 w-12 rounded-lg border border-[#F0EAF7] object-contain"
                     />
@@ -188,9 +187,9 @@ function SettingsPage() {
               <div>
                 <Label>Favicon</Label>
                 <div className="mt-2 flex items-center gap-3">
-                  {form.favicon ? (
+                  {(imagePreviews.favicon || form.favicon) ? (
                     <img
-                      src={form.favicon}
+                      src={imagePreviews.favicon || form.favicon}
                       alt="Favicon"
                       className="h-8 w-8 rounded border border-[#F0EAF7] object-contain"
                     />

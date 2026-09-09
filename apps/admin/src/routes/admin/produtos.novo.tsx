@@ -1,3 +1,5 @@
+import { prepareVariantImages } from '@florleve/shared/lib/variant-images';
+import { prepareDescriptionImages } from '@florleve/shared/lib/description-images';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Check, Hourglass, Save, Trash2, X } from "lucide-react";
@@ -32,10 +34,10 @@ import {
   addProductImage,
   createProduct,
   fileToDataUrl,
+  resolveProductImageUrl,
   getAdminCategories,
   getAdminProductImages,
   isProductSlugTaken,
-  uploadProductImageToStorage,
 } from "@florleve/shared/lib/catalog-db";
 
 export const Route = createFileRoute("/admin/produtos/novo")({
@@ -339,6 +341,8 @@ function NewProductForm() {
         const rawDescription =
           form.description.trim() || form.shortDescription.trim() || form.name.trim();
         const description = await sanitizeRichText(rawDescription);
+      const descriptionPaths = await prepareDescriptionImages(descriptionImages);
+      setDescriptionImages(descriptionPaths);
 
         savedProduct = await createProduct({
           name: form.name.trim(),
@@ -355,7 +359,7 @@ function NewProductForm() {
           status: form.status,
           short_description: form.shortDescription.trim() || form.name.trim(),
           description,
-          description_images: descriptionImages.slice(0, 4),
+          description_images: descriptionPaths,
           is_featured: form.isFeatured,
           is_offer: form.isOffer,
           is_new: form.isNew,
@@ -388,13 +392,15 @@ function NewProductForm() {
         );
         const desiredCounts = new Map<string, number>();
         for (const [index, item] of mediaImages.entries()) {
-          const path = item.file
-            ? await uploadProductImageToStorage(savedProduct.id, item.file)
-            : item.url;
+          if (item.id) continue;
+          const path = item.url;
           const occurrence = (desiredCounts.get(path) ?? 0) + 1;
           desiredCounts.set(path, occurrence);
           if (occurrence <= (persistedCounts.get(path) ?? 0)) continue;
-          await addProductImage(savedProduct.id, path, index === 0, index);
+          const savedImage = await addProductImage(savedProduct.id, item.file ?? path, index === 0, index);
+          setMediaImages((current) => current.map((image) => image.uid === item.uid
+            ? { ...image, id: savedImage.id }
+            : image));
         }
       } catch (error) {
         logUnknownError("saved-product-images", error);
@@ -404,7 +410,8 @@ function NewProductForm() {
       }
 
       if (variantsData.enabled) {
-        await saveProductVariants(savedProduct.id, variantsData.options, variantsData.variants);
+        const preparedVariants = await prepareVariantImages(variantsData.variants, savedProduct.id);
+          await saveProductVariants(savedProduct.id, variantsData.options, preparedVariants);
       }
 
       toast.success("Produto cadastrado com sucesso.");
@@ -673,7 +680,7 @@ function NewProductForm() {
                         className="group relative overflow-hidden rounded-xl border border-[#E9E1F1]"
                       >
                         <img
-                          src={image}
+                          src={resolveProductImageUrl(image)}
                           alt={`Imagem da descrição ${index + 1}`}
                           className="aspect-square w-full object-cover"
                         />
