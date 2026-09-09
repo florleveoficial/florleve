@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Download,
   EyeOff,
+  FileText,
   Pencil,
   Search,
   Star,
@@ -16,6 +17,7 @@ import { toast } from "sonner";
 import { AdminLayout, EmptyState, PageHeader, StatusBadge } from "@/components/admin/AdminLayout";
 import { EditReviewModal } from "@/components/admin/EditReviewModal";
 import { ImportReviewsModal } from "@/components/admin/ImportReviewsModal";
+import { TextImportReviewsModal } from "@/components/admin/TextImportReviewsModal";
 import { Button } from "@florleve/shared/components/ui/button";
 import { Input } from "@florleve/shared/components/ui/input";
 import {
@@ -143,6 +145,7 @@ function ReviewsPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [textImportOpen, setTextImportOpen] = useState(false);
   const [editing, setEditing] = useState<AdminReview | null>(null);
   const [deleting, setDeleting] = useState<AdminReview | null>(null);
   const [bulkDeleting, setBulkDeleting] = useState<string[] | null>(null);
@@ -460,6 +463,21 @@ function ReviewsPage() {
           >
             <Download className="size-4 shrink-0" />
             <span className="truncate">Importar avaliações</span>
+          </Button>
+          <Button
+            type="button"
+            disabled={productFilter === "all"}
+            title={
+              productFilter === "all"
+                ? "Selecione um produto no filtro para importar por texto"
+                : `Importar por texto para: ${products.find((p) => p.id === productFilter)?.name ?? ""}`
+            }
+            onClick={() => setTextImportOpen(true)}
+            variant="outline"
+            className="h-11 w-full shrink-0 justify-center rounded-full lg:h-10 lg:w-auto"
+          >
+            <FileText className="size-4 shrink-0" />
+            <span className="truncate">Importar por texto</span>
           </Button>
           <select
             value={sourceFilter}
@@ -1170,6 +1188,18 @@ function ReviewsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <TextImportReviewsModal
+        productId={productFilter !== "all" ? productFilter : null}
+        productName={
+          productFilter !== "all"
+            ? (products.find((p) => p.id === productFilter)?.name ?? "Produto selecionado")
+            : ""
+        }
+        open={textImportOpen}
+        onOpenChange={setTextImportOpen}
+        onImported={() => void refresh()}
+      />
 
       <ImportReviewsModal
         open={importOpen}

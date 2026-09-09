@@ -3281,3 +3281,32 @@ GRANT INSERT, UPDATE, DELETE ON public.order_bumps TO authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.order_bump_products TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
+
+-- ============================================================
+-- MIGRATION: 20260907140000_review_entry_method.sql
+-- ============================================================
+-- Importação por texto em public.reviews (projeto principal).
+-- entry_method NULLABLE + CHECK; UNIQUE parcial de dedup_hash -> total
+-- (ON CONFLICT direto); sem tocar dados, RLS ou outras tabelas.
+
+ALTER TABLE public.reviews
+  ADD COLUMN IF NOT EXISTS entry_method TEXT;
+
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'reviews_entry_method_allowed'
+  ) THEN
+    ALTER TABLE public.reviews
+      ADD CONSTRAINT reviews_entry_method_allowed CHECK (
+        entry_method IS NULL
+        OR entry_method IN ('customer_form', 'admin_text_import', 'marketplace_import')
+      );
+  END IF;
+END $$;
+
+DROP INDEX IF EXISTS public.reviews_dedup_hash_unique;
+
+CREATE UNIQUE INDEX IF NOT EXISTS reviews_dedup_hash_unique
+  ON public.reviews (dedup_hash);
+
+NOTIFY pgrst, 'reload schema';
