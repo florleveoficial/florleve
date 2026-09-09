@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { MediaSlot } from "@/components/MediaSlot";
@@ -31,34 +32,27 @@ export const Route = createFileRoute("/carrinho")({
       { name: "robots", content: "noindex" },
     ],
   }),
-  loader: async () => {
-    let cartSlugs: string[] = [];
-    try {
-      const raw = localStorage.getItem("florleve.cart");
-      if (raw) {
-        const cart = JSON.parse(raw) as Array<{ slug: string }>;
-        cartSlugs = [...new Set(cart.map((l) => l.slug))];
-      }
-    } catch {
-      // ignore
-    }
-    const products = cartSlugs.length > 0 ? await getProductsBySlugs(cartSlugs) : [];
-    return { products };
-  },
   component: CartPage,
 });
 
 type ResolvedItem = { product: Product; line: CartLine };
 
 function CartPage() {
-  const loader = Route.useLoaderData();
-  const { cart, setQty, removeFromCart, clearCart, addToCart } = useStore();
+  const { cart, hydrated, setQty, removeFromCart, clearCart, addToCart } = useStore();
+  const slugs = [...new Set(cart.map((line) => line.slug))].sort();
+  const productsQuery = useQuery({
+    queryKey: ["cart-products", slugs],
+    queryFn: () => getProductsBySlugs(slugs),
+    enabled: hydrated && slugs.length > 0,
+  });
+  const products = productsQuery.data ?? [];
+  const loading = !hydrated || (slugs.length > 0 && productsQuery.isPending);
   const navigate = Route.useNavigate();
   const { user, loading: authLoading } = useAuth();
 
   const items: ResolvedItem[] = cart
     .map((line) => {
-      const product = loader.products.find((p) => p.slug === line.slug);
+      const product = products.find((p) => p.slug === line.slug);
       return product ? { product, line } : null;
     })
     .filter((v): v is ResolvedItem => v !== null);
@@ -77,7 +71,7 @@ function CartPage() {
   const totalPixSavings = getTotalPixSavingsValue(originalPrice, total);
   const cartSlugs = new Set(cart.map((line) => line.slug));
   const cartCategories = new Set(items.map(({ product }) => product.category));
-  const recommendations = loader.products
+  const recommendations = products
     .filter((product) => product.isAvailable !== false && !cartSlugs.has(product.slug))
     .sort((a, b) => {
       const score = (product: Product) =>
@@ -104,7 +98,13 @@ function CartPage() {
     <div className="container-page min-w-0 overflow-x-clip py-10">
       <h1 className="text-4xl">Sua sacola</h1>
 
-      {items.length === 0 ? (
+      {loading ? (
+        <p role="status" className="mt-10 text-sm text-muted-foreground">Carregando sua sacola…</p>
+      ) : productsQuery.isError || (cart.length > 0 && items.length === 0) ? (
+        <p role="status" className="mt-10 text-sm text-muted-foreground">
+          Não foi possível encontrar os produtos da sua sacola. Tente novamente ou confira o catálogo.
+        </p>
+      ) : items.length === 0 ? (
         <div className="mt-10 rounded-2xl border border-border bg-card p-14 text-center">
           <p className="text-lg font-medium">Sua sacola está vazia</p>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -117,6 +117,11 @@ function CartPage() {
       ) : (
         <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_22rem]">
           <ul className="space-y-4">
+            {items.length < cart.length ? (
+              <li role="status" className="text-sm text-muted-foreground">
+                Alguns produtos da sua sacola não estão disponíveis.
+              </li>
+            ) : null}
             {items.map(({ product, line }) => {
               const variant = resolveVariant(product, line);
               return (
