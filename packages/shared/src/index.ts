@@ -40,7 +40,6 @@ export { getRouteLoadingConfig } from "./lib/route-loading";
 
 // Integrations
 export { supabase } from "./integrations/supabase/client";
-export { supabaseAdmin } from "./integrations/supabase/client.server";
 export type { Database } from "./integrations/supabase/types";
 
 // Hooks

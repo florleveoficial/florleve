@@ -26,6 +26,9 @@ dist-ssr
 .wrangler/
 .dev.vars
 
+# Worker — relatórios/dumps locais de migração (não versionar)
+workers/reports/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -37,3 +40,7 @@ dist-ssr
 *.sln
 *.sw?
 
+# Protect local env files
+.env.*
+!.env.example
+!.env.*.example
