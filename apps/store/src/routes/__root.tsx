@@ -154,7 +154,7 @@ function RootComponent() {
           >
             {isCheckout ? null : <Header />}
             <main
-              className={`${isCheckout ? "min-h-screen" : `flex-1 ${showMobileSearch ? "pt-[calc(100vw*274/2172+129px)]" : "pt-[calc(100vw*274/2172+77px)]"} lg:pt-[calc(100vw*96/1710+146px)]`} ${pathname.startsWith("/produto/") ? "min-w-0 overflow-x-clip" : ""}`}
+              className={`${isCheckout ? "min-h-screen" : `flex-1 ${showMobileSearch ? "pt-[calc(100vw*295/2172+129px)]" : "pt-[calc(100vw*295/2172+77px)]"} lg:pt-[calc(100vw*96/1710+146px)]`} ${pathname.startsWith("/produto/") ? "min-w-0 overflow-x-clip" : ""}`}
             >
               <Outlet />
             </main>
