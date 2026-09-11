@@ -519,6 +519,9 @@ export type PublishedReviewsSummary = {
   average: number;
 };
 
+const REVIEWS_PUBLIC_SELECT =
+  "id, product_id, customer_name, rating, comment, active, likes, created_at, product:products(name, slug, product_images(storage_path, is_primary, sort_order))";
+
 export async function getPublishedReviewsPage(
   page: number,
   pageSize: number,
@@ -526,18 +529,43 @@ export async function getPublishedReviewsPage(
   try {
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
-    const result = await db
-      .from("reviews")
-      .select(
-        "id, product_id, customer_name, rating, comment, active, likes, created_at, product:products(name, slug, product_images(storage_path, is_primary, sort_order))",
-        { count: "exact" },
-      )
-      .eq("active", true)
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .range(from, to);
 
+    const runPageQuery = (start: number, end: number) =>
+      db
+        .from("reviews")
+        .select(REVIEWS_PUBLIC_SELECT, { count: "exact" })
+        .eq("active", true)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(start, end);
+
+    const result = await runPageQuery(from, to);
+
+    // PostgREST responde 416 (PGRST103) quando o offset ultrapassa o fim dos dados.
+    // Nesse caso recuperamos o total e entregamos a última página válida para que o
+    // loader redirecione, em vez de renderizar uma lista vazia.
     if (result.error) {
+      const isRangeError =
+        (result.error as { code?: string })?.code === "PGRST103" ||
+        /range not satisfiable/i.test(result.error.message);
+      if (isRangeError) {
+        const countResult = await db
+          .from("reviews")
+          .select("id", { count: "exact" })
+          .eq("active", true);
+        const total = typeof countResult.count === "number" ? countResult.count : 0;
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        const lastFrom = (totalPages - 1) * pageSize;
+        const lastTo = lastFrom + pageSize - 1;
+        const lastResult = await runPageQuery(lastFrom, lastTo);
+        if (!lastResult.error && totalPages > 0) {
+          return {
+            reviews: asArray<ReviewRow>(lastResult.data).map(mapAdminReview),
+            total,
+            totalPages,
+          };
+        }
+      }
       logUnknownError("reviews-public-page-load", result.error);
       return { reviews: [], total: 0, totalPages: 0 };
     }
