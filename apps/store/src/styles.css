@@ -446,12 +446,15 @@
 }
 
 .product-description img {
-  display: block;
+  display: block !important;
+  height: auto !important;
+  max-width: 100% !important;
   width: auto;
-  max-width: 100%;
-  height: auto;
-  margin: 24px 0;
+  margin-top: 24px;
+  margin-bottom: 24px;
+  margin-inline: auto !important;
   border-radius: 10px;
+  float: none !important;
 }
 
 /* Product recommendations keep their own bounded media area. */
