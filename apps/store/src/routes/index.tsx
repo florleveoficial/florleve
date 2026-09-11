@@ -199,48 +199,59 @@ function Home() {
               <span className="mx-3 h-16 w-px bg-[#EDE9FE] sm:mx-5" />
 
               <div className="text-center">
-                <dt className="text-[0.6rem] uppercase tracking-[0.1em] text-[#6D28D9] sm:text-xs">
-                  Avaliação média
-                </dt>
-                <dd className="mt-2">
-                  <span className="block text-2xl font-semibold leading-none text-[#17142B] sm:text-3xl">
-                    4,8
-                  </span>
-                  <span
-                    className="relative mt-2 inline-flex text-[#E5E0EB]"
-                    aria-label="4,8 de 5 estrelas"
-                  >
-                    <span className="flex" aria-hidden="true">
-                      {Array.from({ length: 5 }, (_, index) => (
-                        <Star key={index} className="size-3.5 sm:size-4" fill="currentColor" />
-                      ))}
+                <Link
+                  to="/avaliacoes"
+                  search={{ page: 1 }}
+                  className="block cursor-pointer rounded-md transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C3AED]"
+                >
+                  <dt className="text-[0.6rem] uppercase tracking-[0.1em] text-[#6D28D9] sm:text-xs">
+                    Avaliação média
+                  </dt>
+                  <dd className="mt-2">
+                    <span className="block text-2xl font-semibold leading-none text-[#17142B] sm:text-3xl">
+                      4,8
                     </span>
                     <span
-                      className="absolute inset-y-0 left-0 flex w-[96%] overflow-hidden text-[#F2A900]"
-                      aria-hidden="true"
+                      className="relative mt-2 inline-flex text-[#E5E0EB]"
+                      aria-label="4,8 de 5 estrelas"
                     >
-                      {Array.from({ length: 5 }, (_, index) => (
-                        <Star
-                          key={index}
-                          className="size-3.5 shrink-0 sm:size-4"
-                          fill="currentColor"
-                        />
-                      ))}
+                      <span className="flex" aria-hidden="true">
+                        {Array.from({ length: 5 }, (_, index) => (
+                          <Star key={index} className="size-3.5 sm:size-4" fill="currentColor" />
+                        ))}
+                      </span>
+                      <span
+                        className="absolute inset-y-0 left-0 flex w-[96%] overflow-hidden text-[#F2A900]"
+                        aria-hidden="true"
+                      >
+                        {Array.from({ length: 5 }, (_, index) => (
+                          <Star
+                            key={index}
+                            className="size-3.5 shrink-0 sm:size-4"
+                            fill="currentColor"
+                          />
+                        ))}
+                      </span>
                     </span>
-                  </span>
-                  <span className="mt-2 block text-xs text-[#8A8299]">4,8 de 5</span>
-                </dd>
+                    <span className="mt-2 block text-xs text-[#8A8299]">4,8 de 5</span>
+                  </dd>
+                </Link>
               </div>
 
               <span className="mx-3 h-16 w-px bg-[#EDE9FE] sm:mx-5" />
 
               <div>
-                <dt className="text-[0.6rem] uppercase tracking-[0.1em] text-[#6D28D9] sm:text-xs">
-                  Produtos
-                </dt>
-                <dd className="mt-2 text-2xl font-semibold leading-none text-[#28232E] sm:text-3xl">
-                  {productsCount}
-                </dd>
+                <Link
+                  to="/produtos"
+                  className="block cursor-pointer rounded-md transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C3AED]"
+                >
+                  <dt className="text-[0.6rem] uppercase tracking-[0.1em] text-[#6D28D9] sm:text-xs">
+                    Produtos
+                  </dt>
+                  <dd className="mt-2 text-2xl font-semibold leading-none text-[#28232E] sm:text-3xl">
+                    {productsCount}
+                  </dd>
+                </Link>
               </div>
             </dl>
           </div>

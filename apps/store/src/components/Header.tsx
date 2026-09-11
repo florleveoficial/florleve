@@ -299,7 +299,7 @@ export function Header() {
           </button>
 
           {/* LOGO */}
-          <Logo className="min-w-0 flex-1 [&_img]:h-10 [&_img]:w-[110px] [&_img]:max-w-full lg:mr-0 lg:flex-none lg:[&_img]:h-14 lg:[&_img]:w-[150px]" />
+          <Logo className="min-w-0 flex-1 [&_img]:h-11 [&_img]:w-[120px] [&_img]:max-w-full lg:mr-0 lg:flex-none lg:[&_img]:h-[62px] lg:[&_img]:w-[165px]" />
 
           {/* BUSCA DESKTOP */}
           <form
