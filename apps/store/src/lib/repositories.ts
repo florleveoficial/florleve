@@ -264,7 +264,7 @@ export async function getProductsPaginated(
     logDataSource("cloudflare", "products");
     const slugs = await categorySlugById(scope);
     const mapped = res.data.map((row) =>
-      mapWorkerProduct(row, slugs.get(String(row.category_id ?? "")) ?? "geral"),
+      mapWorkerProduct(row, slugs.get(String(row["category_id"] ?? "")) ?? "geral"),
     );
     return {
       products: await withProductImages(mapped),
@@ -314,7 +314,7 @@ async function fetchWorkerCategoryPage(
   }
   const slugs = await categorySlugById(scope);
   const mapped = res.data.map((row) =>
-    mapWorkerProduct(row, slugs.get(String(row.category_id ?? "")) ?? slug),
+    mapWorkerProduct(row, slugs.get(String(row["category_id"] ?? "")) ?? slug),
   );
   return {
     products: await withProductImages(mapped),
@@ -357,7 +357,7 @@ async function fetchWorkerSearch(
   }
   const slugs = await categorySlugById(scope);
   const mapped = res.data.map((row) =>
-    mapWorkerProduct(row, slugs.get(String(row.category_id ?? "")) ?? "geral"),
+    mapWorkerProduct(row, slugs.get(String(row["category_id"] ?? "")) ?? "geral"),
   );
   return {
     products: await withProductImages(mapped),
@@ -383,7 +383,7 @@ export async function getProductDetail(slug: string, scope: CategoryScope = crea
     const row = res.data;
     const mapped = mapWorkerProduct(
       row,
-      slugs.get(String(row.category_id ?? "")) ?? "geral",
+      slugs.get(String(row["category_id"] ?? "")) ?? "geral",
     );
     const [withImages] = await withProductImages([mapped], true);
     return withImages ?? mapped;

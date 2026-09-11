@@ -4,7 +4,7 @@ export function assertVariantImagePaths(values: string[]): string[] {
  if(values.length>4)throw new Error('Use no máximo 4 imagens na descrição.');
  return values.map(value=>{
   let path=value.trim();
-  const base=(import.meta.env.VITE_SUPABASE_URL as string).replace(/\/$/,'');
+  const base=(import.meta.env["VITE_SUPABASE_URL"] as string).replace(/\/$/,'');
   const prefix=base+'/storage/v1/object/public/product-images/';
   if(path.startsWith(prefix))path=decodeURIComponent(path.slice(prefix.length).split('?')[0]!);
   path=assertPersistableImageUrl(path);

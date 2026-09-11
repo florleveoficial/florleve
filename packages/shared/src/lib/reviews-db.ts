@@ -545,9 +545,10 @@ export async function getPublishedReviewsPage(
     // Nesse caso recuperamos o total e entregamos a última página válida para que o
     // loader redirecione, em vez de renderizar uma lista vazia.
     if (result.error) {
+      const err = result.error as { code?: string; message?: string };
       const isRangeError =
-        (result.error as { code?: string })?.code === "PGRST103" ||
-        /range not satisfiable/i.test(result.error.message);
+        err.code === "PGRST103" ||
+        /range not satisfiable/i.test(err.message ?? "");
       if (isRangeError) {
         const countResult = await db
           .from("reviews")

@@ -21,8 +21,9 @@ export async function prepareCategoryImage(value: string, original?: string | nu
   if(!binary.length||binary.length>5242880)throw new Error('A imagem deve ter até 5 MB.');
   const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
   const ext=({ 'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif'} as Record<string,string>)[match[1]!]!;
+  const mime=match[1]!;
   const path=`categories/${crypto.randomUUID()}.${ext}`;
-  const {error}=await supabase.storage.from('product-images').upload(path,new Blob([bytes],{type:match[1]}),{contentType:match[1],upsert:false});
+  const {error}=await supabase.storage.from('product-images').upload(path,new Blob([bytes],{type:mime}),{contentType:mime,upsert:false});
   if(error)throw new Error('Não foi possível enviar a imagem ao Storage. Tente novamente; a categoria não foi salva.');
   return assertCategoryImagePath(path);
 }
