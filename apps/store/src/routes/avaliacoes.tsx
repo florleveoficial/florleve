@@ -13,7 +13,7 @@ import {
 const REVIEWS_PER_PAGE = 9;
 
 const reviewsSearchSchema = z.object({
-  page: z.coerce.number().min(1).default(1),
+  page: z.coerce.number().int().min(1).catch(1),
 });
 
 export const Route = createFileRoute("/avaliacoes")({
