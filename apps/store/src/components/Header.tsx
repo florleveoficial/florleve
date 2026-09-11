@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { Clock3, Heart, Menu, Search, ShoppingBag, Truck, User, X } from "lucide-react";
+import { Clock3, Heart, Menu, Search, ShoppingBag, User, X } from "lucide-react";
 
 import { Logo } from "@florleve/shared/components/Logo";
 import { MobileHeaderDivider } from "@florleve/shared/components/MobileHeaderDivider";
@@ -11,13 +11,6 @@ import { searchCatalogProducts } from "@florleve/shared/lib/catalog-db";
 import { useLoaderData } from "@tanstack/react-router";
 import { useStore } from "@florleve/shared/lib/store";
 import { useAuth } from "@florleve/shared/lib/auth";
-
-const benefitItems = [
-  {
-    icon: Truck,
-    label: "Frete grátis para todo o Brasil",
-  },
-];
 
 const SEARCH_HISTORY_KEY = "flor-leve-search-history";
 const MAX_SEARCH_HISTORY = 6;
@@ -275,17 +268,18 @@ export function Header() {
           HEADER
       ====================================================== */}
       <header className="fixed inset-x-0 top-0 z-50 border-b-0 bg-[rgba(255,253,252,0.96)] backdrop-blur-md">
-        {/* BARRA FRETE */}
-        <div className="h-[31px] bg-primary text-white lg:h-auto">
-          <div className="container-page flex h-full items-center justify-center gap-2 py-0 text-[11px] font-medium leading-none sm:text-[12px] lg:h-auto lg:gap-3 lg:py-2.5 lg:text-xs">
-            {benefitItems.map(({ icon: Icon, label }) => (
-              <div key={label} className="flex items-center gap-1.5">
-                <Icon className="size-3.5" />
-
-                <span>{label}</span>
-              </div>
-            ))}
-          </div>
+        {/* BANNER TOPO */}
+        <div className="w-full overflow-hidden leading-[0]">
+          <img
+            src="/bannerdecima.png"
+            alt="Ofertas Relâmpago Flor Leve"
+            className="hidden aspect-[1710/96] w-full object-fill lg:block"
+          />
+          <img
+            src="/bannerdecimatell.png"
+            alt="Ofertas Relâmpago Flor Leve"
+            className="block h-auto w-full lg:hidden"
+          />
         </div>
 
         {/* HEADER PRINCIPAL */}
