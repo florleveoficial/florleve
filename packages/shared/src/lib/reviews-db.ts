@@ -484,6 +484,92 @@ export async function getPendingReviewsCount(): Promise<number> {
   }
 }
 
+function mapAdminReview(row: ReviewRow): AdminReview {
+  return {
+    id: row.id,
+    productId: row.product_id,
+    productName: row.product?.name ?? "Produto removido",
+    productImage: getProductImage(row.product?.product_images),
+    customerName: row.customer_name ?? "Anônimo",
+    rating: Math.round(toNumber(row.rating)),
+    comment: row.comment ?? "",
+    title: row.title ?? "",
+    email: row.email ?? "",
+    photos: Array.isArray(row.photos) ? row.photos : [],
+    status: row.status ?? "approved",
+    verified: row.verified === true,
+    featured: row.featured === true,
+    active: true,
+    likes: toNumber(row.likes),
+    createdAt: row.created_at,
+    source: typeof row.source === "string" && row.source ? row.source : "customer",
+    isImported: row.is_imported === true,
+    sourceCreatedAt: null,
+  };
+}
+
+export type PublishedReviewsResult = {
+  reviews: AdminReview[];
+  total: number;
+  totalPages: number;
+};
+
+export type PublishedReviewsSummary = {
+  total: number;
+  average: number;
+};
+
+export async function getPublishedReviewsPage(
+  page: number,
+  pageSize: number,
+): Promise<PublishedReviewsResult> {
+  try {
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+    const result = await db
+      .from("reviews")
+      .select(
+        "id, product_id, customer_name, rating, comment, active, likes, created_at, product:products(name, slug, product_images(storage_path, is_primary, sort_order))",
+        { count: "exact" },
+      )
+      .eq("active", true)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
+
+    if (result.error) {
+      logUnknownError("reviews-public-page-load", result.error);
+      return { reviews: [], total: 0, totalPages: 0 };
+    }
+
+    const total = typeof result.count === "number" ? result.count : 0;
+    return {
+      reviews: asArray<ReviewRow>(result.data).map(mapAdminReview),
+      total,
+      totalPages: Math.ceil(total / pageSize),
+    };
+  } catch (error) {
+    logUnknownError("reviews-public-page-load", error);
+    return { reviews: [], total: 0, totalPages: 0 };
+  }
+}
+
+export async function getPublishedReviewsSummary(): Promise<PublishedReviewsSummary> {
+  try {
+    const result = await db.from("reviews").select("rating").eq("active", true);
+    if (result.error) return { total: 0, average: 0 };
+    const rows = asArray<{ rating: number }>(result.data);
+    const total = rows.length;
+    const average = total
+      ? rows.reduce((s, r) => s + toNumber(r.rating), 0) / total
+      : 0;
+    return { total, average };
+  } catch (error) {
+    logUnknownError("reviews-public-summary-load", error);
+    return { total: 0, average: 0 };
+  }
+}
+
 export async function getPublishedReviews(limit = 120): Promise<AdminReview[]> {
   try {
     const result = await db
@@ -500,27 +586,7 @@ export async function getPublishedReviews(limit = 120): Promise<AdminReview[]> {
       return [];
     }
 
-    return asArray<ReviewRow>(result.data).map((row) => ({
-      id: row.id,
-      productId: row.product_id,
-      productName: row.product?.name ?? "Produto removido",
-      productImage: getProductImage(row.product?.product_images),
-      customerName: row.customer_name ?? "Anônimo",
-      rating: Math.round(toNumber(row.rating)),
-      comment: row.comment ?? "",
-      title: row.title ?? "",
-      email: row.email ?? "",
-      photos: Array.isArray(row.photos) ? row.photos : [],
-      status: row.status ?? "approved",
-      verified: row.verified === true,
-      featured: row.featured === true,
-      active: true,
-      likes: toNumber(row.likes),
-      createdAt: row.created_at,
-      source: typeof row.source === "string" && row.source ? row.source : "customer",
-      isImported: row.is_imported === true,
-      sourceCreatedAt: null,
-    }));
+    return asArray<ReviewRow>(result.data).map(mapAdminReview);
   } catch (error) {
     logUnknownError("reviews-public-load", error);
     return [];
