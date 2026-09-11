@@ -1,17 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { Minus, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { MediaSlot } from "@/components/MediaSlot";
+import { ProductCard } from "@/components/ProductCard";
 import { ProductTitle } from "@florleve/shared/components/ProductTitle";
 import { Button } from "@florleve/shared/components/ui/button";
 import { VariantColorLabel } from "@florleve/shared/components/VariantColorLabel";
 import { formatPrice, installment, type Product } from "@florleve/shared/lib/catalog";
-import { getProductsBySlugs, resolveVariantProductImage } from "@florleve/shared/lib/catalog-db";
+import {
+  getProductsBySlugs,
+  getRecommendedProducts,
+  resolveVariantProductImage,
+} from "@florleve/shared/lib/catalog-db";
 import {
   FREE_SHIPPING_LABEL,
   getPixPrice,
-  getProductDiscountPercent,
   getShippingCost,
   getTotalPixSavingsValue,
   resolveVariant,
@@ -37,8 +41,10 @@ export const Route = createFileRoute("/carrinho")({
 
 type ResolvedItem = { product: Product; line: CartLine };
 
+const RECOMMENDATIONS_LIMIT = 8;
+
 function CartPage() {
-  const { cart, hydrated, setQty, removeFromCart, clearCart, addToCart } = useStore();
+  const { cart, hydrated, setQty, removeFromCart, clearCart } = useStore();
   const slugs = [...new Set(cart.map((line) => line.slug))].sort();
   const productsQuery = useQuery({
     queryKey: ["cart-products", slugs],
@@ -57,6 +63,15 @@ function CartPage() {
     })
     .filter((v): v is ResolvedItem => v !== null);
 
+  const cartCategories = [...new Set(products.map((product) => product.category))].sort();
+  const recommendationsQuery = useQuery({
+    queryKey: ["cart-recommendations", slugs, cartCategories],
+    queryFn: () => getRecommendedProducts(cartCategories, slugs, RECOMMENDATIONS_LIMIT),
+    enabled: hydrated && slugs.length > 0 && products.length > 0,
+    staleTime: 60_000,
+  });
+  const recommendations = recommendationsQuery.data ?? [];
+
   const itemPrice = (item: ResolvedItem) => item.line.variantPrice ?? item.product.price;
   const subtotal = items.reduce((sum, i) => sum + itemPrice(i) * i.line.qty, 0);
   const shipping = getShippingCost();
@@ -69,17 +84,6 @@ function CartPage() {
   }, 0);
   const pixPrice = getPixPrice(total);
   const totalPixSavings = getTotalPixSavingsValue(originalPrice, total);
-  const cartSlugs = new Set(cart.map((line) => line.slug));
-  const cartCategories = new Set(items.map(({ product }) => product.category));
-  const recommendations = products
-    .filter((product) => product.isAvailable !== false && !cartSlugs.has(product.slug))
-    .sort((a, b) => {
-      const score = (product: Product) =>
-        (cartCategories.has(product.category) ? 0 : product.bestSeller ? 1 : 2) * 1000000 -
-        Math.min(product.soldCount ?? 0, 100000);
-      return score(a) - score(b);
-    })
-    .slice(0, 6);
 
   function handleCheckout() {
     if (items.length === 0) {
@@ -256,111 +260,27 @@ function CartPage() {
         </div>
       )}
 
-      <RecommendedProducts
-        products={recommendations}
-        onAdd={(product) => {
-          if (product.hasVariants) {
-            return;
-          }
-          addToCart(product.slug);
-          toast.success("Produto adicionado à sacola");
-        }}
-      />
+      {items.length > 0 && recommendations.length > 0 ? (
+        <section
+          className="recommended-products mt-10 min-w-0"
+          aria-labelledby="recommended-products-title"
+        >
+          <h2 id="recommended-products-title" className="mb-5 text-xl text-[#28232E] sm:text-2xl">
+            Você também pode gostar
+          </h2>
+          <div className="recommended-products-track scrollbar-hide flex min-w-0 snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-2 touch-pan-x md:grid md:grid-cols-3 md:gap-4 md:overflow-visible md:pb-0 lg:grid-cols-3 xl:grid-cols-4">
+            {recommendations.map((product) => (
+              <div
+                key={product.slug}
+                className="recommended-product-card min-w-0 basis-[90%] shrink-0 snap-start md:w-full md:basis-auto md:max-w-none"
+              >
+                <ProductCard product={product} recommended />
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
 
-function RecommendedProducts({
-  products,
-  onAdd,
-}: {
-  products: Product[];
-  onAdd: (product: Product) => void;
-}) {
-  if (products.length === 0) return null;
-
-  return (
-    <section className="mt-10 min-w-0" aria-labelledby="recommended-products-title">
-      <h2 id="recommended-products-title" className="text-2xl font-semibold text-[#28232E]">
-        Você também pode gostar
-      </h2>
-      <div className="mt-5 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain pb-3 lg:grid lg:grid-cols-3 lg:overflow-visible xl:grid-cols-4">
-        {products.map((product) => {
-          const oldPrice =
-            product.oldPrice != null && product.oldPrice > product.price ? product.oldPrice : null;
-          const discount = getProductDiscountPercent(oldPrice ?? 0, product.price);
-          const productLink = (
-            <Link
-              to="/produto/$slug"
-              params={{ slug: product.slug }}
-              aria-label={product.name}
-              className="block"
-            >
-              <MediaSlot
-                ratio={1}
-                rounded="none"
-                imageSrc={product.image ?? undefined}
-                alt={product.name}
-                fit="contain"
-                className="!border-0 !bg-white !bg-none !shadow-none"
-              />
-            </Link>
-          );
-
-          return (
-            <article
-              key={product.slug}
-              className="group flex w-[260px] min-w-[260px] snap-start flex-col overflow-hidden rounded-2xl border border-[#EDE9FE] bg-white shadow-[0_4px_18px_rgba(40,35,46,0.05)] lg:w-auto lg:min-w-0"
-            >
-              <div className="relative p-3">
-                {productLink}
-                {discount ? (
-                  <span className="absolute left-5 top-5 z-20 rounded-full bg-[#7C3AED] px-2.5 py-1.5 text-xs font-bold leading-none text-white">
-                    {discount}% OFF
-                  </span>
-                ) : null}
-              </div>
-              <div className="flex flex-1 flex-col p-4 pt-1">
-                <Link
-                  to="/produto/$slug"
-                  params={{ slug: product.slug }}
-                  className="line-clamp-2 min-h-10 text-sm font-semibold leading-snug text-[#28232E] hover:text-primary"
-                >
-                  <ProductTitle title={product.name} />
-                </Link>
-                <div className="mt-auto pt-3">
-                  {oldPrice ? (
-                    <p className="text-xs text-[#746C7C] line-through">{formatPrice(oldPrice)}</p>
-                  ) : null}
-                  <p className="text-lg font-bold text-[#28232E]">{formatPrice(product.price)}</p>
-                  <p className="mt-0.5 text-xs font-medium text-muted-foreground">
-                    ou {formatPrice(getPixPrice(product.price))} no Pix (5% OFF)
-                  </p>
-                  <p className="mt-0.5 text-xs text-[#746C7C]">{installment(product.price)}</p>
-                </div>
-                {product.hasVariants ? (
-                  <Button
-                    asChild
-                    className="mt-4 w-full border-transparent bg-[#20C463] hover:bg-[#18A653]"
-                  >
-                    <Link to="/produto/$slug" params={{ slug: product.slug }}>
-                      <ShoppingBag className="size-4" /> Comprar
-                    </Link>
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    className="mt-4 w-full border-transparent bg-[#20C463] hover:bg-[#18A653]"
-                    onClick={() => onAdd(product)}
-                  >
-                    <ShoppingBag className="size-4" /> Comprar
-                  </Button>
-                )}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-    </section>
-  );
-}

@@ -754,6 +754,86 @@ export async function getRelatedProducts(
   }
 }
 
+/**
+ * Recommended products for the cart ("Você também pode gostar").
+ *
+ * Prioridade:
+ *  1. produtos ativos nas categorias da sacola (best-sellers primeiro);
+ *  2. best-sellers gerais como fallback;
+ *  3. destaque (featured) e novidades como último recurso.
+ *
+ * NUNCA inclui os produtos já presentes na sacola (excludeSlugs) e nunca
+ * produtos inativos. Cada camada só é consultada se a anterior não preencheu
+ * o limite, evitando chamadas desnecessárias ao Supabase.
+ */
+export async function getRecommendedProducts(
+  categorySlugs: string[],
+  excludeSlugs: string[],
+  limit = 8,
+): Promise<Product[]> {
+  const excluded = [...new Set(excludeSlugs)];
+  const result: Product[] = [];
+
+  const collect = async (pool: Product[]): Promise<void> => {
+    const seen = new Set(result.map((p) => p.slug));
+    for (const product of pool) {
+      if (result.length >= limit) return;
+      if (excluded.includes(product.slug) || seen.has(product.slug)) continue;
+      if (product.isAvailable === false) continue;
+      result.push(product);
+    }
+  };
+
+  const categories = [...new Set(categorySlugs.filter(Boolean))];
+
+  if (categories.length) {
+    try {
+      const { data: categoryRows, error: categoryError } = await supabase
+        .from("categories")
+        .select("id")
+        .in("slug", categories)
+        .eq("active", true);
+      const categoryIds = (categoryRows ?? []).map((row) => row.id);
+
+      if (!categoryError && categoryIds.length) {
+        let query = supabase
+          .from("products")
+          .select(PRODUCT_COLUMNS)
+          .in("category_id", categoryIds)
+          .eq("status", "active")
+          .order("is_best_seller", { ascending: false, nullsFirst: false })
+          .order("sold_count", { ascending: false, nullsFirst: false })
+          .order("is_featured", { ascending: false, nullsFirst: false })
+          .order("created_at", { ascending: false })
+          .limit(limit + excluded.length);
+
+        if (excluded.length) {
+          query = query.not("slug", "in", `(${excluded.join(",")})`);
+        }
+
+        const { data, error } = await query;
+        if (!error) {
+          await collect(await withPublicProductImages((data ?? []) as ProductRow[]));
+        }
+      }
+    } catch {
+      // cai para os fallbacks abaixo
+    }
+  }
+
+  if (result.length < limit) {
+    await collect(await getBestSellers(limit * 2));
+  }
+  if (result.length < limit) {
+    await collect(await getFeaturedProducts(limit * 2));
+  }
+  if (result.length < limit) {
+    await collect(await getNovelties(limit * 2));
+  }
+
+  return result.slice(0, limit);
+}
+
 export async function getProductsByCategorySlug(slug: string): Promise<Product[]> {
   try {
     const { data: category, error: categoryError } = await supabase
