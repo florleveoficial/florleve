@@ -5,6 +5,7 @@ import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import TextAlign from "@tiptap/extension-text-align";
+import { FontSize, TextStyle } from "@tiptap/extension-text-style";
 import Placeholder from "@tiptap/extension-placeholder";
 import {
   AlignCenter,
@@ -45,6 +46,8 @@ type DescriptionEditorProps = {
 
 const TOOLBAR_BASE =
   "inline-flex h-9 w-9 items-center justify-center rounded-md text-[#4B4656] transition-colors hover:bg-[#F3E8FF] hover:text-[#6D28D9] disabled:pointer-events-none disabled:opacity-40";
+
+const FONT_SIZES = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40, 48];
 
 function isValidHttpUrl(value: string) {
   const trimmed = value.trim();
@@ -108,6 +111,8 @@ export function DescriptionEditor({ value, onChange }: DescriptionEditorProps) {
       }),
       Image.configure({ allowBase64: true }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
+      FontSize.configure({ types: ["textStyle"] }),
+      TextStyle,
       Placeholder.configure({
         placeholder: "Digite ou cole a descrição do produto...",
       }),
@@ -141,6 +146,7 @@ export function DescriptionEditor({ value, onChange }: DescriptionEditorProps) {
           alignLeft: true,
           alignCenter: false,
           alignRight: false,
+          fontSize: null,
         };
       }
       return {
@@ -161,6 +167,8 @@ export function DescriptionEditor({ value, onChange }: DescriptionEditorProps) {
         alignLeft: currentEditor.isActive({ textAlign: "left" }),
         alignCenter: currentEditor.isActive({ textAlign: "center" }),
         alignRight: currentEditor.isActive({ textAlign: "right" }),
+        fontSize: (currentEditor.getAttributes("textStyle") as { fontSize?: unknown }).fontSize as
+          string | null | undefined,
       };
     },
   });
@@ -177,6 +185,7 @@ export function DescriptionEditor({ value, onChange }: DescriptionEditorProps) {
     alignLeft: true,
     alignCenter: false,
     alignRight: false,
+    fontSize: null,
   };
 
   const focusEditor = () => editor?.chain().focus().run();
@@ -185,13 +194,23 @@ export function DescriptionEditor({ value, onChange }: DescriptionEditorProps) {
     if (!editor) return;
     if (level === 0) {
       editor.chain().focus().setParagraph().run();
-    } else {
-      editor
-        .chain()
-        .focus()
-        .toggleHeading({ level: level as 1 | 2 | 3 })
-        .run();
+      return;
     }
+    const headingLevel = level as 1 | 2 | 3;
+    if (!editor.isActive("heading", { level: headingLevel })) {
+      editor.chain().focus().toggleHeading({ level: headingLevel }).run();
+    } else {
+      editor.chain().focus().run();
+    }
+  };
+
+  const applyFontSize = (sizePx: string) => {
+    if (!editor) return;
+    if (!sizePx) {
+      editor.chain().focus().unsetFontSize().removeEmptyTextStyle().run();
+      return;
+    }
+    editor.chain().focus().setFontSize(sizePx).run();
   };
 
   const toggleBold = () => editor?.chain().focus().toggleBold().run();
@@ -271,6 +290,20 @@ export function DescriptionEditor({ value, onChange }: DescriptionEditorProps) {
             <option value={1}>Título 1</option>
             <option value={2}>Título 2</option>
             <option value={3}>Título 3</option>
+          </select>
+
+          <select
+            value={activeState.fontSize ?? ""}
+            onChange={(e) => applyFontSize(e.target.value)}
+            aria-label="Tamanho da fonte"
+            className="h-9 rounded-md border border-[#EDE9F3] bg-white px-2 pr-7 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
+          >
+            <option value="">Padrão</option>
+            {FONT_SIZES.map((size) => (
+              <option key={size} value={`${size}px`}>
+                {size}px
+              </option>
+            ))}
           </select>
 
           <span className="mx-1 hidden h-5 w-px bg-[#EDE9F3] sm:block" />
