@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { Camera, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Star, ThumbsUp, X } from "lucide-react";
 import {
   getProductReviewsPage,
@@ -286,14 +285,6 @@ export function ProductReviewsSection({
                 </ul>
               </nav>
             ) : null}
-            <p className="pt-1 text-center">
-              <Link
-                to="/avaliacoes"
-                className="text-sm font-medium text-[#6D28D9] underline decoration-[#6D28D9]/40 underline-offset-4 transition-colors hover:text-[#5B21B6] hover:decoration-[#6D28D9]"
-              >
-                Ver todas as avaliações
-              </Link>
-            </p>
           </div>
         ) : (
           <div className="mt-6 rounded-2xl bg-[#FAFAFA] p-8 text-center text-sm text-[#6D6473]">
