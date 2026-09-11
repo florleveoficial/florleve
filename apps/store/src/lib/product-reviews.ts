@@ -1,8 +1,8 @@
 import { supabase } from "@florleve/shared/integrations/supabase/client";
 
-type ReviewResult = { data: unknown; error: unknown };
+type ReviewResult = { data: unknown; error: unknown; count?: number | null };
 type ReviewQuery = PromiseLike<ReviewResult> & {
-  select: (columns?: string) => ReviewQuery;
+  select: (columns?: string, options?: { count?: string; head?: boolean }) => ReviewQuery;
   eq: (column: string, value: unknown) => ReviewQuery;
   order: (column: string, options?: { ascending?: boolean }) => ReviewQuery;
   limit: (count: number) => ReviewQuery;
@@ -144,4 +144,81 @@ export async function submitProductReview(input: {
     if (uploadedPaths.length) await supabase.storage.from("review-images").remove(uploadedPaths);
     throw result.error;
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Paginated product reviews (supabase .range + count)                        */
+/* -------------------------------------------------------------------------- */
+
+export const REVIEWS_PER_PAGE = 5;
+
+export type ProductReviewPage = {
+  reviews: ProductReview[];
+  total: number;
+  totalPages: number;
+};
+
+export type ProductReviewSummary = {
+  total: number;
+  average: number;
+  distribution: Array<{ rating: number; count: number }>;
+};
+
+function reviewOrder(sort: ReviewSort): { column: "rating" | "created_at"; ascending: boolean } {
+  if (sort === "highest") return { column: "rating", ascending: false };
+  if (sort === "lowest") return { column: "rating", ascending: true };
+  if (sort === "oldest") return { column: "created_at", ascending: true };
+  // recent / photos: server order by date. Photos-first global sort
+  // is infeasible with server-side pagination without a DB change.
+  return { column: "created_at", ascending: false };
+}
+
+const REVIEW_SELECT_COLUMNS =
+  "id, product_id, customer_name, rating, title, comment, photos, verified, likes, created_at, source";
+
+export async function getProductReviewsPage(
+  productId: string,
+  page: number,
+  pageSize = REVIEWS_PER_PAGE,
+  sort: ReviewSort = "recent",
+): Promise<ProductReviewPage> {
+  const { column, ascending } = reviewOrder(sort);
+  const from = Math.max(0, (page - 1) * pageSize);
+  const to = from + pageSize - 1;
+  const result = await db
+    .from("reviews")
+    .select(REVIEW_SELECT_COLUMNS, { count: "exact" })
+    .eq("product_id", productId)
+    .eq("status", "approved")
+    .eq("active", true)
+    .order(column, { ascending })
+    .order("id", { ascending: false })
+    .range(from, to);
+  if (result.error) throw result.error;
+  const total = typeof result.count === "number" ? result.count : 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const list = Array.isArray(result.data)
+    ? result.data.map((row) => normalize(row as Record<string, unknown>))
+    : [];
+  return { reviews: list, total, totalPages };
+}
+
+export async function getProductReviewsSummary(productId: string): Promise<ProductReviewSummary> {
+  const result = await db
+    .from("reviews")
+    .select("rating")
+    .eq("product_id", productId)
+    .eq("status", "approved")
+    .eq("active", true);
+  if (result.error) throw result.error;
+  const rows = Array.isArray(result.data) ? (result.data as Array<Record<string, unknown>>) : [];
+  const distribution = [5, 4, 3, 2, 1].map((rating) => ({
+    rating,
+    count: rows.filter((r) => Number(r["rating"]) === rating).length,
+  }));
+  const total = rows.length;
+  const average = total
+    ? rows.reduce((sum, r) => sum + (Number(r["rating"]) || 0), 0) / total
+    : 0;
+  return { total, average, distribution };
 }

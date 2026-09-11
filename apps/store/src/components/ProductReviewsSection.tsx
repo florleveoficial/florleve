@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import { Camera, CheckCircle2, ChevronDown, Star, ThumbsUp, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { Camera, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Star, ThumbsUp, X } from "lucide-react";
 import {
+  getProductReviewsPage,
+  REVIEWS_PER_PAGE,
   submitProductReview,
   type ProductReview,
+  type ProductReviewPage,
+  type ProductReviewSummary,
   type ReviewSort,
 } from "@/lib/product-reviews";
-import { getReviews } from "@/lib/repositories";
+import { useIsMobile } from "@florleve/shared/hooks/use-mobile";
 import { cn } from "@florleve/shared/lib/utils";
 
 function Stars({
@@ -32,45 +37,115 @@ function Stars({
   );
 }
 
+function getPageItems(
+  current: number,
+  totalPages: number,
+  siblings = 2,
+  showAllThreshold = 7,
+): (number | "ellipsis")[] {
+  const total = Math.max(1, totalPages);
+  if (total <= showAllThreshold) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+
+  const left = Math.max(1, current - siblings);
+  const right = Math.min(total, current + siblings);
+  const items: (number | "ellipsis")[] = [];
+
+  if (left > 1) items.push(1);
+  if (left > 2) items.push("ellipsis");
+  for (let i = left; i <= right; i++) items.push(i);
+  if (right < total - 1) items.push("ellipsis");
+  if (right < total) items.push(total);
+
+  return items;
+}
+
 export function ProductReviewsSection({
   productId,
-  initialReviews,
+  initialPage,
+  summary,
 }: {
   productId: string;
-  initialReviews: ProductReview[];
+  initialPage: ProductReviewPage;
+  summary: ProductReviewSummary;
 }) {
-  const [reviews, setReviews] = useState(initialReviews);
+  const [reviews, setReviews] = useState<ProductReview[]>(initialPage.reviews);
+  const [total, setTotal] = useState(initialPage.total);
+  const [totalPages, setTotalPages] = useState(initialPage.totalPages);
+  const [page, setPage] = useState(1);
   const [sort, setSort] = useState<ReviewSort>("recent");
   const [showForm, setShowForm] = useState(false);
   const [lightbox, setLightbox] = useState<string | null>(null);
-  const [visibleCount, setVisibleCount] = useState(10);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (sort === "recent") return;
-    setLoading(true);
-    void getReviews(productId, sort)
-      .then(setReviews)
-      .finally(() => setLoading(false));
-  }, [productId, sort]);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const skipFetchRef = useRef(true);
+  const skipScrollRef = useRef(true);
+  const requestSeq = useRef(0);
+  const isMobile = useIsMobile();
 
-  const distribution = useMemo(
-    () =>
-      [5, 4, 3, 2, 1].map((rating) => ({
-        rating,
-        count: reviews.filter((review) => review.rating === rating).length,
-      })),
-    [reviews],
-  );
-  const average = useMemo(
-    () => (reviews.length ? reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length : 0),
-    [reviews],
-  );
+  // Produto mudou (navegação produto→produto mantém o componente montado):
+  // volta para a página 1/ordenação padrão e usa os dados já carregados pelo loader.
+  // Observação: depende só de productId — `initialPage` vem do loaderData e sua
+  // identidade pode variar a cada render; depender dela re-armaria os guards.
+  useEffect(() => {
+    setPage(1);
+    setSort("recent");
+    setReviews(initialPage.reviews);
+    setTotal(initialPage.total);
+    setTotalPages(initialPage.totalPages);
+    requestSeq.current += 1;
+    setLoading(false);
+    skipFetchRef.current = true;
+    skipScrollRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productId]);
+
+  // Página/ordenação: busca real no Supabase (.range). Só o resultado mais
+  // recente vence (race condition-safe). O carregamento inicial vem do loader.
+  useEffect(() => {
+    if (skipFetchRef.current) {
+      skipFetchRef.current = false;
+      return;
+    }
+    const seq = ++requestSeq.current;
+    setLoading(true);
+    void getProductReviewsPage(productId, page, REVIEWS_PER_PAGE, sort)
+      .then((next) => {
+        if (requestSeq.current !== seq) return;
+        setReviews(next.reviews);
+        setTotal(next.total);
+        setTotalPages(next.totalPages);
+      })
+      .catch(() => {
+        if (requestSeq.current !== seq) return;
+        setReviews([]);
+        setTotal(0);
+        setTotalPages(1);
+      })
+      .finally(() => {
+        if (requestSeq.current === seq) setLoading(false);
+      });
+  }, [productId, page, sort]);
+
+  // Scroll suave até o começo da seção ao trocar de página (não no primeiro carregamento).
+  useEffect(() => {
+    if (skipScrollRef.current) {
+      skipScrollRef.current = false;
+      return;
+    }
+    sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [page]);
+
+  const goToPage = (p: number) => setPage(p);
+  const pageItems = getPageItems(page, totalPages, isMobile ? 1 : 2);
 
   return (
     <section
       id="avaliacoes-produto"
-      className="mt-12 min-w-0 font-sans"
+      ref={sectionRef}
+      className="mt-12 scroll-mt-24 min-w-0 font-sans"
       aria-labelledby="product-reviews-title"
     >
       <h2
@@ -83,18 +158,18 @@ export function ProductReviewsSection({
         <div className="grid gap-8 md:grid-cols-[220px_minmax(0,1fr)] md:items-center">
           <div className="text-center">
             <p className="text-5xl font-bold leading-none text-[#FBBF24]">
-              {average.toFixed(1).replace(".", ",")}
+              {summary.average.toFixed(1).replace(".", ",")}
               <span className="text-xl text-[#1D1921]">/5</span>
             </p>
             <Stars
-              rating={Math.round(average)}
+              rating={Math.round(summary.average)}
               large
               className="mt-1 w-full items-center justify-center gap-1"
             />
-            <p className="mt-1 text-sm text-[#6D6473]">De {reviews.length} avaliações</p>
+            <p className="mt-1 text-sm text-[#6D6473]">De {summary.total} avaliações</p>
           </div>
           <div className="space-y-2">
-            {distribution.map(({ rating, count }) => (
+            {summary.distribution.map(({ rating, count }) => (
               <div
                 key={rating}
                 className="grid grid-cols-[32px_minmax(0,1fr)_36px] items-center gap-2 text-sm"
@@ -103,7 +178,7 @@ export function ProductReviewsSection({
                 <div className="h-3 overflow-hidden rounded-full bg-[#E2E2E2]">
                   <div
                     className="h-full rounded-full bg-[#FBBF24]"
-                    style={{ width: `${reviews.length ? (count / reviews.length) * 100 : 0}%` }}
+                    style={{ width: `${summary.total ? (count / summary.total) * 100 : 0}%` }}
                   />
                 </div>
                 <span className="text-right text-[#4B4656]">{count}</span>
@@ -127,7 +202,7 @@ export function ProductReviewsSection({
               value={sort}
               onChange={(event) => {
                 setSort(event.target.value as ReviewSort);
-                setVisibleCount(10);
+                setPage(1);
               }}
               className="absolute h-px w-px overflow-hidden opacity-0"
               aria-label="Ordenar avaliações"
@@ -142,20 +217,83 @@ export function ProductReviewsSection({
         </div>
 
         {loading ? <p className="mt-6 text-sm text-[#6D6473]">Carregando avaliações...</p> : null}
-        {reviews.length ? (
-          <div className="mt-6 space-y-4">
-            {reviews.slice(0, visibleCount).map((review) => (
+        {total > 0 ? (
+          <div className={cn("mt-6 space-y-4 transition-opacity", loading && "opacity-60")}>
+            {reviews.map((review) => (
               <ReviewCard key={review.id} review={review} onImageClick={setLightbox} />
             ))}
-            {visibleCount < reviews.length ? (
-              <button
-                type="button"
-                onClick={() => setVisibleCount((count) => count + 5)}
-                className="w-full rounded-lg border border-[#D9D1E3] px-4 py-3 text-sm font-semibold text-[#6D28D9] hover:bg-[#FAF7FE]"
-              >
-                Ver mais avaliações
-              </button>
+            {totalPages > 1 ? (
+              <nav aria-label="Paginação das avaliações" className="pt-2">
+                <ul className="flex items-center justify-center gap-1 sm:gap-1.5">
+                  {/* Anterior */}
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => goToPage(page - 1)}
+                      disabled={page <= 1}
+                      aria-label="Página anterior"
+                      className="inline-flex h-8 items-center gap-1 rounded-full border border-[#D9D1E3] px-2 text-sm text-[#6D6473] transition-colors hover:bg-[#F6F1FB] hover:text-[#6D28D9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6D28D9] disabled:pointer-events-none disabled:opacity-40 sm:h-9 sm:px-2.5"
+                    >
+                      <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
+                      <span className="hidden sm:inline">Anterior</span>
+                    </button>
+                  </li>
+
+                  {/* Números */}
+                  {pageItems.map((item, index) =>
+                    item === "ellipsis" ? (
+                      <li key={`e-${index}`}>
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex size-8 items-center justify-center text-sm text-[#6D6473] sm:size-9"
+                        >
+                          …
+                        </span>
+                      </li>
+                    ) : (
+                      <li key={item}>
+                        <button
+                          type="button"
+                          onClick={() => goToPage(item)}
+                          aria-current={item === page ? "page" : undefined}
+                          aria-label={`Página ${item}`}
+                          className={cn(
+                            "inline-flex size-8 items-center justify-center rounded-full text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6D28D9] sm:size-9",
+                            item === page
+                              ? "bg-[#6D28D9] text-white shadow-sm"
+                              : "text-[#6D6473] hover:bg-[#F6F1FB] hover:text-[#6D28D9]",
+                          )}
+                        >
+                          {item}
+                        </button>
+                      </li>
+                    ),
+                  )}
+
+                  {/* Próxima */}
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => goToPage(page + 1)}
+                      disabled={page >= totalPages}
+                      aria-label="Próxima página"
+                      className="inline-flex h-8 items-center gap-1 rounded-full border border-[#D9D1E3] px-2 text-sm text-[#6D6473] transition-colors hover:bg-[#F6F1FB] hover:text-[#6D28D9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6D28D9] disabled:pointer-events-none disabled:opacity-40 sm:h-9 sm:px-2.5"
+                    >
+                      <span className="hidden sm:inline">Próxima</span>
+                      <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+                    </button>
+                  </li>
+                </ul>
+              </nav>
             ) : null}
+            <p className="pt-1 text-center">
+              <Link
+                to="/avaliacoes"
+                className="text-sm font-medium text-[#6D28D9] underline decoration-[#6D28D9]/40 underline-offset-4 transition-colors hover:text-[#5B21B6] hover:decoration-[#6D28D9]"
+              >
+                Ver todas as avaliações
+              </Link>
+            </p>
           </div>
         ) : (
           <div className="mt-6 rounded-2xl bg-[#FAFAFA] p-8 text-center text-sm text-[#6D6473]">

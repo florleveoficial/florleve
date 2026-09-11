@@ -29,12 +29,8 @@ import {
   getTotalPixSavingsValue,
 } from "@/lib/checkout";
 import { resolveProductImageUrl } from "@florleve/shared/lib/catalog-db";
-import {
-  getCategories,
-  getProductDetail,
-  getRelated,
-  getReviews,
-} from "@/lib/repositories";
+import { getProductReviewsPage, getProductReviewsSummary, REVIEWS_PER_PAGE } from "@/lib/product-reviews";
+import { getCategories, getProductDetail, getRelated } from "@/lib/repositories";
 import { supabase } from "@florleve/shared/integrations/supabase/client";
 import { sanitizeRichText } from "@florleve/shared/lib/rich-text";
 import { useStore } from "@florleve/shared/lib/store";
@@ -48,27 +44,33 @@ export const Route = createFileRoute("/produto/$slug")({
     ]);
     if (!product) throw notFound();
 
-    const [productReviews, related] = await Promise.all([
-      getReviews(product.id).catch(() => []),
+    const [reviewsPage, reviewsSummary, related] = await Promise.all([
+      getProductReviewsPage(product.id, 1, REVIEWS_PER_PAGE).catch(() => ({
+        reviews: [],
+        total: 0,
+        totalPages: 0,
+      })),
+      getProductReviewsSummary(product.id).catch(() => ({
+        total: 0,
+        average: 0,
+        distribution: [5, 4, 3, 2, 1].map((rating) => ({ rating, count: 0 })),
+      })),
       getRelated(product.category, product.id, 8, context.categoryScope),
     ]);
-    const productReviewCount = productReviews.length;
-    const productReviewAverage = productReviewCount
-      ? productReviews.reduce((sum, review) => sum + review.rating, 0) / productReviewCount
-      : 0;
     const descriptionHtml = await sanitizeRichText(
       product.description || product.shortDescription || "",
     );
     return {
       product: {
         ...product,
-        rating: productReviewAverage,
-        reviews: productReviewCount,
+        rating: reviewsSummary.average,
+        reviews: reviewsSummary.total,
       },
       category: categories.find((item) => item.slug === product.category),
       related,
       descriptionHtml,
-      productReviews,
+      reviewsPage,
+      reviewsSummary,
     };
   },
   head: ({ loaderData }) => {
@@ -123,7 +125,7 @@ const paymentBrands = [
 ] as const;
 
 function ProductPage() {
-  const { product, related, descriptionHtml, productReviews } = Route.useLoaderData();
+  const { product, related, descriptionHtml, reviewsPage, reviewsSummary } = Route.useLoaderData();
   const navigate = Route.useNavigate();
   const { addToCart } = useStore();
   const [activeImage, setActiveImage] = useState(0);
@@ -139,10 +141,8 @@ function ProductPage() {
   const optionsData = product.variants?.options ?? [];
   const variantsData = product.variants?.variants ?? [];
   const hasVariants = !!product.hasVariants && optionsData.length > 0 && variantsData.length > 0;
-  const productReviewCount = productReviews.length;
-  const productReviewAverage = productReviewCount
-    ? productReviews.reduce((sum, review) => sum + review.rating, 0) / productReviewCount
-    : 0;
+  const productReviewCount = reviewsSummary.total;
+  const productReviewAverage = reviewsSummary.average;
 
   const [selectedValues, setSelectedValues] = useState<Record<string, string>>({});
   const [selectionProductSlug, setSelectionProductSlug] = useState(product.slug);
@@ -767,7 +767,7 @@ function ProductPage() {
               ) : null}
             </div>
 
-            <ProductReviewsSection productId={product.id} initialReviews={productReviews} />
+            <ProductReviewsSection productId={product.id} initialPage={reviewsPage} summary={reviewsSummary} />
 
             {related.length ? (
               <section
