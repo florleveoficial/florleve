@@ -26,6 +26,9 @@ dist-ssr
 .wrangler/
 .dev.vars
 
+# Supabase CLI — arquivos locais (nunca versionar credenciais/state local)
+supabase/.temp/
+
 # Worker — relatórios/dumps locais de migração (não versionar)
 workers/reports/
 
