@@ -1,7 +1,22 @@
-project_id = "zbfniaxaydaiquiyzhcm"
+project_id = "pmjhdingimynfrkqytjo"
 
 [functions.mercado-pago-create-payment]
 verify_jwt = false
 
+[functions.mercado-pago-create-boleto]
+verify_jwt = false
+
+[functions.mercado-pago-payment-status]
+verify_jwt = false
+
 [functions.mercado-pago-webhook]
 verify_jwt = false
+
+[functions.coupons-validate]
+verify_jwt = false
+
+[functions.import-product-reviews]
+verify_jwt = true
+
+[functions.import-text-reviews]
+verify_jwt = true
