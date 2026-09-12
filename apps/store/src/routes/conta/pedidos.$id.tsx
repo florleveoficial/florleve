@@ -47,7 +47,6 @@ type Order = {
   shipping_address: Record<string, unknown> | null;
   subtotal: number;
   discount: number;
-  coupon_discount: number | null;
   coupon_code: string | null;
   pix_discount: number;
   shipping_cost: number;
@@ -60,7 +59,8 @@ type Order = {
   created_at: string;
   paid_at: string | null;
   mercado_pago_payment_id: string | null;
-  payment_card: Record<string, unknown> | null;
+  card_last_four: string | null;
+  card_installments: number | null;
 };
 
 function CustomerOrderDetail() {
@@ -86,7 +86,7 @@ function CustomerOrderDetail() {
       const { data: found, error: orderError } = await (supabase as any)
         .from("orders")
         .select(
-          "id, order_number, full_name, email, phone, cpf, shipping_address, subtotal, discount, coupon_discount, coupon_code, pix_discount, shipping_cost, total, payment_method, payment_status, fulfillment_status, tracking_code, tracking_carrier, created_at, paid_at, mercado_pago_payment_id, payment_card",
+          "id, order_number, full_name, email, phone, cpf, shipping_address, subtotal, discount, coupon_code, pix_discount, shipping_cost, total, payment_method, payment_status, fulfillment_status, tracking_code, tracking_carrier, created_at, paid_at, mercado_pago_payment_id, card_last_four, card_installments",
         )
         .eq("id", id)
         .eq("customer_id", user.id)
@@ -299,7 +299,7 @@ function CustomerOrderDetail() {
                 : "Aguardando pagamento"}
             </p>
           ) : (
-            <CardInfo card={order.payment_card} />
+            <CardInfo last4={order.card_last_four} installments={order.card_installments} />
           )}
         </Info>
         <Info title="Método de entrega">
@@ -563,10 +563,9 @@ function Summary({ order }: { order: Order }) {
       <Rows
         rows={[
           ["Produtos", currency(order.subtotal)],
-          ["Desconto promoção", order.discount ? `- ${currency(order.discount)}` : null],
           [
             "Cupom",
-            order.coupon_code ? `${order.coupon_code} · -${currency(order.coupon_discount)}` : null,
+            order.coupon_code ? `${order.coupon_code} · -${currency(order.discount)}` : null,
           ],
           ["Desconto Pix", order.pix_discount ? `- ${currency(order.pix_discount)}` : null],
           ["Frete", order.shipping_cost ? currency(order.shipping_cost) : "GRÁTIS"],
@@ -661,19 +660,19 @@ function ReviewModal({
     </div>
   );
 }
-function CardInfo({ card }: { card: Record<string, unknown> | null }) {
-  return card ? (
+function CardInfo({ last4, installments }: { last4: string | null; installments: number | null }) {
+  if (!last4 && installments == null) return null;
+  return (
     <div className="mt-3">
       <Rows
         rows={[
           ["Cartão", "Cartão de crédito"],
-          ["Bandeira", card["brand"]],
-          ["Parcelas", card["installments"]],
-          ["Últimos 4 dígitos", card["last4"]],
+          ["Parcelas", installments],
+          ["Últimos 4 dígitos", last4],
         ]}
       />
     </div>
-  ) : null;
+  );
 }
 function TrackButton({ carrier }: { carrier: string | null }) {
   return carrier === "correios" ? (
