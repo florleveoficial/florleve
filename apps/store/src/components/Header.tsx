@@ -162,10 +162,91 @@ export function Header() {
   const [suggestionsError, setSuggestionsError] = useState(false);
   const [searchHistory, setSearchHistory] = useState<string[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
   const searchAreaRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const desktopSearchAreaRef = useRef<HTMLFormElement>(null);
   const searchRequestRef = useRef(0);
+  const prefersReducedMotionRef = useRef(false);
+
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const headerHiddenRef = useRef(false);
+  const lastScrollYRef = useRef(0);
+  const scrollRafRef = useRef(0);
+  const scrollDirRef = useRef<"down" | "up" | null>(null);
+  const upAccumRef = useRef(0);
+
+  useEffect(() => {
+    prefersReducedMotionRef.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReducedMotionRef.current) return;
+
+    const SCROLL_THRESHOLD = 8;
+    const TOP_KEEP_VISIBLE = 4;
+    const HIDE_AT_PROGRESS = 0.5;
+    const SHOW_AFTER_UP_DISTANCE = 80;
+
+    const onScroll = () => {
+      if (scrollRafRef.current) return;
+      scrollRafRef.current = requestAnimationFrame(() => {
+        scrollRafRef.current = 0;
+        const y = window.scrollY;
+        const delta = y - lastScrollYRef.current;
+        lastScrollYRef.current = y;
+        if (Math.abs(delta) < SCROLL_THRESHOLD) return;
+
+        const dir = delta > 0 ? ("down" as const) : ("up" as const);
+        const scrollableHeight = document.documentElement.scrollHeight - window.innerHeight;
+        const hideActivationPoint = scrollableHeight * HIDE_AT_PROGRESS;
+
+        if (y <= TOP_KEEP_VISIBLE) {
+          if (headerHiddenRef.current) {
+            headerHiddenRef.current = false;
+            setHeaderHidden(false);
+          }
+          upAccumRef.current = 0;
+          scrollDirRef.current = null;
+          return;
+        }
+
+        if (headerHiddenRef.current) {
+          if (dir === "up") {
+            upAccumRef.current += -delta;
+            if (upAccumRef.current >= SHOW_AFTER_UP_DISTANCE) {
+              headerHiddenRef.current = false;
+              setHeaderHidden(false);
+              upAccumRef.current = 0;
+            }
+          } else {
+            upAccumRef.current = 0;
+          }
+          return;
+        }
+
+        if (y > hideActivationPoint && dir === "down" && scrollDirRef.current !== "down") {
+          scrollDirRef.current = "down";
+          headerHiddenRef.current = true;
+          setHeaderHidden(true);
+          upAccumRef.current = 0;
+        } else if (dir === "up") {
+          scrollDirRef.current = "up";
+        }
+      });
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    headerHiddenRef.current = false;
+    setHeaderHidden(false);
+    upAccumRef.current = 0;
+    scrollDirRef.current = null;
+    lastScrollYRef.current = window.scrollY;
+  }, [location.pathname]);
 
   useEffect(() => {
     try {
@@ -267,7 +348,12 @@ export function Header() {
       {/* =====================================================
           HEADER
       ====================================================== */}
-      <header className="fixed inset-x-0 top-0 z-50 border-b-0 bg-[rgba(255,253,252,0.96)] backdrop-blur-md">
+      <header
+        ref={headerRef}
+        className={`fixed inset-x-0 top-0 z-50 border-b-0 bg-[rgba(255,253,252,0.96)] backdrop-blur-md transition-transform duration-300 ease-out will-change-transform ${
+          headerHidden ? "-translate-y-full" : "translate-y-0"
+        }`}
+      >
         {/* BANNER TOPO */}
         <div className="w-full overflow-hidden leading-[0]">
           <img
