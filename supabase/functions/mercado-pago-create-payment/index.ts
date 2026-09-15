@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { cents, buildOrdersPayload } from "../_shared/mercado-pago-orders.ts";
+import { checkoutReference, executeCheckout } from "../_shared/orders-checkout.ts";
 import {
   getCorsHeaders,
   jsonResponse,
@@ -11,8 +12,6 @@ import {
   isValidCouponCodeFormat,
   normalizeCouponCode,
   normalizeShippingCost,
-  recordCouponUsage,
-  roundCurrency,
   validateCoupon,
 } from "../_shared/coupons.ts";
 
@@ -42,7 +41,9 @@ interface CreatePaymentRequest {
     state: string;
   };
   paymentMethod: "pix" | "credit_card" | "debit_card";
+  deviceId?: string;
   cardToken?: string; // For credit card payments
+  cardPayer?: { email?: string; identification?: { type?: string; number?: string } };
   paymentMethodId?: string;
   issuerId?: string;
   installments?: number;
@@ -64,7 +65,7 @@ async function fetchProductDetails(supabase: any, productId: string, variantId?:
     .from("products")
     .select(
       `
-       id, name, slug, price, cost_price, stock, track_inventory, allow_backorder, status,
+       id, name, slug, sku, price, cost_price, stock, track_inventory, allow_backorder, status,
        product_variants(id, title, sku, price, cost, stock, is_active, option_values, image_url)
     `,
     )
@@ -197,15 +198,15 @@ async function validateShippingAddress(
   return null;
 }
 
-serve(async (req) => {
-  const cors = getCorsHeaders(req);
+export async function handleRequest(req: Request) {
+  const cors = getCorsHeaders(req, "POST, OPTIONS");
 
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: cors });
   }
 
   try {
-    const { user, error: authError } = await verifyAuth(req);
+    const { user, error: authError } = await verifyAuth(req, cors);
     if (authError) return authError;
 
     const idempotencyKey = req.headers.get("x-idempotency-key") || generateIdempotencyKey();
@@ -217,6 +218,7 @@ serve(async (req) => {
       shipping,
       paymentMethod,
       cardToken,
+      cardPayer,
       paymentMethodId,
       issuerId,
       installments,
@@ -230,8 +232,10 @@ serve(async (req) => {
       utm_term,
     } = body;
     const normalizedCardToken = cardToken?.trim();
+    if (!customer?.email || !customer.name || !customer.cpf || !customer.phone) return jsonResponse({ error: "Customer details required" }, 400, cors);
 
-    if (paymentMethod === "credit_card" && !normalizedCardToken) {
+    if (!["pix", "credit_card", "debit_card"].includes(paymentMethod)) return jsonResponse({ error: "Invalid payment method" }, 400, cors);
+    if (paymentMethod !== "pix" && (!normalizedCardToken || !paymentMethodId || !Number.isInteger(installments) || installments! < 1)) {
       return jsonResponse({ error: "Card token is required for credit card payments" }, 400, cors);
     }
 
@@ -282,6 +286,7 @@ serve(async (req) => {
     const validatedItems = [];
 
     for (const item of items) {
+      if (!Number.isSafeInteger(item.quantity) || item.quantity < 1) throw new Error("Invalid item quantity");
       const {
         product,
         variant,
@@ -334,8 +339,9 @@ serve(async (req) => {
         throw new Error(`Insufficient stock for ${product.name}. Available: ${availableStock}`);
       }
 
-      const totalPrice = unitPrice * item.quantity;
-      subtotal += totalPrice;
+      unitPrice = cents(unitPrice) / 100;
+      const totalPrice = cents(unitPrice) * item.quantity / 100;
+      subtotal = (cents(subtotal) + cents(totalPrice)) / 100;
 
       console.log("[ORDER-ITEM]", {
         productId: product.id,
@@ -410,7 +416,7 @@ serve(async (req) => {
       coupon = validation.coupon;
       discount = validation.discountAmount;
     }
-    const total = roundCurrency(Math.max(0, subtotal - discount) + shippingCost);
+    const total = (Math.max(0, cents(subtotal) - cents(discount)) + cents(shippingCost)) / 100;
     console.log("[ORDER] total calculado", {
       items: validatedItems.map((i) => ({
         name: i.productName,
@@ -453,35 +459,10 @@ serve(async (req) => {
           ? "Taxa cartão débito"
           : null;
 
-    // Upsert customer
-    const customerId = user.id;
+    const customerId = (user as { id: string }).id;
     const normalizedEmail = customer.email.trim().toLowerCase();
-    const { error: customerError } = await supabase.from("customers").upsert(
-      {
-        id: user.id,
-        email: normalizedEmail,
-        cpf: formatCpf(customer.cpf),
-        phone: formatPhone(customer.phone),
-        full_name: customer.name,
-      },
-      { onConflict: "id" },
-    );
-
-    if (customerError) {
-      console.error("[ORDER CREATE ERROR] customer upsert", {
-        message: customerError.message,
-        code: customerError.code,
-        details: customerError.details,
-        hint: customerError.hint,
-      });
-      // Don't fail - continue with order creation
-    }
-
-    // Create order in DB with pending status
-    console.log("[ORDER] inserindo orders...");
-    const { data: order, error: orderError } = await supabase
-      .from("orders")
-      .insert({
+    const reference = await checkoutReference(customerId, idempotencyKey);
+    const orderDraft = {
         customer_id: customerId,
         email: normalizedEmail,
         cpf: formatCpf(customer.cpf),
@@ -509,52 +490,10 @@ serve(async (req) => {
         utm_term: utm_term ?? null,
         payment_status: "pending",
         fulfillment_status: "processing",
-        idempotency_key: idempotencyKey,
-      })
-      .select()
-      .single();
-
-    if (orderError) {
-      console.error("[ORDER CREATE ERROR]", {
-        message: orderError.message,
-        code: orderError.code,
-        details: orderError.details,
-        hint: orderError.hint,
-      });
-      throw orderError;
-    }
-    console.log("[ORDER] order criado", {
-      orderId: order.id,
-      orderNumber: order.order_number,
-      customerId: order.customer_id,
-      authUserId: (user as { id: string }).id,
-    });
-    if (checkoutSessionId) {
-      const { error: sessionError } = await supabase
-        .from("checkout_sessions")
-        .update({ status: "converted", converted_order_id: order.id })
-        .eq("session_id", checkoutSessionId)
-        .eq("user_id", customerId);
-      if (sessionError) console.error("[CHECKOUT SESSION CONVERSION ERROR]", sessionError);
-    }
-
-    const mercadoPagoOrderInfo = {
-      order_id: order.id,
-      customer_name: customer.name,
-      customer_email: customer.email,
-      customer_cpf: formatCpf(customer.cpf),
-      customer_phone: formatPhone(customer.phone),
-      shipping_address: JSON.stringify(normalizedShipping),
-    };
-
-    // Insert order items
-    console.log("[ORDER] inserindo order_items", {
-      orderId: order.id,
-      count: validatedItems.length,
-    });
-    const { error: itemsError } = await supabase.from("order_items").insert(
-      validatedItems.map((item) => ({
-        order_id: order.id,
+        idempotency_key: reference,
+      };
+    const orderItems =       validatedItems.map((item) => ({
+        order_id: reference,
         product_id: item.productId,
         variant_id: item.variantId,
         product_name: item.productName,
@@ -574,307 +513,18 @@ serve(async (req) => {
             : Number((item.supplierCostUnit * item.quantity).toFixed(2)),
         source: item.source,
         order_bump_id: item.orderBumpId,
-      })),
-    );
-
-    if (itemsError) {
-      console.error("[ORDER CREATE ERROR]", {
-        message: itemsError.message,
-        code: itemsError.code,
-        details: itemsError.details,
-        hint: itemsError.hint,
-      });
-      await supabase.from("orders").delete().eq("id", order.id);
-      throw itemsError;
-    }
-    const { data: persistedItems, error: persistedItemsError } = await supabase
-      .from("order_items")
-      .select("id")
-      .eq("order_id", order.id);
-    if (persistedItemsError || persistedItems?.length !== validatedItems.length) {
-      console.error("[ORDER CREATE ERROR] order_items persistence check", {
-        message: persistedItemsError?.message ?? "Unexpected item count",
-        code: persistedItemsError?.code,
-        details: persistedItemsError?.details,
-        hint: persistedItemsError?.hint,
-        expected: validatedItems.length,
-        actual: persistedItems?.length ?? 0,
-      });
-      await supabase.from("orders").delete().eq("id", order.id);
-      throw persistedItemsError ?? new Error("Order items persistence check failed");
-    }
-    console.log("[ORDER] order_items criados", { orderId: order.id, count: persistedItems.length });
-
-    // Create Mercado Pago payment
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let mpResponse: any = {};
-
-    if (paymentMethod === "pix") {
-      const mpPayload = {
-        transaction_amount: total,
-        description: `Pedido ${order.order_number} - Flor Leve`,
-        payment_method_id: "pix",
-        payer: {
-          email: customer.email,
-          first_name: customer.name.split(" ")[0],
-          last_name: customer.name.split(" ").slice(1).join(" ") || "Sobrenome",
-          identification: {
-            type: "CPF",
-            number: formatCpf(customer.cpf),
-          },
-          phone: {
-            area_code: formatPhone(customer.phone).slice(0, 2),
-            number: formatPhone(customer.phone).slice(2),
-          },
-          address: {
-            zip_code: normalizedShipping.zipCode,
-            street_name: normalizedShipping.street,
-            street_number: normalizedShipping.number,
-          },
-        },
-        additional_info: {
-          items: validatedItems.map((item) => ({
-            id: item.productId,
-            title: item.productName,
-            description: item.variantName || item.productName,
-            quantity: item.quantity,
-            unit_price: item.unitPrice,
-          })),
-        },
-        metadata: mercadoPagoOrderInfo,
-        notification_url:
-          Deno.env.get("MERCADO_PAGO_WEBHOOK_URL") ||
-          `${Deno.env.get("SUPABASE_URL")}/functions/v1/mercado-pago-webhook`,
-        external_reference: order.id,
-      };
-
-      const response = await fetch(`${mpApiUrl}/v1/payments`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${mpAccessToken}`,
-          "Content-Type": "application/json",
-          "X-Idempotency-Key": idempotencyKey,
-        },
-        body: JSON.stringify(mpPayload),
-      });
-
-      mpResponse = await response.json();
-
-      if (!response.ok) {
-        console.error("MP Pix error:", mpResponse);
-        throw new Error(mpResponse.message || "Failed to create PIX payment");
-      }
-    } else if (paymentMethod === "credit_card" || paymentMethod === "debit_card") {
-      if (!normalizedCardToken) {
-        throw new Error("Card token is required for credit card payments");
-      }
-      if (!paymentMethodId) {
-        throw new Error("Payment method is required for card payments");
-      }
-
-      const installmentsValue = paymentMethod === "debit_card" ? 1 : installments || 1;
-
-      console.log("[MP-Card] Payload summary:", {
-        hasToken: Boolean(normalizedCardToken),
-        tokenLength: normalizedCardToken?.length,
-        installments: installmentsValue,
-        paymentMethodId,
-        hasIssuerId: Boolean(issuerId),
-        issuerId: issuerId || null,
-        transactionAmount: total,
-        itemCount: validatedItems.length,
-        payerEmail: customer.email ? "present" : "missing",
-        identificationType: "CPF",
-        hasIdentificationNumber: Boolean(customer.cpf),
-        idempotencyKey,
-      });
-
-      const mpPayload = {
-        transaction_amount: total,
-        token: normalizedCardToken,
-        description: `Pedido ${order.order_number} - Flor Leve`,
-        payment_method_id: paymentMethodId,
-        issuer_id: issuerId || undefined,
-        payer: {
-          email: customer.email,
-          first_name: customer.name.split(" ")[0],
-          last_name: customer.name.split(" ").slice(1).join(" ") || "Sobrenome",
-          identification: {
-            type: "CPF",
-            number: formatCpf(customer.cpf),
-          },
-          address: {
-            zip_code: normalizedShipping.zipCode,
-            street_name: normalizedShipping.street,
-            street_number: normalizedShipping.number,
-          },
-        },
-        additional_info: {
-          items: validatedItems.map((item) => ({
-            id: item.productId,
-            title: item.productName,
-            description: item.variantName || item.productName,
-            quantity: item.quantity,
-            unit_price: item.unitPrice,
-          })),
-        },
-        metadata: mercadoPagoOrderInfo,
-        installments: installmentsValue,
-        notification_url:
-          Deno.env.get("MERCADO_PAGO_WEBHOOK_URL") ||
-          `${Deno.env.get("SUPABASE_URL")}/functions/v1/mercado-pago-webhook`,
-        external_reference: order.id,
-      };
-
-      const response = await fetch(`${mpApiUrl}/v1/payments`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${mpAccessToken}`,
-          "Content-Type": "application/json",
-          "X-Idempotency-Key": idempotencyKey,
-        },
-        body: JSON.stringify(mpPayload),
-      });
-
-      mpResponse = await response.json();
-
-      console.log("[MP-Card] Response:", {
-        httpStatus: response.status,
-        id: mpResponse.id,
-        status: mpResponse.status,
-        status_detail: mpResponse.status_detail,
-        error: mpResponse.error,
-        message: mpResponse.message,
-        cause: mpResponse.cause,
-        payment_method_id: mpResponse.payment_method_id,
-        payment_type_id: mpResponse.payment_type_id,
-      });
-
-      if (!response.ok) {
-        const mpError = mpResponse.error || "unknown";
-        const mpMessage = mpResponse.message || "Sem mensagem";
-        const mpStatusDetail = mpResponse.status_detail || null;
-        const mpCause = mpResponse.cause?.[0]?.code || mpResponse.cause || null;
-
-        console.error("[MP-Card] Provider error:", {
-          httpStatus: response.status,
-          error: mpError,
-          message: mpMessage,
-          status_detail: mpStatusDetail,
-          cause: mpCause,
-          payment_method_id: mpResponse.payment_method_id,
-        });
-
-        let friendlyMessage = "Não foi possível processar o cartão.";
-        if (mpStatusDetail) {
-          if (mpStatusDetail.includes("insufficient_amount")) {
-            friendlyMessage = "Saldo ou limite insuficiente.";
-          } else if (mpStatusDetail.includes("bad_filled")) {
-            friendlyMessage = "Confira os dados do cartão.";
-          } else if (mpStatusDetail.includes("call_for_authorize")) {
-            friendlyMessage = "Entre em contato com o banco emissor para autorizar a compra.";
-          } else if (mpStatusDetail.includes("card_disabled")) {
-            friendlyMessage = "Cartão desabilitado. Use outro cartão.";
-          } else if (mpStatusDetail.includes("high_risk")) {
-            friendlyMessage = "Pagamento não autorizado pelo processador.";
-          } else if (mpStatusDetail.includes("max_attempts")) {
-            friendlyMessage = "Número máximo de tentativas atingido. Tente mais tarde.";
-          } else if (mpStatusDetail.includes("expired")) {
-            friendlyMessage = "Cartão expirado.";
-          } else if (mpStatusDetail.includes("rejected")) {
-            friendlyMessage = "Pagamento recusado. Use outro cartão ou meio de pagamento.";
-          }
-        } else if (mpError === "invalid_card") {
-          friendlyMessage = "Dados do cartão inválidos.";
-        } else if (mpError === "invalid_amount") {
-          friendlyMessage = "Valor inválido.";
-        }
-
-        return jsonResponse(
-          {
-            error: "CARD_PAYMENT_FAILED",
-            message: friendlyMessage,
-            provider_status: response.status,
-            provider_error: mpError,
-            provider_message: mpMessage,
-            provider_status_detail: mpStatusDetail,
-            provider_cause: mpCause,
-          },
-          response.status >= 400 && response.status < 500 ? response.status : 502,
-          cors,
-        );
-      }
-    }
-
-    // Update order with MP payment ID
-    const paymentStatus =
-      mpResponse.status === "approved"
-        ? "approved"
-        : mpResponse.status === "rejected"
-          ? "rejected"
-          : mpResponse.status === "in_process"
-            ? "in_process"
-            : mpResponse.status === "cancelled" || mpResponse.status === "canceled"
-              ? "cancelled"
-              : "pending";
-    const { error: paymentLinkError } = await supabase
-      .from("orders")
-      .update({
-        mercado_pago_payment_id: mpResponse.id?.toString(),
-        mercado_pago_status: mpResponse.status,
-        mercado_pago_status_detail: mpResponse.status_detail,
-        payment_status: paymentStatus,
-        payment_method_id: mpResponse.payment_method_id || paymentMethodId || null,
-        card_last_four: mpResponse.card?.last_four_digits || null,
-        card_installments: mpResponse.installments || null,
-        ...(paymentStatus === "approved" ? { paid_at: new Date().toISOString() } : {}),
-      })
-      .eq("id", order.id);
-    if (paymentLinkError) {
-      console.error("[ORDER CREATE ERROR] payment association", {
-        message: paymentLinkError.message,
-        code: paymentLinkError.code,
-        details: paymentLinkError.details,
-        hint: paymentLinkError.hint,
-        orderId: order.id,
-        paymentId: mpResponse.id?.toString(),
-      });
-      throw paymentLinkError;
-    }
-    console.log("[ORDER] pagamento associado", {
-      orderId: order.id,
-      paymentId: mpResponse.id?.toString(),
-      paymentStatus,
-    });
-
-    // Uso do cupom: contabilizado somente com pagamento aprovado.
-    // Idempotente — o webhook reaplica sem duplicar caso chegue depois.
-    if (paymentStatus === "approved" && coupon) {
-      await recordCouponUsage(supabase, order.id);
-    }
-
-    // Return safe data to frontend
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const responseData: any = {
-      orderId: order.id,
-      orderNumber: order.order_number,
-      createdAt: order.created_at,
-      paymentId: mpResponse.id?.toString(),
-      total,
-      paymentMethod,
-      paymentStatus,
-      statusDetail: mpResponse.status_detail || null,
-    };
-
-    if (paymentMethod === "pix" && mpResponse.point_of_interaction?.transaction_data) {
-      responseData.pix = {
-        qrCode: mpResponse.point_of_interaction.transaction_data.qr_code,
-        qrCodeBase64: mpResponse.point_of_interaction.transaction_data.qr_code_base64,
-        ticketUrl: mpResponse.point_of_interaction.transaction_data.ticket_url,
-      };
-    }
-
-    return jsonResponse(responseData, 200, cors);
+      }));
+    // issuer_id is not part of the Orders payment_method contract.
+    void issuerId;
+    const payload = buildOrdersPayload({ reference, total, subtotal, discount, shippingCost,
+      customer, shipping: normalizedShipping, items: orderItems,
+      registeredAt: (user as { created_at?: string }).created_at,
+      payment: { kind: paymentMethod, id: paymentMethodId, token: normalizedCardToken,
+        installments, payer: cardPayer } });
+    const result = await executeCheckout({ supabase, userId: customerId, reference,
+      draft: { order: orderDraft, items: orderItems, checkoutSessionId }, payload,
+      accessToken: mpAccessToken, apiUrl: mpApiUrl, deviceId: body.deviceId });
+    return jsonResponse(result.body, result.status, cors);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
     console.error("[payment-error]", { message, stack: error instanceof Error ? error.stack : undefined });
@@ -900,4 +550,6 @@ serve(async (req) => {
 
     return jsonResponse({ error: "INTERNAL_ERROR", message }, 500, cors);
   }
-});
+}
+
+if (import.meta.main) serve(handleRequest);

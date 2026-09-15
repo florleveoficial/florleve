@@ -1,3 +1,6 @@
+import { PaymentAttempt } from "@/lib/payment-attempt";
+import { getEffectivePayerEmail, getEffectiveCardPayer } from "@/lib/mercado-pago-payer";
+import { ensureMercadoPagoDeviceScript, getMercadoPagoDeviceId } from "@/lib/mercado-pago-device";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
@@ -167,7 +170,9 @@ export type AppliedCoupon = {
 type PixPaymentData = {
   orderId?: string;
   orderNumber?: string;
-  paymentId?: string;
+  paymentId?: string | null;
+  transactionId?: string | null;
+  orderIdMp?: string;
   createdAt?: string;
   qrCode?: string;
   qrCodeBase64?: string;
@@ -228,6 +233,7 @@ function CheckoutPage() {
   );
   const [couponValidating, setCouponValidating] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const cardAttempt = useRef(new PaymentAttempt());
   const [pixData, setPixData] = useState<PixPaymentData | null>(() => readStoredPixPayment());
   const [boletoData, setBoletoData] = useState<BoletoPaymentData | null>(null);
   const [addresses, setAddresses] = useState<SavedAddress[]>(() => initialDraft?.addresses ?? []);
@@ -294,6 +300,7 @@ function CheckoutPage() {
   // Initialize Mercado Pago SDK
   useEffect(() => {
     initializeMercadoPago();
+    ensureMercadoPagoDeviceScript();
   }, [initializeMercadoPago]);
 
   const items: ResolvedItem[] = useMemo(() => {
@@ -940,6 +947,25 @@ function CheckoutPage() {
     else toast.error("Revise os campos destacados para continuar.");
   }
 
+  // Reuse the key across timeouts, double-clicks and reloads. Never store card data.
+  function paymentAttemptKey(userId: string, paymentMethod: string): string {
+    const storageKey = "florleve:payment-attempt:" + userId + ":" + getCheckoutSessionId() + ":" + paymentMethod;
+    const previous = sessionStorage.getItem(storageKey);
+    if (previous) return previous;
+    const key = crypto.randomUUID();
+    sessionStorage.setItem(storageKey, key);
+    return key;
+  }
+
+  function finishPaymentAttempt(userId: string, paymentMethod: string, httpStatus: number, error?: string) {
+    // Only a definitive rejection permits a fresh attempt. An uncertain result
+    // keeps its key so submitting again cannot create a second payment.
+    if (httpStatus >= 400 && httpStatus < 500 &&
+        !["PAYMENT_RECONCILIATION_REQUIRED", "IDEMPOTENCY_CONFLICT"].includes(error ?? "")) {
+      sessionStorage.removeItem("florleve:payment-attempt:" + userId + ":" + getCheckoutSessionId() + ":" + paymentMethod);
+    }
+  }
+
   async function handleBoletoSubmit(): Promise<void> {
     if (!validateDeliveryAddress()) {
       toast.error("Revise os dados de entrega para continuar.");
@@ -968,9 +994,10 @@ function CheckoutPage() {
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${session.access_token}`,
-            "X-Idempotency-Key": crypto.randomUUID(),
+            "X-Idempotency-Key": paymentAttemptKey(session.user.id, "boleto"),
           },
           body: JSON.stringify({
+            deviceId: await getMercadoPagoDeviceId(),
             checkoutSessionId: getCheckoutSessionId(),
             ...getCheckoutAttribution(),
             items: items.map((i) => ({
@@ -985,7 +1012,7 @@ function CheckoutPage() {
             // O servidor só aceita fretes permitidos (0 ou 15.32).
             shippingCost: summary.shipping,
             customer: {
-              email: form.email,
+              email: getEffectivePayerEmail(form.email),
               cpf: form.cpf,
               name: form.name,
               phone: form.phone,
@@ -1004,6 +1031,7 @@ function CheckoutPage() {
         },
       );
       const data = (await response.json()) as BoletoPaymentData & { error?: string };
+      finishPaymentAttempt(session.user.id, "boleto", response.status, data.error);
       if (!response.ok) throw new Error(data.error || "Não foi possível gerar o boleto.");
       setBoletoData(data);
       if (data.orderId) void markCheckoutConverted(data.orderId);
@@ -1044,7 +1072,7 @@ function CheckoutPage() {
         setProcessing(false);
         return;
       }
-      const idempotencyKey = crypto.randomUUID();
+      const idempotencyKey = paymentAttemptKey(session.user.id, "pix");
       const response = await fetch(
         `${import.meta.env["VITE_SUPABASE_URL"]}/functions/v1/mercado-pago-create-payment`,
         {
@@ -1055,6 +1083,7 @@ function CheckoutPage() {
             "X-Idempotency-Key": idempotencyKey,
           },
           body: JSON.stringify({
+            deviceId: await getMercadoPagoDeviceId(),
             checkoutSessionId: getCheckoutSessionId(),
             ...getCheckoutAttribution(),
             items: items.map((i) => ({
@@ -1069,7 +1098,7 @@ function CheckoutPage() {
             // O servidor só aceita fretes permitidos (0 ou 15.32).
             shippingCost: summary.shipping,
             customer: {
-              email: form.email,
+              email: getEffectivePayerEmail(form.email),
               cpf: form.cpf,
               name: form.name,
               phone: form.phone,
@@ -1090,15 +1119,16 @@ function CheckoutPage() {
       );
 
       const data = await response.json();
+      finishPaymentAttempt(session.user.id, "pix", response.status, data.error);
       setProcessing(false);
 
       if (!response.ok) {
         console.error("Create payment failed", response.status, JSON.stringify(data, null, 2));
-        throw new Error(data.error || "Erro ao processar pagamento");
+        throw new Error(data.message || data.error || "Erro ao processar pagamento");
       }
 
       if (method === "pix" && data.pix) {
-        if (!data.paymentId || !data.orderId) {
+        if (!data.orderId) {
           throw new Error("O Mercado Pago não retornou o identificador do PIX.");
         }
 
@@ -1107,6 +1137,8 @@ function CheckoutPage() {
           orderId: data.orderId,
           orderNumber: data.orderNumber,
           paymentId: data.paymentId,
+          transactionId: data.transactionId,
+          orderIdMp: data.orderIdMp,
           createdAt: data.createdAt,
         });
         localStorage.setItem(
@@ -1116,6 +1148,8 @@ function CheckoutPage() {
             orderId: data.orderId,
             orderNumber: data.orderNumber,
             paymentId: data.paymentId,
+          transactionId: data.transactionId,
+          orderIdMp: data.orderIdMp,
             createdAt: data.createdAt,
           }),
         );
@@ -1140,6 +1174,7 @@ function CheckoutPage() {
       payment_method_id?: string;
       issuer_id?: string;
       installments?: number;
+      payer?: { email?: string; identification?: { type?: string; number?: string } };
     };
     const token = cardData?.token?.trim();
     if (!token) {
@@ -1161,6 +1196,7 @@ function CheckoutPage() {
       return;
     }
 
+    if (!cardAttempt.current.enter()) return;
     setProcessing(true);
     try {
       const {
@@ -1173,20 +1209,11 @@ function CheckoutPage() {
         setProcessing(false);
         return;
       }
-      const idempotencyKey = crypto.randomUUID();
-      void additionalData;
-      const paymentMethod = "credit_card" as const;
+      const attemptScope = "florleve:payment-attempt:" + session.user.id + ":" + getCheckoutSessionId() + ":card";
+      const paymentType = (additionalData as { paymentTypeId?: string } | undefined)?.paymentTypeId;
+      const paymentMethod = paymentType === "debit_card" ? "debit_card" : "credit_card";
 
-      const response = await fetch(
-        `${import.meta.env["VITE_SUPABASE_URL"]}/functions/v1/mercado-pago-create-payment`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.access_token}`,
-            "X-Idempotency-Key": idempotencyKey,
-          },
-          body: JSON.stringify({
+      const paymentPayload = {
             checkoutSessionId: getCheckoutSessionId(),
             ...getCheckoutAttribution(),
             items: items.map((i) => ({
@@ -1201,7 +1228,7 @@ function CheckoutPage() {
             // O servidor só aceita fretes permitidos (0 ou 15.32).
             shippingCost: summary.shipping,
             customer: {
-              email: form.email,
+              email: getEffectivePayerEmail(form.email),
               cpf: form.cpf,
               name: form.name,
               phone: form.phone,
@@ -1218,18 +1245,32 @@ function CheckoutPage() {
             },
             paymentMethod,
             cardToken: token,
+            cardPayer: getEffectiveCardPayer(form.email, cardData.payer),
             paymentMethodId: cardData.payment_method_id,
             issuerId: cardData.issuer_id || undefined,
             installments,
-          }),
+          };
+      const idempotencyKey = await cardAttempt.current.key(sessionStorage, attemptScope, { userId: session.user.id, total: summary.total, ...paymentPayload });
+
+      const response = await fetch(
+        `${import.meta.env["VITE_SUPABASE_URL"]}/functions/v1/mercado-pago-create-payment`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+            "X-Idempotency-Key": idempotencyKey,
+          },
+          body: JSON.stringify({ ...paymentPayload, deviceId: await getMercadoPagoDeviceId() }),
         },
       );
 
       const data = await response.json();
+      cardAttempt.current.finish(sessionStorage, attemptScope, response.status, data.error, data.retryAllowed);
       setProcessing(false);
 
       if (!response.ok) {
-        console.error("Create card payment failed", response.status, JSON.stringify(data, null, 2));
+        console.error("Create card payment failed", { status: response.status });
         throw new Error(data.message || data.statusDetail || data.error || "Erro ao processar pagamento");
       }
 
@@ -1257,6 +1298,8 @@ function CheckoutPage() {
       toast.error("Não foi possível concluir o pagamento.", {
         description: cardPaymentMessage(error instanceof Error ? error.message : ""),
       });
+    } finally {
+      cardAttempt.current.leave();
     }
   }
 
@@ -1399,7 +1442,7 @@ function CheckoutPage() {
                 total={summary.total}
                 originalPrice={originalPrice}
                 onCardSubmit={handleCardSubmit}
-                payerEmail={form.email}
+                payerEmail={getEffectivePayerEmail(form.email)}
                 onPixSubmit={handleSubmit}
                 processing={processing}
                 pixData={pixData}

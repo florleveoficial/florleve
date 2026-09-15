@@ -865,8 +865,10 @@ function PaymentCard({ order }: { order: Order }) {
       <div className="mt-4 space-y-2 text-xs">
         <MoneyLine label="Valor pago" value={formatCurrencyBRL(order.total)} />
         {order.coupon_code ? <MoneyLine label="Cupom" value={order.coupon_code} /> : null}
+        {order.mercado_pago_order_id ? <MoneyLine label="Order ID" value={order.mercado_pago_order_id} /> : null}
+        {order.mercado_pago_transaction_id ? <MoneyLine label="Transaction ID" value={order.mercado_pago_transaction_id} /> : null}
         {order.mercado_pago_payment_id ? (
-          <MoneyLine label="Payment ID" value={order.mercado_pago_payment_id} />
+          <MoneyLine label="Payment ID (legado)" value={order.mercado_pago_payment_id} />
         ) : null}
         {order.mercado_pago_preference_id ? (
           <MoneyLine label="Preference ID" value={order.mercado_pago_preference_id} />

@@ -1,3 +1,5 @@
+import { cents, buildOrdersPayload } from "../_shared/mercado-pago-orders.ts";
+import { checkoutReference, executeCheckout } from "../_shared/orders-checkout.ts";
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import {
   createSupabaseClient,
@@ -10,7 +12,6 @@ import {
   isValidCouponCodeFormat,
   normalizeCouponCode,
   normalizeShippingCost,
-  roundCurrency,
   validateCoupon,
 } from "../_shared/coupons.ts";
 
@@ -32,6 +33,7 @@ type ShippingInput = {
   state: string;
 };
 type BoletoRequest = {
+  deviceId?: string;
   items: ItemInput[];
   customer: CustomerInput;
   shipping: ShippingInput;
@@ -48,11 +50,6 @@ type BoletoRequest = {
 
 function digits(value: string): string {
   return value.replace(/\D/g, "");
-}
-
-function nameParts(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return { first_name: parts[0] || "Cliente", last_name: parts.slice(1).join(" ") || "Flor Leve" };
 }
 
 async function loadProduct(supabase: ReturnType<typeof createSupabaseClient>, input: ItemInput) {
@@ -74,7 +71,7 @@ async function loadProduct(supabase: ReturnType<typeof createSupabaseClient>, in
   const unitPrice =
     variant?.price != null && variant.price > 0 ? Number(variant.price) : Number(data.price);
   const stock = variant?.stock ?? data.stock ?? 0;
-  if (input.quantity < 1 || (!data.allow_backorder && input.quantity > stock)) {
+  if (!Number.isSafeInteger(input.quantity) || input.quantity < 1 || (!data.allow_backorder && input.quantity > stock)) {
     throw new Error(`Estoque insuficiente para ${data.name}.`);
   }
   return { data, variant, unitPrice, stock };
@@ -142,9 +139,9 @@ serve(async (req) => {
       }),
     );
     const subtotal = loadedItems.reduce(
-      (sum, item, index) => sum + item.unitPrice * body.items[index].quantity,
+      (sum, item, index) => sum + cents(item.unitPrice) * body.items[index].quantity,
       0,
-    );
+    ) / 100;
     const shipping = {
       ...body.shipping,
       zipCode: digits(body.shipping.zipCode),
@@ -184,23 +181,11 @@ serve(async (req) => {
       coupon = validation.coupon;
       discount = validation.discountAmount;
     }
-    const total = roundCurrency(Math.max(0, subtotal - discount) + shippingCost);
+    const total = (Math.max(0, cents(subtotal) - cents(discount)) + cents(shippingCost)) / 100;
     const email = body.customer.email.trim().toLowerCase();
-    const customerId = user.id;
-    await supabase.from("customers").upsert(
-      {
-        id: customerId,
-        email,
-        cpf: digits(body.customer.cpf),
-        phone: digits(body.customer.phone),
-        full_name: body.customer.name.trim(),
-      },
-      { onConflict: "id" },
-    );
-
-    const { data: order, error: orderError } = await supabase
-      .from("orders")
-      .insert({
+    const customerId = (user as { id: string }).id;
+    const reference = await checkoutReference(customerId, idempotencyKey);
+    const orderDraft = {
         customer_id: customerId,
         email,
         cpf: digits(body.customer.cpf),
@@ -226,22 +211,10 @@ serve(async (req) => {
         utm_term: body.utm_term ?? null,
         payment_status: "pending",
         fulfillment_status: "processing",
-        idempotency_key: idempotencyKey,
-      })
-      .select("id, order_number, created_at")
-      .single();
-    if (orderError || !order) throw orderError || new Error("Não foi possível criar o pedido.");
-    if (body.checkoutSessionId) {
-      const { error: sessionError } = await supabase
-        .from("checkout_sessions")
-        .update({ status: "converted", converted_order_id: order.id })
-        .eq("session_id", body.checkoutSessionId)
-        .eq("user_id", customerId);
-      if (sessionError) console.error("[CHECKOUT SESSION CONVERSION ERROR]", sessionError);
-    }
-
+        idempotency_key: reference,
+      };
     const orderItems = loadedItems.map((item, index) => ({
-      order_id: order.id,
+      order_id: reference,
       product_id: item.data.id,
       variant_id: item.variant?.id ?? null,
       product_name: item.data.name,
@@ -272,115 +245,18 @@ serve(async (req) => {
       source: body.items[index].orderBumpId ? "order_bump" : "regular",
       order_bump_id: body.items[index].orderBumpId ?? null,
     }));
-    const { error: itemsError } = await supabase.from("order_items").insert(orderItems);
-    if (itemsError) {
-      await supabase.from("orders").delete().eq("id", order.id);
-      throw itemsError;
-    }
-
-    const expiration = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
-    const parts = nameParts(body.customer.name);
-    const paymentMethodsResponse = await fetch(`${apiUrl}/v1/payment_methods`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    const paymentMethods = (await paymentMethodsResponse.json()) as Array<{
-      id?: string;
-      payment_type_id?: string;
-    }>;
-    const boletoMethod = paymentMethods.find(
-      (item) => item.payment_type_id === "ticket" && item.id,
-    )?.id;
-    if (!paymentMethodsResponse.ok || !boletoMethod) {
-      await supabase.from("orders").delete().eq("id", order.id);
-      throw new Error("Boleto bancário não está disponível para esta conta do Mercado Pago.");
-    }
-    const payload = {
-      transaction_amount: total,
-      description: `Pedido ${order.order_number} - Flor Leve`,
-      payment_method_id: boletoMethod,
-      date_of_expiration: expiration,
-      payer: {
-        email,
-        ...parts,
-        identification: { type: "CPF", number: digits(body.customer.cpf) },
-        address: {
-          zip_code: shipping.zipCode,
-          street_name: shipping.street,
-          street_number: shipping.number,
-          neighborhood: shipping.district,
-          city: shipping.city,
-          state: shipping.state,
-        },
-      },
-      external_reference: order.id,
-      notification_url:
-        Deno.env.get("MERCADO_PAGO_WEBHOOK_URL") ||
-        `${Deno.env.get("SUPABASE_URL")}/functions/v1/mercado-pago-webhook`,
-    };
-    console.log("[MP-BOLETO] Payload summary", {
-      amount: total,
-      hasEmail: Boolean(email),
-      identificationType: "CPF",
-      hasIdentificationNumber: Boolean(digits(body.customer.cpf)),
-      hasZipCode: Boolean(shipping.zipCode),
-      hasStreetName: Boolean(shipping.street),
-      hasStreetNumber: Boolean(shipping.number),
-      hasNeighborhood: Boolean(shipping.district),
-      hasCity: Boolean(shipping.city),
-      state: shipping.state,
-      paymentMethod: boletoMethod,
-    });
-    const mpResponse = await fetch(`${apiUrl}/v1/payments`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-        "X-Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify(payload),
-    });
-    const payment = await mpResponse.json();
-    if (!mpResponse.ok) {
-      await supabase.from("orders").delete().eq("id", order.id);
-      console.error("[MP-BOLETO] Response", {
-        httpStatus: mpResponse.status,
-        error: payment.error,
-        message: payment.message,
-        status: payment.status,
-        statusDetail: payment.status_detail,
-        cause: payment.cause,
-      });
-      throw new Error(payment.message || "Mercado Pago não aceitou o boleto.");
-    }
-
-    const boletoUrl = payment.transaction_details?.external_resource_url || null;
-    const barcode =
-      payment.barcode?.content || payment.transaction_details?.barcode?.content || null;
-    await supabase
-      .from("orders")
-      .update({
-        mercado_pago_payment_id: String(payment.id),
-        mercado_pago_status: payment.status,
-        mercado_pago_status_detail: payment.status_detail,
-        payment_status: "pending",
-        boleto_barcode: barcode,
-        boleto_url: boletoUrl,
-        boleto_expiration: payment.date_of_expiration || expiration,
-      })
-      .eq("id", order.id);
-
-    return jsonResponse({
-      orderId: order.id,
-      orderNumber: order.order_number,
-      paymentId: String(payment.id),
-      total,
-      expirationDate: payment.date_of_expiration || expiration,
-      barcode,
-      boletoUrl,
-      status: payment.status,
-    }, 200, cors);
+    // Orders documentation requires the literal id "boleto". The legacy
+    // /v1/payment_methods lookup returns IDs for Payments (e.g. bolbradesco),
+    // so it cannot select the Orders identifier. No .find on an API response.
+    const payload = buildOrdersPayload({ reference, total, subtotal, discount, shippingCost,
+      customer: body.customer, shipping, items: orderItems,
+      registeredAt: (user as { created_at?: string }).created_at, payment: { kind: "boleto" } });
+    const result = await executeCheckout({ supabase, userId: customerId, reference,
+      draft: { order: orderDraft, items: orderItems, checkoutSessionId: body.checkoutSessionId },
+      payload, accessToken, apiUrl, deviceId: body.deviceId });
+    return jsonResponse(result.body, result.status, cors);
   } catch (error) {
-    console.error("Boleto creation error", error);
+    console.error("Boleto creation error", { message: error instanceof Error ? error.message : "Unknown error" });
     return jsonResponse({ error: error instanceof Error ? error.message : "Erro ao gerar boleto." }, 400, cors);
   }
 });

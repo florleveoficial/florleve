@@ -195,7 +195,7 @@ export function PaymentStep({
 function PixPaymentPanel({
   isOpen,
   onPaid,
-  pixData,
+  pixData: initialPixData,
   total,
   originalPrice,
   onGenerate,
@@ -207,15 +207,7 @@ function PixPaymentPanel({
 }: {
   isOpen: boolean;
   onPaid: () => void;
-  pixData: {
-    orderId?: string;
-    orderNumber?: string;
-    paymentId?: string;
-    createdAt?: string;
-    qrCode?: string;
-    qrCodeBase64?: string;
-    ticketUrl?: string;
-  } | null;
+  pixData: PixPaymentData | null;
   total: number;
   originalPrice: number;
   onGenerate: () => Promise<void>;
@@ -227,7 +219,7 @@ function PixPaymentPanel({
 }) {
   const [status, setStatus] = useState("pending");
   const [remainingMs, setRemainingMs] = useState(24 * 60 * 60 * 1000);
-  const [activePaymentId, setActivePaymentId] = useState(pixData?.paymentId);
+  const [pixData, setPixData] = useState(initialPixData);
   const [paymentStarted, setPaymentStarted] = useState(false);
 
   useEffect(() => {
@@ -235,8 +227,8 @@ function PixPaymentPanel({
   }, [isOpen]);
 
   useEffect(() => {
-    setActivePaymentId(pixData?.paymentId);
-  }, [pixData?.paymentId]);
+    setPixData(initialPixData);
+  }, [initialPixData]);
 
   useEffect(() => {
     if (!isOpen || !pixData?.orderId || !paymentStarted) return;
@@ -262,26 +254,27 @@ function PixPaymentPanel({
         data: { session },
       } = await supabase.auth.getSession();
       if (!session?.access_token) return;
-      const query = activePaymentId
-        ? `paymentId=${encodeURIComponent(activePaymentId)}`
-        : `orderId=${encodeURIComponent(orderId)}`;
+      const query = `orderId=${encodeURIComponent(orderId)}`;
       const response = await fetch(
         `${import.meta.env["VITE_SUPABASE_URL"]}/functions/v1/mercado-pago-payment-status?${query}`,
         { headers: { Authorization: `Bearer ${session.access_token}` } },
       );
-      const data = (await response.json()) as { status?: string; paymentId?: string };
+      const data = (await response.json()) as {
+        status?: string; paymentId?: string | null; transactionId?: string | null;
+        pix?: { qrCode?: string | null; qrCodeBase64?: string | null; ticketUrl?: string | null } | null;
+      };
       if (!active || !response.ok) return;
-      if (data.paymentId && data.paymentId !== activePaymentId) {
-        setActivePaymentId(data.paymentId);
-        localStorage.setItem(
-          PIX_PAYMENT_STORAGE_KEY,
-          JSON.stringify({ ...pixData, paymentId: data.paymentId }),
-        );
+      const nextPix: PixPaymentData = { ...pixData };
+      if (data.transactionId != null) nextPix.transactionId = data.transactionId;
+      for (const field of ["qrCode", "qrCodeBase64", "ticketUrl"] as const) {
+        const value = data.pix?.[field];
+        if (value != null) nextPix[field] = value;
       }
-      console.debug("[PIX STATUS CHECK]", {
-        paymentId: data.paymentId || activePaymentId,
-        mercadoPagoStatus: data.status,
-      });
+      if (nextPix.transactionId !== pixData.transactionId || nextPix.qrCode !== pixData.qrCode ||
+          nextPix.qrCodeBase64 !== pixData.qrCodeBase64 || nextPix.ticketUrl !== pixData.ticketUrl) {
+        setPixData(nextPix);
+        localStorage.setItem(PIX_PAYMENT_STORAGE_KEY, JSON.stringify(nextPix));
+      }
       handleStatus(data.status);
     };
     void checkStatus();
@@ -309,7 +302,7 @@ function PixPaymentPanel({
     };
     // onPaid is an event callback; changing its identity must not restart polling.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePaymentId, isOpen, paymentStarted, pixData]);
+  }, [isOpen, paymentStarted, pixData]);
 
   useEffect(() => {
     if (!isOpen || !pixData || !paymentStarted) return;

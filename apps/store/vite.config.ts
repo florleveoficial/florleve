@@ -1,4 +1,6 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { loadEnv } from "vite";
+import { fileURLToPath } from "node:url";
 
 export default defineConfig({
   tanstackStart: {
@@ -17,6 +19,12 @@ export default defineConfig({
     ],
   } as { preset: string; publicAssets: { dir: string; maxAge: number }[] },
   vite: {
+    // This local-only payer setting lives in the Store env, unlike root config.
+    define: {
+      "import.meta.env.VITE_MP_SANDBOX_PAYER_EMAIL": JSON.stringify(
+        loadEnv("development", fileURLToPath(new URL(".", import.meta.url)), "VITE_MP_SANDBOX_")["VITE_MP_SANDBOX_PAYER_EMAIL"] ?? "",
+      ),
+    },
     // Monorepo: public assets live at the repo root, not in apps/store.
     publicDir: "../../public",
     // Monorepo: load .env from the repo root.

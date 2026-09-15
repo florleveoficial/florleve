@@ -16,7 +16,9 @@ export type AppliedCoupon = {
 export type PixPaymentData = {
   orderId?: string;
   orderNumber?: string;
-  paymentId?: string;
+  paymentId?: string | null;
+  transactionId?: string | null;
+  orderIdMp?: string;
   createdAt?: string;
   qrCode?: string;
   qrCodeBase64?: string;

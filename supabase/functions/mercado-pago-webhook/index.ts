@@ -1,8 +1,9 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { mapLegacyStatus, readOrder, orderStatus } from "../_shared/mercado-pago-orders.ts";
+import { applyPayment, finalizeOrder } from "../_shared/orders-checkout.ts";
 import { getCorsHeaders, jsonResponse, createSupabaseClient } from "../_shared/utils.ts";
-import { recordCouponUsage } from "../_shared/coupons.ts";
-import { verifySignature } from "../_shared/webhook-verify.ts";
+import { verifyWebhookNotification } from "../_shared/webhook-verify.ts";
+import { webhookDiagnostic } from "../_shared/webhook-diagnostic.ts";
 
 const MERCADO_PAGO_WEBHOOK_SECRET = Deno.env.get("MERCADO_PAGO_WEBHOOK_SECRET")?.trim() || "";
 const MERCADO_PAGO_ACCESS_TOKEN =
@@ -12,8 +13,28 @@ const MERCADO_PAGO_ACCESS_TOKEN =
     .replace(/^Bearer\s+/i, "") || "";
 const MERCADO_PAGO_API_URL = Deno.env.get("MERCADO_PAGO_API_URL") || "https://api.mercadopago.com";
 
+// Temporary read-only context check, once per isolate. No account data is logged.
+let credentialOwner: Promise<string | null> | undefined;
+async function credentialContextConsistent(userId: unknown): Promise<boolean | null> {
+  if (typeof userId !== "string" && typeof userId !== "number") return null;
+  credentialOwner ??= (async () => {
+    try {
+      const response = await fetch("https://api.mercadopago.com/users/me", {
+        headers: { Authorization: `Bearer ${MERCADO_PAGO_ACCESS_TOKEN}` },
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!response.ok) return null;
+      const account = await response.json();
+      return account.id == null ? null : String(account.id);
+    } catch { return null; }
+  })();
+  const owner = await credentialOwner;
+  return owner === null ? null : owner === String(userId);
+}
+
+
 async function fetchPaymentFromMP(paymentId: string) {
-  const response = await fetch(`${MERCADO_PAGO_API_URL}/v1/payments/${paymentId}`, {
+  const response = await fetch(`${MERCADO_PAGO_API_URL}/v1/payments/${encodeURIComponent(paymentId)}`, {
     headers: {
       Authorization: `Bearer ${MERCADO_PAGO_ACCESS_TOKEN}`,
     },
@@ -26,25 +47,18 @@ async function fetchPaymentFromMP(paymentId: string) {
   return response.json();
 }
 
-function mapMPStatus(mpStatus: string): { paymentStatus: string } {
-  switch (mpStatus) {
-    case "approved":
-      return { paymentStatus: "approved" };
-    case "pending":
-    case "in_process":
-      return { paymentStatus: "pending" };
-    case "rejected":
-      return { paymentStatus: "rejected" };
-    case "cancelled":
-    case "canceled":
-      return { paymentStatus: "cancelled" };
-    case "refunded":
-      return { paymentStatus: "refunded" };
-    case "charged_back":
-      return { paymentStatus: "charged_back" };
-    default:
-      return { paymentStatus: "pending" };
+async function fetchOrderFromMP(orderId: string) {
+  const response = await fetch(`${MERCADO_PAGO_API_URL}/v1/orders/${encodeURIComponent(orderId)}`, {
+    headers: {
+      Authorization: `Bearer ${MERCADO_PAGO_ACCESS_TOKEN}`,
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch order ${orderId}: ${response.status}`);
   }
+
+  return response.json();
 }
 
 serve(async (req) => {
@@ -75,183 +89,61 @@ serve(async (req) => {
       });
     }
 
-    // --- Headers ---
-    const signature = req.headers.get("x-signature");
-    const requestId = req.headers.get("x-request-id");
-
-    if (!signature) {
-      return new Response("Missing x-signature header", { status: 400, headers: cors });
+    const notification = JSON.parse(await req.text());
+    const verification = await verifyWebhookNotification(req, notification, MERCADO_PAGO_WEBHOOK_SECRET);
+    // TEMPORARY: observe automatic retries without generating another event.
+    console.log(JSON.stringify({
+      ...verification.diagnostic,
+      ...webhookDiagnostic(req, notification, MERCADO_PAGO_WEBHOOK_SECRET),
+      customVerifierValid: verification.valid,
+      credentialContextConsistent: await credentialContextConsistent(notification?.user_id),
+    }));
+    if (!verification.valid) {
+      console.warn("Webhook verification rejected");
+      return jsonResponse({ error: "Webhook verification failed" }, verification.status, cors);
     }
-    if (!requestId) {
-      return new Response("Missing x-request-id header", { status: 400, headers: cors });
-    }
+    const { queryDataId, isOrdersNotification } = verification;
+    // Fetch authoritative status from MP (Orders ou Payments legado)
+    const payment = isOrdersNotification
+      ? await fetchOrderFromMP(queryDataId)
+      : await fetchPaymentFromMP(queryDataId);
 
-    // --- data.id from QUERY PARAMS ONLY (official spec) ---
-    const url = new URL(req.url);
-    const queryDataId = url.searchParams.get("data.id") ?? url.searchParams.get("data_id") ?? "";
-
-    // --- Body (for consistency check only — NOT used in manifest) ---
-    const body = await req.text();
-    const notification = JSON.parse(body);
-    const bodyDataId = notification.data?.id != null ? String(notification.data.id) : null;
-
-    // data.id is REQUIRED from query params for signature verification
-    if (!queryDataId) {
-      console.error("No data.id in query params");
-      return new Response("No data.id in query params", { status: 400, headers: cors });
-    }
-
-    // If body also has data.id and it differs from query, reject
-    if (bodyDataId && queryDataId !== bodyDataId) {
-      console.error("data.id mismatch between query and body");
-      return new Response("data.id mismatch", { status: 400, headers: cors });
-    }
-
-    // --- Signature verification — data.id from query only ---
-    const isValid = await verifySignature(signature, requestId, queryDataId, MERCADO_PAGO_WEBHOOK_SECRET);
-    if (!isValid) {
-      console.error("Invalid webhook signature", {
-        signaturePresent: true,
-        requestIdPresent: true,
-        dataIdPresent: Boolean(queryDataId),
-        signatureValid: false,
-      });
-      return new Response("Invalid signature", { status: 401, headers: cors });
-    }
-
-    // Signature valid — log safely (no secrets)
-    console.log("Webhook signature verified", {
-      signaturePresent: true,
-      requestIdPresent: true,
-      dataIdPresent: Boolean(queryDataId),
-      signatureValid: true,
-    });
-
-    // Fetch payment directly from MP to get authoritative status
-    const payment = await fetchPaymentFromMP(queryDataId);
-    const externalReference = payment.external_reference; // Our order ID
-
-    if (!externalReference) {
-      console.error("No external reference in payment");
-      return new Response("No external reference", { status: 400, headers: cors });
-    }
-
+    const externalReference = payment.external_reference;
+    if (!externalReference) return new Response("No external reference", { status: 400, headers: cors });
     const supabase = createSupabaseClient();
-    const { paymentStatus } = mapMPStatus(payment.status);
-    console.log("Payment notification received", {
-      dataId: queryDataId,
-      status: payment.status,
-      externalReference,
-    });
-
-    // Check if order exists and get current status
-    const { data: order, error: orderError } = await supabase
-      .from("orders")
-      .select("id, payment_status, fulfillment_status, paid_at, stock_decremented")
-      .eq("id", externalReference)
-      .single();
-
-    if (orderError || !order) {
-      console.error("Order not found:", externalReference);
-      return new Response("Order not found", { status: 404, headers: cors });
-    }
-
-    // Audit log (best-effort: never breaks payment processing).
-    try {
-      await supabase.from("webhook_events").upsert(
-        {
-          provider: "mercado_pago",
-          event_id: `${queryDataId}:${payment.status}`,
-          event_type: notification.type ?? "payment",
-          order_id: externalReference,
-          payment_id: queryDataId,
-          status: "received",
-        },
-        { onConflict: "provider,event_id" },
-      );
-    } catch (logError) {
-      console.error("Webhook event log failed:", logError);
-    }
-
-    // Idempotency: only update if status actually changes
-    // Uso do cupom: confirmado somente com pagamento aprovado. Idempotente via
-    // unique (coupon_id, order_id) — webhooks duplicados nunca contabilizam 2x.
-    if (paymentStatus === "approved") {
-      await recordCouponUsage(supabase, externalReference);
-    }
-    if (
-      order.payment_status === paymentStatus &&
-      !(paymentStatus === "approved" && !order.stock_decremented)
-    ) {
-      console.log("Status unchanged, skipping update");
-      return new Response("OK", { status: 200, headers: cors });
-    }
-
-    const updateData: Record<string, unknown> = {
-      payment_status: paymentStatus,
-      mercado_pago_status: payment.status,
-      mercado_pago_status_detail: payment.status_detail,
-    };
-
-    if (paymentStatus === "approved" && !order.paid_at) {
-      updateData.paid_at = new Date().toISOString();
-    }
-    if (paymentStatus === "approved") updateData.stock_decremented = true;
-
-    let updateQuery = supabase.from("orders").update(updateData).eq("id", externalReference);
-    if (paymentStatus === "approved") updateQuery = updateQuery.eq("stock_decremented", false);
-    const { data: updatedOrder, error: updateError } = await updateQuery.select("id").maybeSingle();
-
-    if (updateError) {
-      console.error("Order update error:", updateError);
-      throw updateError;
-    }
-
-    // If payment approved, decrement stock
-    if (paymentStatus === "approved" && updatedOrder && order.payment_status !== "approved") {
-      const { data: items } = await supabase
-        .from("order_items")
-        .select("product_id, variant_id, quantity")
-        .eq("order_id", externalReference);
-
-      if (items) {
-        for (const item of items) {
-          if (item.variant_id) {
-            await supabase.rpc("decrement_variant_stock", {
-              variant_id: item.variant_id,
-              qty: item.quantity,
-            });
-          } else {
-            await supabase.rpc("decrement_product_stock", {
-              product_id: item.product_id,
-              qty: item.quantity,
-            });
-          }
-        }
+    if (isOrdersNotification) {
+      const order = readOrder(payment, externalReference);
+      if (order.id.toLowerCase() !== queryDataId.toLowerCase()) throw new Error("Order ID mismatch");
+      // The durable draft also handles notification-before-create-response races.
+      const { data: attempt, error: attemptError } = await supabase.from("payment_attempts")
+        .select("id").eq("id", externalReference).maybeSingle();
+      if (attemptError) throw attemptError;
+      if (attempt) {
+        await finalizeOrder(supabase, order);
+      } else {
+        // Orders created before the durable-attempt migration remain supported.
+        const mapped = orderStatus(order);
+        await applyPayment(supabase, externalReference, mapped.status, mapped.detail,
+          mapped.paymentStatus, order.id, null, order.transactions.payments[0]?.id ?? null);
       }
+    } else {
+      if (String(payment.id) !== queryDataId) throw new Error("Payment ID mismatch");
+      await applyPayment(supabase, externalReference, payment.status, payment.status_detail ?? null,
+        mapLegacyStatus(payment.status), null, String(payment.id));
     }
-
-    console.log("Order payment status updated", {
-      orderId: externalReference,
-      paymentStatus,
-      fulfillmentStatus: order.fulfillment_status,
-      changed: Boolean(updatedOrder),
-    });
-
-    try {
-      await supabase
-        .from("webhook_events")
-        .update({ status: "processed" })
-        .eq("provider", "mercado_pago")
-        .eq("event_id", `${queryDataId}:${payment.status}`);
-    } catch (logError) {
-      console.error("Webhook event status update failed:", logError);
+    // Keep the existing audit trail, without persisting the MP body/card token.
+    const { data: localOrder } = await supabase.from("orders").select("id").eq("id", externalReference).maybeSingle();
+    if (localOrder) {
+      const { error: logError } = await supabase.from("webhook_events").upsert({
+        provider: "mercado_pago", event_id: `${queryDataId}:${payment.status}:${payment.status_detail ?? ""}`,
+        event_type: isOrdersNotification ? "order" : "payment", order_id: localOrder.id,
+        payment_id: isOrdersNotification ? null : String(payment.id), status: "processed",
+      }, { onConflict: "provider,event_id" });
+      if (logError) console.error("Webhook audit failed", { code: logError.code });
     }
-
     return new Response("OK", { status: 200, headers: cors });
-  } catch (error: unknown) {
-    console.error("Webhook error:", error);
-    const message = error instanceof Error ? error.message : "Unknown error";
-    return jsonResponse({ error: message }, 500, cors);
+  } catch (error) {
+    console.error("Webhook processing failed", { code: (error as { code?: string }).code });
+    return jsonResponse({ error: "Webhook processing failed" }, 500, cors);
   }
 });

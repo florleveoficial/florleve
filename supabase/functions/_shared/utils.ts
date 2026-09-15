@@ -8,19 +8,21 @@ const ALLOWED_ORIGINS = [
   "http://localhost:3000",
   "http://localhost:8080",
   "http://localhost:8081",
+  "http://127.0.0.1:5175",
+  "http://localhost:5175",
 ];
 
-export function getCorsHeaders(req: Request): Record<string, string> {
+export function getCorsHeaders(req: Request, methods = "GET, POST, OPTIONS"): Record<string, string> {
   const origin = req.headers.get("origin") ?? "";
   const allowedOrigin = ALLOWED_ORIGINS.includes(origin)
     ? origin
-    : "https://www.florleve.com.br";
+    : null;
 
   return {
-    "Access-Control-Allow-Origin": allowedOrigin,
+    ...(allowedOrigin ? { "Access-Control-Allow-Origin": allowedOrigin } : {}),
     "Access-Control-Allow-Headers":
       "authorization, x-client-info, apikey, content-type, x-idempotency-key, x-retry-count, traceparent, tracestate, baggage",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Methods": methods,
     Vary: "Origin",
   };
 }
@@ -50,8 +52,7 @@ export function createSupabaseClient() {
   return createClient(supabaseUrl, supabaseServiceKey);
 }
 
-export async function verifyAuth(req: Request): Promise<{ user: unknown; error?: Response }> {
-  const cors = getCorsHeaders(req);
+export async function verifyAuth(req: Request, cors = getCorsHeaders(req)): Promise<{ user: unknown; error?: Response }> {
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) {
     return {

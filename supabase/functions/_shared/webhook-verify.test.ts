@@ -1,5 +1,6 @@
 import { assertEquals } from "jsr:@std/assert";
-import { verifySignature } from "./webhook-verify.ts";
+import { verifySignature, verifyWebhookNotification } from "./webhook-verify.ts";
+import { createHmac } from "node:crypto";
 
 const FAKE_SECRET = "test-secret-key-12345";
 
@@ -225,4 +226,101 @@ Deno.test("18 - multiple v1 hashes — picks first supported", async () => {
 
   const result = await verifySignature(header, "req-1", "123", FAKE_SECRET);
   assertEquals(result, true);
+});
+
+const ordersId = "ORD01M28P44G5FG8RJPM579EH56FV";
+const ordersRequestId = "request-test-only";
+const ordersTs = "1742505638683";
+// Independent HMAC implementation; literal manifest locks order and casing.
+const ordersHash = createHmac("sha256", FAKE_SECRET)
+  .update("id:ORD01M28P44G5FG8RJPM579EH56FV;request-id:request-test-only;ts:1742505638683;")
+  .digest("hex");
+function ordersRequest(signature = `ts=${ordersTs},v1=${ordersHash}`, query = `data.id=${ordersId}&type=order`, requestId = ordersRequestId) {
+  return new Request(`https://unit.invalid/webhook?${query}`, {
+    method: "POST", headers: { "x-signature": signature, "x-request-id": requestId },
+  });
+}
+
+Deno.test("Orders boundary preserves query ORD case, accepts both header orders and comma spaces", async () => {
+  for (const signature of [`ts=${ordersTs},v1=${ordersHash}`, `v1=${ordersHash},ts=${ordersTs}`,
+    `ts=${ordersTs}, v1=${ordersHash}`, `v1=${ordersHash.toUpperCase()}, ts=${ordersTs}`]) {
+    const result = await verifyWebhookNotification(ordersRequest(signature),
+      { type: "order", action: "order.processed", data: { id: ordersId } }, FAKE_SECRET);
+    assertEquals(result.valid, true);
+    assertEquals(result.queryDataId, ordersId); // Refetch retains original case.
+    assertEquals(result.reason, "verified");
+  }
+});
+
+Deno.test("Orders regression: exact uppercase and lowercase signatures, no casing fallback", async () => {
+  const id = "ORDABC123";
+  const hash = createHmac("sha256", FAKE_SECRET)
+    .update(`id:${id};request-id:${ordersRequestId};ts:${ordersTs};`).digest("hex");
+  const signature = `ts=${ordersTs},v1=${hash}`;
+  const check = (queryId: string, header = signature, secret = FAKE_SECRET, requestId = ordersRequestId) =>
+    verifyWebhookNotification(ordersRequest(header, `data.id=${queryId}&type=order`, requestId),
+      { type: "order", data: { id: queryId } }, secret);
+  assertEquals((await check(id)).reason, "verified");
+  assertEquals((await check(id)).valid, true); // Equal body/query IDs accepted.
+  // Reproduces the old transformation: the same signature cannot validate a lowercased ID.
+  assertEquals((await check("ordabc123")).reason, "hmac_mismatch");
+  const lowerHash = createHmac("sha256", FAKE_SECRET)
+    .update(`id:ordabc123;request-id:${ordersRequestId};ts:${ordersTs};`).digest("hex");
+  const lowerSignature = `ts=${ordersTs},v1=${lowerHash}`;
+  assertEquals((await check("ordabc123", lowerSignature)).reason, "verified");
+  assertEquals((await check(id, lowerSignature)).reason, "hmac_mismatch");
+  assertEquals((await check(id, signature, "wrong-secret")).reason, "hmac_mismatch");
+  assertEquals((await check(id, signature, FAKE_SECRET, "different-request")).reason, "hmac_mismatch");
+});
+
+Deno.test("Orders boundary uses query only; body cannot replace query or override association", async () => {
+  const body = { type: "order", data: { id: ordersId } };
+  assertEquals((await verifyWebhookNotification(ordersRequest(undefined, "type=order"), body, FAKE_SECRET)).reason, "missing_query_data_id");
+  assertEquals((await verifyWebhookNotification(ordersRequest(), { data: { id: "ORDOTHER" } }, FAKE_SECRET)).reason, "body_query_id_mismatch");
+  assertEquals((await verifyWebhookNotification(ordersRequest(), {}, FAKE_SECRET)).valid, true);
+  assertEquals((await verifyWebhookNotification(ordersRequest(), { data: { id: ordersId.toLowerCase() } }, FAKE_SECRET)).valid, true);
+});
+
+Deno.test("Orders verification rejects missing fields and malformed v1", async () => {
+  for (const [signature, requestId, expected] of [
+    ["", ordersRequestId, "missing_x_signature"],
+    [`ts=${ordersTs},v1=${ordersHash}`, "", "missing_x_request_id"],
+    [`v1=${ordersHash}`, ordersRequestId, "missing_ts"],
+    [`ts=${ordersTs}`, ordersRequestId, "missing_v1"],
+    [`ts=${ordersTs},v1=abc`, ordersRequestId, "invalid_v1_length"],
+    [`ts=${ordersTs},v1=${"z".repeat(64)}`, ordersRequestId, "invalid_v1_hex"],
+  ]) {
+    const result = await verifyWebhookNotification(ordersRequest(signature, undefined, requestId), {}, FAKE_SECRET);
+    assertEquals(result.valid, false);
+    assertEquals(result.reason, expected);
+  }
+});
+
+Deno.test("Orders wrong secret or query ID retains internal hmac_mismatch reason", async () => {
+  for (const [req, secret] of [[ordersRequest(), "wrong-secret"],
+    [ordersRequest(undefined, "data.id=ORDOTHER&type=order"), FAKE_SECRET]] as const) {
+    const result = await verifyWebhookNotification(req, { type: "order", action: "order.processed" }, secret);
+    assertEquals(result.reason, "hmac_mismatch");
+    assertEquals(result.status, 401);
+    assertEquals(result.valid, false);
+  }
+});
+
+Deno.test("Retry diagnostics contain only safe booleans, lengths and reason", async () => {
+  const result = await verifyWebhookNotification(ordersRequest(undefined, `data.id=${ordersId}&type=${FAKE_SECRET}`),
+    { type: FAKE_SECRET, action: FAKE_SECRET }, FAKE_SECRET);
+  assertEquals(result.diagnostic, {
+    verifierReason: "verified", hasXSignature: true, hasXRequestId: true,
+    hasQueryDataId: true, hasBodyDataId: false, queryBodyIdsEqual: false,
+    tsPresent: true, v1Present: true, v1Length: 64, dataIdLength: ordersId.length,
+    queryIdStartsWithORD: true, bodyIdStartsWithORD: false,
+  });
+  for (const privateValue of [FAKE_SECRET, ordersHash, ordersRequestId, ordersTs]) {
+    assertEquals(JSON.stringify(result.diagnostic).includes(privateValue), false);
+  }
+  assertEquals(JSON.stringify(result.diagnostic).includes(ordersId), false);
+  const rejected = await verifyWebhookNotification(ordersRequest(), { data: { id: ordersId } }, "wrong-secret");
+  assertEquals(rejected.reason, "hmac_mismatch");
+  assertEquals(rejected.diagnostic.bodyIdStartsWithORD, true);
+  assertEquals(rejected.diagnostic.queryBodyIdsEqual, true);
 });

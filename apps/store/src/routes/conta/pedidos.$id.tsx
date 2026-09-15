@@ -59,6 +59,8 @@ type Order = {
   created_at: string;
   paid_at: string | null;
   mercado_pago_payment_id: string | null;
+  mercado_pago_order_id: string | null;
+  mercado_pago_transaction_id: string | null;
   card_last_four: string | null;
   card_installments: number | null;
 };
@@ -86,7 +88,7 @@ function CustomerOrderDetail() {
       const { data: found, error: orderError } = await (supabase as any)
         .from("orders")
         .select(
-          "id, order_number, full_name, email, phone, cpf, shipping_address, subtotal, discount, coupon_code, pix_discount, shipping_cost, total, payment_method, payment_status, fulfillment_status, tracking_code, tracking_carrier, created_at, paid_at, mercado_pago_payment_id, card_last_four, card_installments",
+          "id, order_number, full_name, email, phone, cpf, shipping_address, subtotal, discount, coupon_code, pix_discount, shipping_cost, total, payment_method, payment_status, fulfillment_status, tracking_code, tracking_carrier, created_at, paid_at, mercado_pago_payment_id, mercado_pago_order_id, mercado_pago_transaction_id, card_last_four, card_installments",
         )
         .eq("id", id)
         .eq("customer_id", user.id)
@@ -288,7 +290,9 @@ function CustomerOrderDetail() {
               ["Forma", paymentLabel(order.payment_method)],
               ["Status", paymentStatus(order.payment_status)],
               ["Valor pago", currency(order.total)],
-              ["Mercado Pago ID", order.mercado_pago_payment_id],
+              ["Mercado Pago Payment ID (legado)", order.mercado_pago_payment_id],
+              ["Mercado Pago Order ID", order.mercado_pago_order_id],
+              ["Mercado Pago Transaction ID", order.mercado_pago_transaction_id],
               ["Aprovado em", order.paid_at ? dateTime(order.paid_at) : null],
             ]}
           />

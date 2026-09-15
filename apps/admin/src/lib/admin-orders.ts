@@ -41,6 +41,8 @@ export type Order = {
   payment_status: string;
   fulfillment_status: string;
   mercado_pago_payment_id: string | null;
+  mercado_pago_order_id: string | null;
+  mercado_pago_transaction_id: string | null;
   mercado_pago_preference_id: string | null;
   mercado_pago_status: string | null;
   mercado_pago_status_detail: string | null;

@@ -1,3 +1,5 @@
+import { mapLegacyStatus, orderStatus, readOrder, orderLookupPath } from "../_shared/mercado-pago-orders.ts";
+import { applyPayment } from "../_shared/orders-checkout.ts";
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { getCorsHeaders, jsonResponse, createSupabaseClient, verifyAuth } from "../_shared/utils.ts";
 
@@ -7,14 +9,6 @@ const MP_ACCESS_TOKEN =
     .get("MERCADO_PAGO_ACCESS_TOKEN")
     ?.trim()
     .replace(/^Bearer\s+/i, "") || "";
-
-function statusMapping(status: string) {
-  if (status === "approved") return { payment_status: "approved" };
-  if (status === "rejected") return { payment_status: "rejected" };
-  if (status === "cancelled" || status === "canceled") return { payment_status: "cancelled" };
-  if (status === "refunded") return { payment_status: "refunded" };
-  return { payment_status: "pending" };
-}
 
 serve(async (req) => {
   const cors = getCorsHeaders(req);
@@ -36,77 +30,94 @@ serve(async (req) => {
     let orderQuery = supabase
       .from("orders")
       .select(
-        "id, customer_id, mercado_pago_payment_id, payment_status, fulfillment_status, paid_at, stock_decremented",
+        "id, customer_id, mercado_pago_payment_id, mercado_pago_order_id, mercado_pago_transaction_id, payment_status, fulfillment_status, paid_at, stock_decremented",
       )
       .eq("customer_id", (user as { id: string }).id);
-    orderQuery = paymentId
-      ? orderQuery.eq("mercado_pago_payment_id", paymentId)
-      : orderQuery.eq("id", orderId!);
+    orderQuery = orderId ? orderQuery.eq("id", orderId) : orderQuery.eq("mercado_pago_payment_id", paymentId);
     const { data: order, error: orderError } = await orderQuery.maybeSingle();
     if (orderError) throw orderError;
     if (!order) return jsonResponse({ error: "Payment order not found" }, 404, cors);
-    paymentId = paymentId || order.mercado_pago_payment_id;
-    if (!paymentId) return jsonResponse({ error: "Payment ID not associated with order" }, 409, cors);
 
-    const mpResponse = await fetch(`${MP_API_URL}/v1/payments/${encodeURIComponent(paymentId)}`, {
-      headers: { Authorization: `Bearer ${MP_ACCESS_TOKEN}` },
-    });
-    const payment = await mpResponse.json();
-    if (!mpResponse.ok) {
-      console.error("Payment status lookup failed", { paymentId, status: mpResponse.status });
-      return jsonResponse({ error: "Could not verify payment status" }, 502, cors);
-    }
+    const mpOrderId: string | null = order.mercado_pago_order_id ?? null;
+    const associatedPaymentId: string | null = order.mercado_pago_payment_id;
+    let transactionId: string | null = null;
+    let pix: Record<string, unknown> | null = null;
+    const lookupPath = orderLookupPath(order);
 
-    const mapping = statusMapping(payment.status);
-    const changedToApproved =
-      mapping.payment_status === "approved" && order.payment_status !== "approved";
-    if (order.payment_status !== mapping.payment_status) {
-      const updateData: Record<string, unknown> = {
-        ...mapping,
-        mercado_pago_status: payment.status,
-        mercado_pago_status_detail: payment.status_detail,
-      };
-      if (changedToApproved && !order.paid_at) updateData.paid_at = new Date().toISOString();
-      if (mapping.payment_status === "approved") updateData.stock_decremented = true;
+    let paymentStatus = "pending";
+    let sourceStatus = "";
+    let sourceDetail: string | null = null;
 
-      const { data: updated } = await supabase
-        .from("orders")
-        .update(updateData)
-        .eq("id", order.id)
-        .eq("stock_decremented", false)
-        .select("id")
-        .maybeSingle();
-
-      if (changedToApproved && updated) {
-        const { data: items } = await supabase
-          .from("order_items")
-          .select("product_id, variant_id, quantity")
-          .eq("order_id", order.id);
-        for (const item of items ?? []) {
-          await supabase.rpc(
-            item.variant_id ? "decrement_variant_stock" : "decrement_product_stock",
-            item.variant_id
-              ? { variant_id: item.variant_id, qty: item.quantity }
-              : { product_id: item.product_id, qty: item.quantity },
-          );
-        }
+    if (mpOrderId) {
+      // Pedido novo (Orders API): consulta a Order e deriva da transação.
+      const mpOrderResponse = await fetch(
+        `${MP_API_URL}${lookupPath}`,
+        { headers: { Authorization: `Bearer ${MP_ACCESS_TOKEN}` } },
+      );
+      const orderInfo = await mpOrderResponse.json();
+      if (!mpOrderResponse.ok) {
+        console.error("Order status lookup failed", {
+          mpOrderId,
+          status: mpOrderResponse.status,
+          message: orderInfo?.message,
+        });
+        return jsonResponse({ error: "Could not verify order status" }, 502, cors);
       }
+      const verifiedOrder = readOrder(orderInfo, order.id);
+      if (verifiedOrder.id !== mpOrderId) throw new Error("Order ID mismatch");
+      const transaction = verifiedOrder.transactions.payments[0];
+      transactionId = transaction?.id ?? null;
+      const method = transaction?.payment_method;
+      if (method?.id === "pix") pix = { qrCode: method.qr_code ?? null,
+        qrCodeBase64: method.qr_code_base64 ?? null, ticketUrl: method.ticket_url ?? null };
+      const mapped = orderStatus(verifiedOrder);
+      sourceStatus = mapped.status;
+      sourceDetail = mapped.detail;
+      paymentStatus = mapped.paymentStatus;
+    } else {
+      // Pedido legado (Payments API): mantém fallback.
+      if (!associatedPaymentId) {
+        return jsonResponse({ error: "Payment ID not associated with order" }, 409, cors);
+      }
+      const mpResponse = await fetch(
+        `${MP_API_URL}${lookupPath}`,
+        { headers: { Authorization: `Bearer ${MP_ACCESS_TOKEN}` } },
+      );
+      const payment = await mpResponse.json();
+      if (!mpResponse.ok) {
+        console.error("Payment status lookup failed", {
+          paymentId: associatedPaymentId,
+          status: mpResponse.status,
+        });
+        return jsonResponse({ error: "Could not verify payment status" }, 502, cors);
+      }
+      if (String(payment.id) !== associatedPaymentId || payment.external_reference !== order.id) throw new Error("Payment association mismatch");
+      paymentStatus = mapLegacyStatus(payment.status);
+      sourceStatus = payment.status;
+      sourceDetail = payment.status_detail ?? null;
     }
+
+    const updatedOrder = await applyPayment(supabase, order.id, sourceStatus, sourceDetail,
+      paymentStatus, mpOrderId, mpOrderId ? null : associatedPaymentId, transactionId);
 
     console.log("Payment status checked", {
-      paymentId,
+      mpOrderId: mpOrderId ?? null,
+      paymentId: associatedPaymentId ?? null,
       orderId: order.id,
-      mercadoPagoStatus: payment.status,
+      mercadoPagoStatus: sourceStatus,
     });
     return jsonResponse({
-      paymentId,
+      paymentId: associatedPaymentId ?? null,
+      transactionId: updatedOrder.mercado_pago_transaction_id ?? null,
+      orderIdMp: updatedOrder.mercado_pago_order_id ?? null,
+      pix,
       orderId: order.id,
-      status: payment.status,
-      statusDetail: payment.status_detail,
+      status: updatedOrder.payment_status,
+      mpStatus: sourceStatus,
+      statusDetail: sourceDetail,
     }, 200, cors);
   } catch (error) {
     console.error("Payment status error", error);
     return jsonResponse({ error: error instanceof Error ? error.message : "Internal server error" }, 500, cors);
   }
 });
-

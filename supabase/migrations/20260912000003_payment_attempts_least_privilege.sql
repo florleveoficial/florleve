@@ -1,0 +1,3 @@
+REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN
+ON TABLE public.payment_attempts
+FROM service_role;
