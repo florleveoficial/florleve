@@ -182,7 +182,6 @@ export function Header() {
 
     const SCROLL_THRESHOLD = 8;
     const TOP_KEEP_VISIBLE = 4;
-    const HIDE_AT_PROGRESS = 0.5;
     const SHOW_AFTER_UP_DISTANCE = 80;
 
     const onScroll = () => {
@@ -195,8 +194,6 @@ export function Header() {
         if (Math.abs(delta) < SCROLL_THRESHOLD) return;
 
         const dir = delta > 0 ? ("down" as const) : ("up" as const);
-        const scrollableHeight = document.documentElement.scrollHeight - window.innerHeight;
-        const hideActivationPoint = scrollableHeight * HIDE_AT_PROGRESS;
 
         if (y <= TOP_KEEP_VISIBLE) {
           if (headerHiddenRef.current) {
@@ -208,6 +205,7 @@ export function Header() {
           return;
         }
 
+        // Header is already hidden – keep hidden while scrolling down
         if (headerHiddenRef.current) {
           if (dir === "up") {
             upAccumRef.current += -delta;
@@ -217,12 +215,14 @@ export function Header() {
               upAccumRef.current = 0;
             }
           } else {
+            // Reset upward accumulator when scrolling down again
             upAccumRef.current = 0;
           }
           return;
         }
 
-        if (y > hideActivationPoint && dir === "down" && scrollDirRef.current !== "down") {
+        // Header is visible and user scrolls down – hide immediately
+        if (dir === "down" && scrollDirRef.current !== "down") {
           scrollDirRef.current = "down";
           headerHiddenRef.current = true;
           setHeaderHidden(true);
