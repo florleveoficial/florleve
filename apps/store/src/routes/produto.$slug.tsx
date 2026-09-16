@@ -368,7 +368,7 @@ function ProductPage() {
           </div>
 
           {/* Card de compra */}
-          <aside className="relative min-w-0 max-w-full self-start lg:col-start-2 lg:row-span-2 lg:sticky lg:top-[175px]">
+          <aside className="relative min-w-0 max-w-full self-start lg:col-start-2 lg:row-span-2 lg:sticky lg:top-5">
             <div className="w-full rounded-[24px] border border-[#E9E1F1] bg-white p-5 shadow-[0_8px_24px_rgba(40,35,46,0.06)] sm:p-6 lg:p-5">
               <p className="text-[13px] font-medium text-[#8A8299]">
                 {soldLabel ? `Novo | ${soldLabel}` : "Novo"}
