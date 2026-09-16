@@ -13,7 +13,6 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
-import { Route as AdminAtendimentoRouteImport } from './routes/admin/atendimento'
 import { Route as AdminAvaliacoesRouteImport } from './routes/admin/avaliacoes'
 import { Route as AdminAvaliacoesLojaRouteImport } from './routes/admin/avaliacoes-loja'
 import { Route as AdminBannersRouteImport } from './routes/admin/banners'
@@ -57,11 +56,6 @@ const LoginRoute = LoginRouteImport.update({
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminAtendimentoRoute = AdminAtendimentoRouteImport.update({
-  id: '/atendimento',
-  path: '/atendimento',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminAvaliacoesRoute = AdminAvaliacoesRouteImport.update({
@@ -189,7 +183,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/login': typeof LoginRoute
-  '/admin/atendimento': typeof AdminAtendimentoRoute
   '/admin/avaliacoes': typeof AdminAvaliacoesRoute
   '/admin/avaliacoes-loja': typeof AdminAvaliacoesLojaRoute
   '/admin/banners': typeof AdminBannersRoute
@@ -219,7 +212,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/admin/atendimento': typeof AdminAtendimentoRoute
   '/admin/avaliacoes': typeof AdminAvaliacoesRoute
   '/admin/avaliacoes-loja': typeof AdminAvaliacoesLojaRoute
   '/admin/banners': typeof AdminBannersRoute
@@ -249,7 +241,6 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/login': typeof LoginRoute
-  '/admin/atendimento': typeof AdminAtendimentoRoute
   '/admin/avaliacoes': typeof AdminAvaliacoesRoute
   '/admin/avaliacoes-loja': typeof AdminAvaliacoesLojaRoute
   '/admin/banners': typeof AdminBannersRoute
@@ -282,7 +273,6 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/login'
-    | '/admin/atendimento'
     | '/admin/avaliacoes'
     | '/admin/avaliacoes-loja'
     | '/admin/banners'
@@ -312,7 +302,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
-    | '/admin/atendimento'
     | '/admin/avaliacoes'
     | '/admin/avaliacoes-loja'
     | '/admin/banners'
@@ -341,7 +330,6 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/login'
-    | '/admin/atendimento'
     | '/admin/avaliacoes'
     | '/admin/avaliacoes-loja'
     | '/admin/banners'
@@ -403,13 +391,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/atendimento': {
-      id: '/admin/atendimento'
-      path: '/atendimento'
-      fullPath: '/admin/atendimento'
-      preLoaderRoute: typeof AdminAtendimentoRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/avaliacoes': {
@@ -614,7 +595,6 @@ const AdminProdutosRouteWithChildren = AdminProdutosRoute._addFileChildren(
 )
 
 interface AdminRouteChildren {
-  AdminAtendimentoRoute: typeof AdminAtendimentoRoute
   AdminAvaliacoesRoute: typeof AdminAvaliacoesRoute
   AdminAvaliacoesLojaRoute: typeof AdminAvaliacoesLojaRoute
   AdminBannersRoute: typeof AdminBannersRoute
@@ -638,7 +618,6 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
-  AdminAtendimentoRoute: AdminAtendimentoRoute,
   AdminAvaliacoesRoute: AdminAvaliacoesRoute,
   AdminAvaliacoesLojaRoute: AdminAvaliacoesLojaRoute,
   AdminBannersRoute: AdminBannersRoute,
