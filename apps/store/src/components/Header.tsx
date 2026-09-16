@@ -385,7 +385,7 @@ export function Header() {
           </button>
 
           {/* LOGO */}
-          <Logo className="min-w-0 flex-1 [&_img]:h-11 [&_img]:w-[120px] [&_img]:max-w-full lg:mr-0 lg:flex-none lg:[&_img]:h-[62px] lg:[&_img]:w-[165px]" />
+          <Logo className="min-w-0 flex-1 [&_img]:h-14 [&_img]:w-[156px] [&_img]:max-w-full lg:mr-0 lg:flex-none lg:[&_img]:h-[80px] lg:[&_img]:w-[214px]" />
 
           {/* BUSCA DESKTOP */}
           <form
@@ -408,7 +408,7 @@ export function Header() {
                 }}
                 placeholder="Buscar produtos..."
                 aria-label="Buscar produtos"
-                className="h-12 rounded-full border-[#E5E1E8] bg-[#FFFDFC] pl-11"
+                className="h-12 rounded-full border-[#E5E1E8] bg-[#FFFDFC] pl-11 lg:text-base"
               />
               {historyOpen && !term.trim() ? (
                 <SearchHistoryDropdown
@@ -442,7 +442,7 @@ export function Header() {
               aria-label="Favoritos"
               className="relative grid size-9 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF] lg:size-11"
             >
-              <Heart className="size-5 lg:size-[22px]" />
+              <Heart className="size-6 lg:size-7" />
 
               <CountBadge count={favorites.length} />
             </Link>
@@ -452,7 +452,7 @@ export function Header() {
               aria-label="Sacola de compras"
               className="relative grid size-9 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF] lg:size-11"
             >
-              <ShoppingBag className="size-5 lg:size-[22px]" />
+              <ShoppingBag className="size-6 lg:size-7" />
 
               <CountBadge count={cartCount} />
             </Link>
@@ -462,7 +462,7 @@ export function Header() {
               aria-label={user ? "Minha conta" : "Entrar ou criar conta"}
               className="relative grid size-9 place-items-center rounded-full border border-transparent text-[#28232E] transition-all hover:border-[#E5E1E8] hover:bg-[#F8F3FF] lg:size-11"
             >
-              <User className="size-5 lg:size-[22px]" />
+              <User className="size-6 lg:size-7" />
 
               {user ? (
                 <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-primary ring-2 ring-[#FFFDFC]" />
@@ -498,7 +498,7 @@ export function Header() {
                   aria-label="Pesquisar produtos"
                   type="search"
                   enterKeyHint="search"
-                  className={`h-11 min-w-0 flex-1 border-0 bg-transparent px-3 text-[15px] shadow-none focus-visible:ring-0 [&::-webkit-search-cancel-button]:appearance-none ${
+                  className={`h-11 min-w-0 flex-1 border-0 bg-transparent px-3 text-base shadow-none focus-visible:ring-0 [&::-webkit-search-cancel-button]:appearance-none ${
                     suggestionsOpen ? "rounded-t-[11px] rounded-b-none" : "rounded-[11px]"
                   }`}
                 />
