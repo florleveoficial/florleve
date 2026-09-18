@@ -12,22 +12,29 @@ import {
   Upload,
   Loader2,
   ImageOff,
+  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@florleve/shared/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@florleve/shared/components/ui/dialog";
 import { Input } from "@florleve/shared/components/ui/input";
-import { fileToDataUrl } from "@florleve/shared/lib/catalog-db";
+import {
+  fileToDataUrl,
+  resolveProductImageUrl,
+} from "@florleve/shared/lib/catalog-db";
 import { cn } from "@florleve/shared/lib/utils";
 
 export type MediaItem = {
   id: string | null;
   uid: string;
+  /** Caminho ou data URL que será salvo no banco (nunca é URL pública resolvida). */
   url: string;
   file?: File;
   isPrimary: boolean;
   sortOrder: number;
   loading?: boolean;
+  /** Caminho original no banco (para detectar substituição ao salvar). */
+  storagePath?: string | null;
 };
 
 function makeUid(): string {
@@ -81,13 +88,26 @@ function fileToObjectUrl(file: File): string {
   return URL.createObjectURL(file);
 }
 
+/**
+ * Resolve a URL de renderização de um item da galeria sem alterar o valor
+ * armazenado em `item.url` (que pode ser um path do Supabase Storage).
+ * Blobs locais (placeholder de upload) são mantidos para visualização até a
+ * conversão para data URL finalizar.
+ */
+function mediaDisplaySrc(url: string): string {
+  if (url.startsWith("blob:") || url.startsWith("data:")) return url;
+  return resolveProductImageUrl(url);
+}
+
 export default function MediaGallery({ items, onChange, layout = "featured" }: MediaGalleryProps) {
   const uniform = layout === "uniform";
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [menuIndex, setMenuIndex] = useState<number | null>(null);
   const [addMode, setAddMode] = useState<"upload" | "url" | null>(null);
   const [urlInput, setUrlInput] = useState("");
+  const [replaceIndex, setReplaceIndex] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
   const dragIndexRef = useRef<number | null>(null);
   const itemsRef = useRef(items);
   const objectUrlsRef = useRef(new Set<string>());
@@ -149,7 +169,7 @@ export default function MediaGallery({ items, onChange, layout = "featured" }: M
             const result: MediaItem = { ...item, url: dataUrl, loading: false };
             delete result.file;
             return result;
-          } catch (error) {
+          } catch {
             return null;
           }
         }),
@@ -228,6 +248,32 @@ export default function MediaGallery({ items, onChange, layout = "featured" }: M
     closeMenu();
   }
 
+  async function replaceItemAt(index: number, file: File) {
+    if (!ACCEPTED_TYPES.includes(file.type)) {
+      toast.error(`Formato não suportado: ${file.name}`);
+      return;
+    }
+    const current = items[index];
+    if (!current) return;
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      if (!dataUrl || dataUrl.startsWith("blob:")) {
+        toast.error("Não foi possível processar a imagem.");
+        return;
+      }
+      const next = items.map((item, i) => {
+        if (i !== index) return item;
+        const { file: _file, ...rest } = item;
+        return { ...rest, url: dataUrl, loading: false, storagePath: item.url };
+      });
+      emit(next);
+      toast.success("Imagem substituída.");
+    } catch {
+      toast.error("Não foi possível processar a nova imagem.");
+    }
+    closeMenu();
+  }
+
   function handleDragStart(index: number, e: React.DragEvent) {
     dragIndexRef.current = index;
     e.dataTransfer.effectAllowed = "move";
@@ -251,7 +297,7 @@ export default function MediaGallery({ items, onChange, layout = "featured" }: M
     emit(next);
   }
 
-  const previewSrc = previewIndex != null ? items[previewIndex]?.url : null;
+  const previewSrc = previewIndex != null ? mediaDisplaySrc(items[previewIndex]?.url ?? "") : null;
 
   return (
     <div className="space-y-4">
@@ -264,6 +310,20 @@ export default function MediaGallery({ items, onChange, layout = "featured" }: M
         onChange={(e) => {
           handleUploadFiles(e.target.files);
           if (fileInputRef.current) fileInputRef.current.value = "";
+        }}
+      />
+      <input
+        ref={replaceInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0] ?? null;
+          if (file && replaceIndex != null) {
+            void replaceItemAt(replaceIndex, file);
+          }
+          if (replaceInputRef.current) replaceInputRef.current.value = "";
+          setReplaceIndex(null);
         }}
       />
 
@@ -334,7 +394,7 @@ export default function MediaGallery({ items, onChange, layout = "featured" }: M
                   onDrop={(e) => handleDrop(index, e)}
                 >
                   <MediaThumbnail
-                    src={item.url}
+                    src={mediaDisplaySrc(item.url)}
                     alt={`Mídia ${index + 1}`}
                     isPrimary={isPrimary}
                     uniform={uniform}
@@ -382,6 +442,17 @@ export default function MediaGallery({ items, onChange, layout = "featured" }: M
                               <Star className="size-4 text-[#6D7280]" /> Definir como principal
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplaceIndex(index);
+                              replaceInputRef.current?.click();
+                              closeMenu();
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[#1D1921] hover:bg-[#FAF8FC]"
+                          >
+                            <RefreshCw className="size-4 text-[#6D7280]" /> Substituir
+                          </button>
                           {index > 0 && (
                             <button
                               type="button"

@@ -457,6 +457,19 @@
   float: none !important;
 }
 
+.product-description-global-footer {
+  margin-top: 32px;
+  max-width: 100%;
+}
+
+.product-description-global-footer img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
 /* Product recommendations keep their own bounded media area. */
 .recommended-product-card .recommended-product-image {
   height: 260px;

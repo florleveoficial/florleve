@@ -89,3 +89,38 @@ export function formatDate(value: string | null | undefined): string {
   if (Number.isNaN(date.getTime())) return "—";
   return new Intl.DateTimeFormat("pt-BR").format(date);
 }
+
+/**
+ * Normaliza entrada de formulário para uma coluna PostgreSQL integer.
+ *
+ * Aceita separadores de milhar pt-BR/br: "11.908" -> 11908; "1.234" -> 1234.
+ * Nunca usar em campos monetários ou decimais (preço, custo, avaliação).
+ *
+ * Regras:
+ *   "11.908" -> 11908
+ *   "624"    -> 624
+ *   624      -> 624
+ *   ""       -> null
+ *   "0"      -> 0
+ */
+export function parseIntegerInput(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? Math.trunc(value) : null;
+  }
+
+  const text = String(value).trim();
+  if (!text) return null;
+
+  const normalized = text.replace(/\./g, "").replace(/,/g, "");
+  const parsed = Number.parseInt(normalized, 10);
+
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Versão string (para inputs controlados): "11.908" -> "11908", "" -> "". */
+export function normalizeIntegerInput(value: unknown): string {
+  const parsed = parseIntegerInput(value);
+  return parsed === null ? "" : String(parsed);
+}

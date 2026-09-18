@@ -12,8 +12,11 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
+  Check,
   CodeXml,
+  Copy,
   Eraser,
+  Eye,
   Heading1,
   Heading2,
   Heading3,
@@ -38,6 +41,7 @@ import {
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { cn } from "../lib/utils";
+import { sanitizeRichText } from "../lib/rich-text";
 
 type DescriptionEditorProps = {
   value: string;
@@ -48,6 +52,29 @@ const TOOLBAR_BASE =
   "inline-flex h-9 w-9 items-center justify-center rounded-md text-[#4B4656] transition-colors hover:bg-[#F3E8FF] hover:text-[#6D28D9] disabled:pointer-events-none disabled:opacity-40";
 
 const FONT_SIZES = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40, 48];
+
+// Estilos que o Tiptap gera por conta própria (não indicam HTML avançado).
+const TIPTAP_GENERATED_STYLES =
+  /style="text-align:\s*(?:left|center|right|justify)\s*"|style="font-size:\s*[0-9.]+px"/gi;
+
+/**
+ * Detecção de HTML avançado: <style>, <section>, <div>, class=, style=
+ * (fora dos gerados pelo Tiptap), <table>, <article>, <header>, <footer>...
+ * Conteúdo avançado NUNCA passa pelo editor Tiptap para não ser destruído.
+ */
+export function isAdvancedHtml(html: string): boolean {
+  const source = (html ?? "").trim();
+  if (!source) return false;
+  if (
+    /<(?:style|section|div|table|thead|tbody|tr|article|header|footer|picture|video|audio)\b/i.test(
+      source,
+    )
+  ) {
+    return true;
+  }
+  if (/\bclass\s*=/i.test(source)) return true;
+  return /\bstyle\s*=/.test(source.replace(TIPTAP_GENERATED_STYLES, ""));
+}
 
 function isValidHttpUrl(value: string) {
   const trimmed = value.trim();
@@ -91,6 +118,10 @@ function ToolbarButton({
 export function DescriptionEditor({ value, onChange }: DescriptionEditorProps) {
   const [mode, setMode] = useState<"visual" | "html">("visual");
   const [htmlDraft, setHtmlDraft] = useState(value);
+  const [rawHtml, setRawHtml] = useState(value);
+  const [isAdvanced, setIsAdvanced] = useState(() => isAdvancedHtml(value));
+  const [previewHtml, setPreviewHtml] = useState("");
+  const [copied, setCopied] = useState(false);
   const [imageOpen, setImageOpen] = useState(false);
   const [imageUrl, setImageUrl] = useState("");
   const [imageAlt, setImageAlt] = useState("");
@@ -117,18 +148,61 @@ export function DescriptionEditor({ value, onChange }: DescriptionEditorProps) {
         placeholder: "Digite ou cole a descrição do produto...",
       }),
     ],
-    content: value,
+    content: "",
+    editorProps: {
+      handlePaste: (_view, event) => {
+        const pastedHtml = event.clipboardData?.getData("text/html") ?? "";
+        if (isAdvancedHtml(pastedHtml)) {
+          setHtmlDraft(pastedHtml);
+          setRawHtml(pastedHtml);
+          setIsAdvanced(true);
+          setMode("html");
+          return true;
+        }
+        return false;
+      },
+    },
     onUpdate: ({ editor: currentEditor }) => {
       onChange(currentEditor.getHTML());
     },
   });
 
+  // Sincroniza com mudanças vindas de fora (ex.: novo produto / reabrir produto).
   useEffect(() => {
     if (!editor) return;
-    if (editor.getHTML() === value) return;
-    if (mode === "html") return;
-    editor.commands.setContent(value || "");
+    const advanced = isAdvancedHtml(value);
+    setIsAdvanced(advanced);
+    if (advanced) {
+      setRawHtml(value);
+      return;
+    }
+    if (mode === "html") {
+      setHtmlDraft(value);
+      return;
+    }
+    if ((editor.getHTML() || "") !== (value ?? "")) {
+      editor.commands.setContent(value || "");
+    }
   }, [editor, value, mode]);
+
+  // Prévia segura (iframe com srcDoc) apenas para HTML avançado.
+  useEffect(() => {
+    let cancelled = false;
+    if (!isAdvanced || mode !== "visual") {
+      setPreviewHtml("");
+      return;
+    }
+    sanitizeRichText(rawHtml || "")
+      .then((result) => {
+        if (!cancelled) setPreviewHtml(result);
+      })
+      .catch(() => {
+        if (!cancelled) setPreviewHtml(rawHtml);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rawHtml, isAdvanced, mode]);
 
   const state = useEditorState({
     editor,
@@ -265,150 +339,226 @@ export function DescriptionEditor({ value, onChange }: DescriptionEditorProps) {
   };
 
   const toggleHtmlMode = () => {
-    if (!editor) return;
     if (mode === "visual") {
-      setHtmlDraft(editor.getHTML());
+      // Entra no modo HTML. Para conteúdo avançado NADA passa pelo Tiptap.
+      setHtmlDraft(isAdvanced ? rawHtml : editor ? editor.getHTML() : value);
       setMode("html");
-    } else {
-      editor.commands.setContent(htmlDraft || "<p></p>");
-      onChange(editor.getHTML());
+      return;
+    }
+    // Fazendo a volta: se o código virou avançado, nunca se alimenta o Tiptap.
+    if (isAdvancedHtml(htmlDraft)) {
+      setRawHtml(htmlDraft);
+      setIsAdvanced(true);
+      onChange(htmlDraft);
       setMode("visual");
+      return;
+    }
+    if (editor) {
+      editor.commands.setContent(htmlDraft || "");
+      onChange(editor.getHTML());
+    }
+    setIsAdvanced(false);
+    setMode("visual");
+  };
+
+  const copyHtml = async () => {
+    const target = mode === "html" ? htmlDraft : rawHtml;
+    try {
+      await navigator.clipboard.writeText(target);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      return;
     }
   };
 
   return (
     <div className="description-editor mt-2 overflow-hidden rounded-xl border border-[#E9E1F1] bg-white">
       {mode === "visual" ? (
-        <div className="flex flex-wrap items-center gap-1 border-b border-[#F1ECF8] bg-[#FAF8FC] px-3 py-2">
-          <select
-            value={activeState.level}
-            onChange={(e) => applyFormat(Number(e.target.value))}
-            aria-label="Formato do texto"
-            className="h-9 rounded-md border border-[#EDE9F3] bg-white px-2 pr-7 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
-          >
-            <option value={0}>Parágrafo</option>
-            <option value={1}>Título 1</option>
-            <option value={2}>Título 2</option>
-            <option value={3}>Título 3</option>
-          </select>
-
-          <select
-            value={activeState.fontSize ?? ""}
-            onChange={(e) => applyFontSize(e.target.value)}
-            aria-label="Tamanho da fonte"
-            className="h-9 rounded-md border border-[#EDE9F3] bg-white px-2 pr-7 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
-          >
-            <option value="">Padrão</option>
-            {FONT_SIZES.map((size) => (
-              <option key={size} value={`${size}px`}>
-                {size}px
-              </option>
-            ))}
-          </select>
-
-          <span className="mx-1 hidden h-5 w-px bg-[#EDE9F3] sm:block" />
-
-          <ToolbarButton label="Negrito" active={activeState.bold} onClick={toggleBold}>
-            <Bold className="size-4" />
-          </ToolbarButton>
-          <ToolbarButton label="Itálico" active={activeState.italic} onClick={toggleItalic}>
-            <Italic className="size-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Sublinhado"
-            active={activeState.underline}
-            onClick={toggleUnderline}
-          >
-            <UnderlineIcon className="size-4" />
-          </ToolbarButton>
-
-          <span className="mx-1 hidden h-5 w-px bg-[#EDE9F3] sm:block" />
-
-          <ToolbarButton label="Lista" active={activeState.bulletList} onClick={toggleBulletList}>
-            <List className="size-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Lista numerada"
-            active={activeState.orderedList}
-            onClick={toggleOrderedList}
-          >
-            <ListOrdered className="size-4" />
-          </ToolbarButton>
-
-          <span className="mx-1 hidden h-5 w-px bg-[#EDE9F3] sm:block" />
-
-          <ToolbarButton
-            label="Alinhar à esquerda"
-            active={activeState.alignLeft}
-            onClick={setAlignLeft}
-          >
-            <AlignLeft className="size-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Centralizar"
-            active={activeState.alignCenter}
-            onClick={setAlignCenter}
-          >
-            <AlignCenter className="size-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Alinhar à direita"
-            active={activeState.alignRight}
-            onClick={setAlignRight}
-          >
-            <AlignRight className="size-4" />
-          </ToolbarButton>
-
-          <span className="mx-1 hidden h-5 w-px bg-[#EDE9F3] sm:block" />
-
-          <ToolbarButton label="Inserir link" active={activeState.link} onClick={openLinkDialog}>
-            <Link2 className="size-4" />
-          </ToolbarButton>
-          <ToolbarButton label="Remover link" disabled={!activeState.link} onClick={unlink}>
-            <Link2Off className="size-4" />
-          </ToolbarButton>
-          <ToolbarButton label="Inserir imagem" onClick={openImageDialog}>
-            <ImageIcon className="size-4" />
-          </ToolbarButton>
-
-          <span className="mx-1 hidden h-5 w-px bg-[#EDE9F3] sm:block" />
-
-          <ToolbarButton label="Limpar formatação" onClick={clearFormatting}>
-            <Eraser className="size-4" />
-          </ToolbarButton>
-
-          <div className="ml-auto">
-            <ToolbarButton label="Alternar modo HTML" onClick={toggleHtmlMode} active={false}>
-              <CodeXml className="size-4" />
-            </ToolbarButton>
+        isAdvanced ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1ECF8] bg-[#FAF8FC] px-3 py-2">
+            <span className="flex items-center gap-2 text-xs font-medium text-[#6D7280]">
+              <Eye className="size-4 text-[#6D28D9]" />
+              Prévia do HTML avançado — o código original é preservado intacto.
+            </span>
+            <button
+              type="button"
+              onClick={toggleHtmlMode}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#F3E8FF] px-3 py-1.5 text-xs font-semibold text-[#6D28D9] transition-colors hover:bg-[#E9D8FF]"
+            >
+              <CodeXml className="size-3.5" />
+              Editar HTML
+            </button>
           </div>
-        </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-1 border-b border-[#F1ECF8] bg-[#FAF8FC] px-3 py-2">
+            <select
+              value={activeState.level}
+              onChange={(e) => applyFormat(Number(e.target.value))}
+              aria-label="Formato do texto"
+              className="h-9 rounded-md border border-[#EDE9F3] bg-white px-2 pr-7 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
+            >
+              <option value={0}>Parágrafo</option>
+              <option value={1}>Título 1</option>
+              <option value={2}>Título 2</option>
+              <option value={3}>Título 3</option>
+            </select>
+
+            <select
+              value={activeState.fontSize ?? ""}
+              onChange={(e) => applyFontSize(e.target.value)}
+              aria-label="Tamanho da fonte"
+              className="h-9 rounded-md border border-[#EDE9F3] bg-white px-2 pr-7 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
+            >
+              <option value="">Padrão</option>
+              {FONT_SIZES.map((size) => (
+                <option key={size} value={`${size}px`}>
+                  {size}px
+                </option>
+              ))}
+            </select>
+
+            <span className="mx-1 hidden h-5 w-px bg-[#EDE9F3] sm:block" />
+
+            <ToolbarButton label="Negrito" active={activeState.bold} onClick={toggleBold}>
+              <Bold className="size-4" />
+            </ToolbarButton>
+            <ToolbarButton label="Itálico" active={activeState.italic} onClick={toggleItalic}>
+              <Italic className="size-4" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Sublinhado"
+              active={activeState.underline}
+              onClick={toggleUnderline}
+            >
+              <UnderlineIcon className="size-4" />
+            </ToolbarButton>
+
+            <span className="mx-1 hidden h-5 w-px bg-[#EDE9F3] sm:block" />
+
+            <ToolbarButton label="Lista" active={activeState.bulletList} onClick={toggleBulletList}>
+              <List className="size-4" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Lista numerada"
+              active={activeState.orderedList}
+              onClick={toggleOrderedList}
+            >
+              <ListOrdered className="size-4" />
+            </ToolbarButton>
+
+            <span className="mx-1 hidden h-5 w-px bg-[#EDE9F3] sm:block" />
+
+            <ToolbarButton
+              label="Alinhar à esquerda"
+              active={activeState.alignLeft}
+              onClick={setAlignLeft}
+            >
+              <AlignLeft className="size-4" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Centralizar"
+              active={activeState.alignCenter}
+              onClick={setAlignCenter}
+            >
+              <AlignCenter className="size-4" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Alinhar à direita"
+              active={activeState.alignRight}
+              onClick={setAlignRight}
+            >
+              <AlignRight className="size-4" />
+            </ToolbarButton>
+
+            <span className="mx-1 hidden h-5 w-px bg-[#EDE9F3] sm:block" />
+
+            <ToolbarButton label="Inserir link" active={activeState.link} onClick={openLinkDialog}>
+              <Link2 className="size-4" />
+            </ToolbarButton>
+            <ToolbarButton label="Remover link" disabled={!activeState.link} onClick={unlink}>
+              <Link2Off className="size-4" />
+            </ToolbarButton>
+            <ToolbarButton label="Inserir imagem" onClick={openImageDialog}>
+              <ImageIcon className="size-4" />
+            </ToolbarButton>
+
+            <span className="mx-1 hidden h-5 w-px bg-[#EDE9F3] sm:block" />
+
+            <ToolbarButton label="Limpar formatação" onClick={clearFormatting}>
+              <Eraser className="size-4" />
+            </ToolbarButton>
+
+            <div className="ml-auto">
+              <ToolbarButton label="Alternar modo HTML" onClick={toggleHtmlMode} active={false}>
+                <CodeXml className="size-4" />
+              </ToolbarButton>
+            </div>
+          </div>
+        )
       ) : (
-        <div className="flex items-center justify-between border-b border-[#F1ECF8] bg-[#FAF8FC] px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1ECF8] bg-[#FAF8FC] px-3 py-2">
           <span className="flex items-center gap-2 text-xs font-medium text-[#6D7280]">
             <CodeXml className="size-4" />
             Modo HTML
           </span>
-          <button
-            type="button"
-            onClick={toggleHtmlMode}
-            className="rounded-md bg-[#F3E8FF] px-3 py-1.5 text-xs font-semibold text-[#6D28D9] transition-colors hover:bg-[#E9D8FF]"
-          >
-            Voltar ao editor visual
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void copyHtml()}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#6D28D9] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#5B21B6]"
+            >
+              {copied ? (
+                <>
+                  <Check className="size-3.5" />
+                  HTML copiado
+                </>
+              ) : (
+                <>
+                  <Copy className="size-3.5" />
+                  COPIAR HTML
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={toggleHtmlMode}
+              className="rounded-md bg-[#F3E8FF] px-3 py-1.5 text-xs font-semibold text-[#6D28D9] transition-colors hover:bg-[#E9D8FF]"
+            >
+              Voltar ao editor visual
+            </button>
+          </div>
         </div>
       )}
 
       {mode === "visual" ? (
-        <EditorContent
-          editor={editor}
-          onClick={focusEditor}
-          className="description-editor-content"
-        />
+        isAdvanced ? (
+          <div className="border-t border-[#F1ECF8] bg-white">
+            <iframe
+              title="Prévia da descrição do produto"
+              srcDoc={previewHtml}
+              sandbox=""
+              className="min-h-[320px] w-full bg-white"
+            />
+            <p className="border-t border-[#F1ECF8] bg-[#FAF8FC] px-3 py-2 text-xs text-[#6D7280]">
+              Visualização segura do HTML original. Para alterar o código, use o botão “Editar
+              HTML”. O conteúdo permanece salvo exatamente como colado.
+            </p>
+          </div>
+        ) : (
+          <EditorContent
+            editor={editor}
+            onClick={focusEditor}
+            className="description-editor-content"
+          />
+        )
       ) : (
         <textarea
           value={htmlDraft}
-          onChange={(e) => setHtmlDraft(e.target.value)}
+          onChange={(e) => {
+            setHtmlDraft(e.target.value);
+            onChange(e.target.value);
+          }}
           spellCheck={false}
           aria-label="Código HTML da descrição"
           className="block h-[320px] w-full resize-y rounded-b-xl bg-[#14121A] px-4 py-3 font-mono text-[13px] leading-relaxed text-[#D8F6B4] outline-none placeholder:text-[#7A7586]"

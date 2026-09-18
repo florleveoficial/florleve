@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download, Link2, Trash2, Unlink } from "lucide-react";
+import { FileText, Link2, Trash2, Unlink } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@florleve/shared/components/ui/button";
 import { ImportReviewsModal } from "@/components/admin/ImportReviewsModal";
@@ -17,9 +17,11 @@ import { getErrorMessage, logUnknownError } from "@florleve/shared/lib/utils";
 export function ProductReviewSource({
   productId,
   products,
+  onOpenTextImport,
 }: {
   productId: string;
   products: AdminProductOption[];
+  onOpenTextImport: () => void;
 }) {
   const [sources, setSources] = useState<SourceRow[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
@@ -87,13 +89,10 @@ export function ProductReviewSource({
           type="button"
           variant="outline"
           className="rounded-full"
-          onClick={() => {
-            setReplaceSourceId(null);
-            setModalOpen(true);
-          }}
+          onClick={onOpenTextImport}
         >
-          <Download className="size-4" />
-          Importar avaliações
+          <FileText className="size-4" />
+          Importar por texto
         </Button>
       </div>
 

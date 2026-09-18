@@ -32,7 +32,7 @@ import { resolveProductImageUrl } from "@florleve/shared/lib/catalog-db";
 import { getProductReviewsPage, getProductReviewsSummary, REVIEWS_PER_PAGE } from "@/lib/product-reviews";
 import { getCategories, getProductDetail, getRelated } from "@/lib/repositories";
 import { supabase } from "@florleve/shared/integrations/supabase/client";
-import { sanitizeRichText } from "@florleve/shared/lib/rich-text";
+import { sanitizeRichText, scopeDescriptionStyles } from "@florleve/shared/lib/rich-text";
 import { useStore } from "@florleve/shared/lib/store";
 import { cn } from "@florleve/shared/lib/utils";
 
@@ -57,8 +57,8 @@ export const Route = createFileRoute("/produto/$slug")({
       })),
       getRelated(product.category, product.id, 8, context.categoryScope),
     ]);
-    const descriptionHtml = await sanitizeRichText(
-      product.description || product.shortDescription || "",
+    const descriptionHtml = scopeDescriptionStyles(
+      await sanitizeRichText(product.description || product.shortDescription || ""),
     );
     return {
       product: {
@@ -765,6 +765,14 @@ function ProductPage() {
                   ))}
                 </div>
               ) : null}
+              <div className="product-description-global-footer">
+                <img
+                  src="/descricao-depr.png"
+                  alt="Flor Leve"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
             </div>
 
             <ProductReviewsSection productId={product.id} initialPage={reviewsPage} summary={reviewsSummary} />

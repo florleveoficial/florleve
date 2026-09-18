@@ -12,8 +12,6 @@ export type NewProductDraftForm = {
   price: string;
   compareAtPrice: string;
   supplierCost: string;
-  rating: string;
-  reviews: string;
   soldCount: string;
   stock: string;
   lowStockThreshold: string;
@@ -99,8 +97,6 @@ export function loadNewProductDraft(): NewProductDraftData | null {
       price: str(storedForm["price"]) || "129.90",
       compareAtPrice: str(storedForm["compareAtPrice"]),
       supplierCost: str(storedForm["supplierCost"]),
-      rating: str(storedForm["rating"]) || "5.0",
-      reviews: str(storedForm["reviews"]),
       soldCount: str(storedForm["soldCount"]),
       stock: str(storedForm["stock"]) || "25",
       lowStockThreshold: str(storedForm["lowStockThreshold"]) || "8",

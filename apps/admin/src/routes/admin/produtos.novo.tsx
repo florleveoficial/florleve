@@ -8,6 +8,13 @@ import { AdminLayout, PageHeader } from "@/components/admin/AdminLayout";
 import MediaGallery, { type MediaItem } from "@/components/admin/MediaGallery";
 import VariantsSection from "@/components/admin/VariantsSection";
 import { SeoSection } from "@/components/admin/SeoSection";
+import {
+  ProductFlagsSection,
+  ProductInfoFields,
+  ProductPricingFields,
+  ProductStockFields,
+  type ProductFormValues,
+} from "@/components/admin/ProductFields";
 
 const DescriptionEditor = lazy(() =>
   import("@florleve/shared/components/DescriptionEditor").then((m) => ({ default: m.DescriptionEditor })),
@@ -19,7 +26,7 @@ import { Input } from "@florleve/shared/components/ui/input";
 import { Label } from "@florleve/shared/components/ui/label";
 import { sanitizeRichText } from "@florleve/shared/lib/rich-text";
 import { generateSeoDescription, generateSeoTitle } from "@florleve/shared/lib/seo";
-import { getErrorMessage, logUnknownError } from "@florleve/shared/lib/utils";
+import { getErrorMessage, logUnknownError, parseIntegerInput } from "@florleve/shared/lib/utils";
 import {
   clearNewProductDraft,
   loadNewProductDraft,
@@ -92,8 +99,6 @@ function NewProductForm() {
         price: "129.90",
         compareAtPrice: "",
         supplierCost: "",
-        rating: "5.0",
-        reviews: "",
         soldCount: "",
         stock: "25",
         lowStockThreshold: "8",
@@ -132,9 +137,6 @@ function NewProductForm() {
           : d.supplierCost != null
             ? String(d.supplierCost)
             : "",
-      rating: typeof d.rating === "string" ? d.rating : d.rating != null ? String(d.rating) : "5.0",
-      reviews:
-        typeof d.reviews === "string" ? d.reviews : d.reviews != null ? String(d.reviews) : "",
       soldCount:
         typeof d.soldCount === "string"
           ? d.soldCount
@@ -170,6 +172,9 @@ function NewProductForm() {
       isAvailable: typeof d.isAvailable === "boolean" ? d.isAvailable : true,
     };
   });
+
+  const updateForm = (patch: Partial<ProductFormValues>) =>
+    setForm((prev) => ({ ...prev, ...patch }));
 
   const slugValue = useMemo(() => {
     return (
@@ -258,8 +263,6 @@ function NewProductForm() {
       price: "129.90",
       compareAtPrice: "",
       supplierCost: "",
-      rating: "5.0",
-      reviews: "",
       soldCount: "",
       stock: "25",
       lowStockThreshold: "8",
@@ -352,8 +355,8 @@ function NewProductForm() {
           price: priceValue,
           compare_at_price: form.compareAtPrice ? Number(form.compareAtPrice) : null,
           cost_price: form.supplierCost ? Number(form.supplierCost) : null,
-          stock: Number(form.stock || 0),
-          low_stock_threshold: Number(form.lowStockThreshold || 0),
+          stock: parseIntegerInput(form.stock) ?? 0,
+          low_stock_threshold: parseIntegerInput(form.lowStockThreshold) ?? 0,
           track_inventory: true,
           allow_backorder: false,
           status: form.status,
@@ -366,10 +369,8 @@ function NewProductForm() {
           is_best_seller: form.isBestSeller,
           has_variants: variantsData.enabled,
           is_available: form.isAvailable,
-          installments: form.installments ? Number(form.installments) : null,
-          rating: form.rating ? Number(form.rating) : 5,
-          reviews: form.reviews ? Number(form.reviews) : 0,
-          sold_count: form.soldCount ? Number(form.soldCount) : 0,
+          installments: parseIntegerInput(form.installments),
+          sold_count: parseIntegerInput(form.soldCount) ?? 0,
           seo_title:
             (form.seoTitleTouched ? form.seoTitle.trim() : generateSeoTitle(form.name)) || null,
           seo_description:
@@ -446,68 +447,15 @@ function NewProductForm() {
         <div className="space-y-6">
           <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
             <h2 className="text-lg font-semibold text-[#1D1921]">Informações</h2>
-            <div className="mt-5 grid gap-4 md:grid-cols-2">
-              <div className="md:col-span-2">
-                <Label htmlFor="name">Nome do produto *</Label>
-                <Input
-                  id="name"
-                  value={form.name}
-                  onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-                  placeholder="Ex: Escova Secadora 5 em 1"
-                  className="mt-2"
-                />
-              </div>
-              <div>
-                <Label htmlFor="slug">Slug</Label>
-                <Input
-                  id="slug"
-                  value={form.slug || slugValue}
-                  onChange={(e) => setForm((prev) => ({ ...prev, slug: e.target.value }))}
-                  className="mt-2"
-                />
-              </div>
-              <div>
-                <Label htmlFor="sku">SKU *</Label>
-                <Input
-                  id="sku"
-                  value={form.sku}
-                  onChange={(e) => setForm((prev) => ({ ...prev, sku: e.target.value }))}
-                  className="mt-2"
-                />
-              </div>
-              <div>
-                <Label htmlFor="category">Categoria</Label>
-                <select
-                  id="category"
-                  value={form.categoryId}
-                  onChange={(e) => setForm((prev) => ({ ...prev, categoryId: e.target.value }))}
-                  className="mt-2 h-11 w-full rounded-xl border border-[#E9E1F1] bg-white px-3 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
-                >
-                  {categories.length === 0 ? (
-                    <option value="">Nenhuma categoria cadastrada</option>
-                  ) : (
-                    categories.map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name}
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-              <div>
-                <Label htmlFor="status">Status</Label>
-                <select
-                  id="status"
-                  value={form.status}
-                  onChange={(e) => setForm((prev) => ({ ...prev, status: e.target.value }))}
-                  className="mt-2 h-11 w-full rounded-xl border border-[#E9E1F1] bg-white px-3 text-sm text-[#1D1921] outline-none focus:border-[#C5B0FD]"
-                >
-                  <option value="active">Ativo</option>
-                  <option value="draft">Rascunho</option>
-                  <option value="inactive">Inativo</option>
-                </select>
-              </div>
-            </div>
+            <ProductInfoFields
+              form={form}
+              update={updateForm}
+              slugFallback={slugValue}
+              categories={categories.map((category) => ({
+                id: category.id,
+                name: category.name,
+              }))}
+            />
           </div>
 
           <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
@@ -519,103 +467,7 @@ function NewProductForm() {
 
           <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
             <h2 className="text-lg font-semibold text-[#1D1921]">Preço e detalhes</h2>
-            <div className="mt-5 grid gap-4 md:grid-cols-2">
-              <div>
-                <Label htmlFor="price">Preço de venda *</Label>
-                <Input
-                  id="price"
-                  type="number"
-                  step="0.01"
-                  value={form.price}
-                  onChange={(e) => setForm((prev) => ({ ...prev, price: e.target.value }))}
-                  className="mt-2"
-                />
-              </div>
-              <div>
-                <Label htmlFor="compareAtPrice">Preço anterior</Label>
-                <Input
-                  id="compareAtPrice"
-                  type="number"
-                  step="0.01"
-                  value={form.compareAtPrice}
-                  onChange={(e) => setForm((prev) => ({ ...prev, compareAtPrice: e.target.value }))}
-                  className="mt-2"
-                />
-              </div>
-              <div>
-                <Label htmlFor="supplierCost">Custo do fornecedor</Label>
-                <Input
-                  id="supplierCost"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={form.supplierCost}
-                  onChange={(e) => setForm((prev) => ({ ...prev, supplierCost: e.target.value }))}
-                  className="mt-2"
-                />
-                <p className="mt-1 text-xs text-[#6D7280]">
-                  Usado apenas para calcular sua margem. O cliente não vê este valor.
-                </p>
-              </div>
-              <div>
-                <Label htmlFor="installments">Parcelas</Label>
-                <Input
-                  id="installments"
-                  type="number"
-                  min="1"
-                  value={form.installments}
-                  onChange={(e) => setForm((prev) => ({ ...prev, installments: e.target.value }))}
-                  className="mt-2"
-                />
-              </div>
-              <div>
-                <Label htmlFor="rating">Avaliação (0 a 5)</Label>
-                <Input
-                  id="rating"
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="5"
-                  value={form.rating}
-                  onChange={(e) => setForm((prev) => ({ ...prev, rating: e.target.value }))}
-                  className="mt-2"
-                />
-              </div>
-              <div>
-                <Label htmlFor="reviews">Quantidade de avaliações</Label>
-                <Input
-                  id="reviews"
-                  type="number"
-                  min="0"
-                  value={form.reviews}
-                  onChange={(e) => setForm((prev) => ({ ...prev, reviews: e.target.value }))}
-                  className="mt-2"
-                />
-              </div>
-              <div>
-                <Label htmlFor="soldCount">Quantidade vendida</Label>
-                <Input
-                  id="soldCount"
-                  type="number"
-                  min="0"
-                  value={form.soldCount}
-                  onChange={(e) => setForm((prev) => ({ ...prev, soldCount: e.target.value }))}
-                  className="mt-2"
-                />
-                <p className="mt-1 text-xs text-[#6D7280]">
-                  Aparece como “X vendidos” na página do produto.
-                </p>
-              </div>
-              <div>
-                <Label htmlFor="seo-title">Título SEO</Label>
-                <Input
-                  id="seo-title"
-                  value={form.name || "Flor Leve"}
-                  readOnly
-                  className="mt-2 bg-[#FAF8FC]"
-                />
-              </div>
-            </div>
+            <ProductPricingFields form={form} update={updateForm} />
           </div>
 
           <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
@@ -636,6 +488,20 @@ function NewProductForm() {
           <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
             <h2 className="text-lg font-semibold text-[#1D1921]">Descrição</h2>
             <div className="mt-5 space-y-4">
+              <div>
+                <Label htmlFor="shortDescription">Descrição curta</Label>
+                <Input
+                  id="shortDescription"
+                  value={form.shortDescription}
+                  onChange={(e) => updateForm({ shortDescription: e.target.value })}
+                  placeholder="Ex: Escova secadora profissional com íons, leve design e 5 funções."
+                  className="mt-2"
+                />
+                <p className="mt-1 text-xs text-[#6D7280]">
+                  Resumo exibido em listagens e cards do produto.
+                </p>
+              </div>
+
               <div>
                 <Label>Descrição completa</Label>
                 <Suspense
@@ -704,86 +570,19 @@ function NewProductForm() {
         <div className="space-y-6">
           <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
             <h2 className="text-lg font-semibold text-[#1D1921]">Estoque</h2>
-            <div className="mt-5 space-y-4">
-              <div>
-                <Label htmlFor="stock">Quantidade</Label>
-                <Input
-                  id="stock"
-                  type="number"
-                  value={form.stock}
-                  onChange={(e) => setForm((prev) => ({ ...prev, stock: e.target.value }))}
-                  className="mt-2"
-                />
-              </div>
-              <div>
-                <Label htmlFor="lowStockThreshold">Estoque mínimo</Label>
-                <Input
-                  id="lowStockThreshold"
-                  type="number"
-                  value={form.lowStockThreshold}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, lowStockThreshold: e.target.value }))
-                  }
-                  className="mt-2"
-                />
-              </div>
-            </div>
+            <ProductStockFields form={form} update={updateForm} />
           </div>
 
           <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
             <h2 className="text-lg font-semibold text-[#1D1921]">Resumo e organização</h2>
-            <div className="mt-4 space-y-3 text-sm text-[#4B4656]">
-              <p>
-                <span className="font-medium text-[#1D1921]">Categoria:</span>{" "}
-                {categories.find((category) => category.id === form.categoryId)?.name ?? "—"}
-              </p>
-              <p>
-                <span className="font-medium text-[#1D1921]">Status:</span> {form.status}
-              </p>
-              <p>
-                <span className="font-medium text-[#1D1921]">Preço:</span> R${" "}
-                {Number(form.price || 0).toFixed(2)}
-              </p>
-            </div>
-
-            <div className="mt-5 space-y-3 text-sm text-[#4B4656]">
-              {[
-                {
-                  label: "Produto em alta (página inicial)",
-                  value: form.isFeatured,
-                  setter: (value: boolean) => setForm((prev) => ({ ...prev, isFeatured: value })),
-                },
-                {
-                  label: "Oferta",
-                  value: form.isOffer,
-                  setter: (value: boolean) => setForm((prev) => ({ ...prev, isOffer: value })),
-                },
-                {
-                  label: "Novidade",
-                  value: form.isNew,
-                  setter: (value: boolean) => setForm((prev) => ({ ...prev, isNew: value })),
-                },
-                {
-                  label: "Mais vendido",
-                  value: form.isBestSeller,
-                  setter: (value: boolean) => setForm((prev) => ({ ...prev, isBestSeller: value })),
-                },
-                {
-                  label: "Disponível para compra",
-                  value: form.isAvailable,
-                  setter: (value: boolean) => setForm((prev) => ({ ...prev, isAvailable: value })),
-                },
-              ].map((item) => (
-                <label key={item.label} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={item.value}
-                    onChange={(e) => item.setter(e.target.checked)}
-                  />
-                  {item.label}
-                </label>
-              ))}
-            </div>
+            <ProductFlagsSection
+              form={form}
+              update={updateForm}
+              categories={categories.map((category) => ({
+                id: category.id,
+                name: category.name,
+              }))}
+            />
           </div>
         </div>
       </div>
