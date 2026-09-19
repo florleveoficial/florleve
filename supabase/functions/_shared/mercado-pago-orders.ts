@@ -82,32 +82,119 @@ export function deviceSessionHeaders(value: unknown): Record<string, string> {
     ? { "X-meli-session-id": id } : {};
 }
 
+// Converte centavos inteiros na string decimal exigida pela Orders API.
+function moneyCents(centsValue: number): string {
+  if (!Number.isSafeInteger(centsValue) || centsValue < 0) throw new Error("Invalid monetary amount");
+  return `${Math.floor(centsValue / 100)}.${String(centsValue % 100).padStart(2, "0")}`;
+}
+
+// Rateia um desconto (em centavos inteiros) entre as linhas de produto usando o
+// método do maior resto: determinístico, não acumula erro de arredondamento e
+// a soma das partes devolvidas é sempre exatamente `targetCents`.
+function allocateDiscountedLineTargets(lineCents: number[], targetCents: number): number[] {
+  const subtotalCents = lineCents.reduce((sum, value) => sum + value, 0);
+  if (lineCents.length === 0) return [];
+  if (targetCents >= subtotalCents) return lineCents.slice();
+  const shares = lineCents.map((value) => Math.floor((value * targetCents) / subtotalCents));
+  let leftover = targetCents - shares.reduce((sum, value) => sum + value, 0);
+  const order = lineCents
+    .map((value, index) => ({ index, remainder: (value * targetCents) % subtotalCents }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  for (const { index } of order) {
+    if (leftover <= 0) break;
+    shares[index] += 1;
+    leftover -= 1;
+  }
+  if (leftover !== 0) throw new Error("Orders discount allocation failed");
+  return shares;
+}
+
 export function buildOrdersPayload(input: {
   reference: string; total: number; subtotal: number; discount: number; shippingCost: number;
   // Desconto de pagamento adicional (ex.: PIX 5%). O `total` já chega aplicado;
-  // este campo apenas permite reconciliar itemCents - discount - paymentDiscount + shipping === total.
+  // este campo apenas permite reconciliar a soma dos items === total.
   paymentDiscount?: number;
   customer: { name: string; email: string; cpf: string }; shipping: CheckoutAddress;
   items: CheckoutItem[]; registeredAt?: string; payment: CheckoutPayment;
 }) {
   const { customer, shipping, payment, paymentDiscount = 0 } = input;
   if (!input.items.length) throw new Error("Order must contain items");
-  const items = input.items.map(item => {
+  for (const item of input.items) {
     if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || !item.product_name.trim()) throw new Error("Invalid checkout item");
+  }
+
+  // A Orders API exige que total_amount seja EXATAMENTE igual à soma de
+  // items[].unit_price × items[].quantity. Como cupom, PIX e frete mudam o
+  // total, os descontos são refletidos nos preços dos itens e o frete entra
+  // como linha própria — nunca deixamos items no preço de catálogo com um total
+  // menor, pois isso rejeita a order (order_items_total_amount_mismatch).
+  // Toda aritmética monetária é feita em CENTAVOS inteiros.
+  const subtotalCents = cents(input.subtotal);
+  const couponDiscountCents = cents(input.discount);
+  const pixDiscountCents = cents(paymentDiscount);
+  const shippingCents = cents(input.shippingCost);
+  const totalCents = cents(input.total);
+
+  const productsSubtotalCents = input.items.reduce((sum, item) => sum + cents(item.unit_price) * item.quantity, 0);
+  if (!Number.isSafeInteger(productsSubtotalCents) || productsSubtotalCents !== subtotalCents) {
+    throw new Error("Orders items do not reconcile with subtotal");
+  }
+  const beforePaymentCents = Math.max(0, subtotalCents - couponDiscountCents) + shippingCents;
+  if (beforePaymentCents - pixDiscountCents !== totalCents) {
+    throw new Error("Orders discount, shipping and total do not reconcile");
+  }
+
+  // Desconto total (cupom + PIX) rateado entre as linhas de produto; o frete é
+  // representado por uma linha própria ("Frete") com quantity 1.
+  const productsTargetCents = Math.max(0, subtotalCents - couponDiscountCents - pixDiscountCents);
+  const lineCents = input.items.map((item) => cents(item.unit_price) * item.quantity);
+  const lineTargets = allocateDiscountedLineTargets(lineCents, productsTargetCents);
+
+  const payloadItems: Array<{ quantity: number; unit_price: string; title: string; external_code?: string }> = [];
+  input.items.forEach((item, index) => {
+    const base = Math.floor(lineTargets[index] / item.quantity);
+    const remainder = lineTargets[index] - base * item.quantity;
     const externalCode = [item.external_code, item.sku, item.ean]
       .find(code => typeof code === "string" && code.trim().length > 0 && code.length <= 30);
-    return {
-      quantity: item.quantity, unit_price: money(item.unit_price), title: item.product_name,
-      ...(externalCode ? { external_code: externalCode } : {}),
-      // Local category UUIDs are not MP category IDs; omit without a verified mapping.
-    };
+    if (base <= 0) throw new Error("Orders item discounted unit price must be positive");
+    const title = item.product_name.trim();
+    if (remainder === 0) {
+      payloadItems.push({ quantity: item.quantity, unit_price: moneyCents(base), title,
+        ...(externalCode ? { external_code: externalCode } : {}) });
+    } else {
+      // Quantidade > 1 com centavo quebrado: expande em linhas de 1 unidade,
+      // com o centavo extra distribuído deterministicamente, preservando a
+      // soma exata em centavos sem falsificar o valor cobrado.
+      for (let unit = 0; unit < item.quantity; unit++) {
+        const unitCents = base + (unit < remainder ? 1 : 0);
+        payloadItems.push({ quantity: 1, unit_price: moneyCents(unitCents), title,
+          ...(externalCode ? { external_code: externalCode } : {}) });
+      }
+    }
   });
-  const itemCents = input.items.reduce((sum, item) => sum + cents(item.unit_price) * item.quantity, 0);
-  if (!Number.isSafeInteger(itemCents) || itemCents !== cents(input.subtotal) ||
-      Math.max(0, itemCents - cents(input.discount) - cents(paymentDiscount)) + cents(input.shippingCost) !== cents(input.total)) {
+  if (shippingCents > 0) {
+    payloadItems.push({ quantity: 1, unit_price: moneyCents(shippingCents), title: "Frete" });
+  }
+
+  // Validação defensiva: os valores enviados ao Mercado Pago são seguros —
+  // somente cifras, sem token, cartão, documento completo ou segredos.
+  const itemsTotalCents = payloadItems.reduce((sum, item) => sum + cents(Number(item.unit_price)) * item.quantity, 0);
+  const priceLog = {
+    subtotalCents,
+    couponDiscountCents,
+    pixDiscountCents,
+    shippingCents,
+    itemsTotalCents,
+    paymentTotalCents: totalCents,
+    method: payment.kind,
+  };
+  if (itemsTotalCents !== totalCents) {
+    console.error("[ORDERS] price reconciliation FAILED", priceLog);
     throw new Error("Orders items, discount, shipping and total do not reconcile");
   }
-  const amount = money(input.total);
+  console.log("[ORDERS] price reconciliation", priceLog);
+
+  const amount = moneyCents(totalCents);
   const card = payment.kind === "credit_card" || payment.kind === "debit_card";
   const transaction = card
     ? { amount, payment_method: { id: payment.id, type: payment.kind, token: payment.token,
@@ -117,7 +204,7 @@ export function buildOrdersPayload(input: {
         type: payment.kind === "pix" ? "bank_transfer" : "ticket" }, expiration_time: payment.kind === "pix" ? "P1D" : "P3D" };
   const payload = {
     type: "online", total_amount: amount, external_reference: input.reference, processing_mode: "automatic",
-    items, transactions: { payments: [transaction] },
+    items: payloadItems, transactions: { payments: [transaction] },
     payer: {
       email: (card && payment.payer?.email ? payment.payer.email : customer.email).trim().toLowerCase(),
       ...payerName(customer.name),

@@ -1,7 +1,31 @@
 import { readMercadoPagoDeviceId } from "../../../apps/store/src/lib/mercado-pago-device.ts";
 import { deepStrictEqual as assertEquals, throws as assertThrows } from "node:assert/strict";
-import { buildOrdersPayload, payerName, registrationInfo, deviceSessionHeaders, assertOrderAmounts, mapOrdersStatus, mapLegacyStatus, money, readOrder, orderStatus, orderLookupPath, applyPercentDiscount, PIX_DISCOUNT_PERCENT } from "./mercado-pago-orders.ts";
+import { buildOrdersPayload, payerName, registrationInfo, deviceSessionHeaders, assertOrderAmounts, mapOrdersStatus, mapLegacyStatus, money, readOrder, orderStatus, orderLookupPath, applyPercentDiscount, cents, PIX_DISCOUNT_PERCENT } from "./mercado-pago-orders.ts";
 import { checkoutReference, executeCheckout, finalizeOrder } from "./orders-checkout.ts";
+
+// Soma exata (em centavos) dos items enviados à Orders API.
+function itemsSumCents(items: Array<{ unit_price: string; quantity: number }>): number {
+  return items.reduce((sum, item) => sum + cents(Number(item.unit_price)) * item.quantity, 0);
+}
+
+// Replica a matemática do pagamento: base = subtotal - cupom + frete; PIX 5% sobre a base.
+function pixTotals(subtotalCents: number, couponCents: number, shippingCents: number):
+  { total: number; pixDiscount: number } {
+  const baseTotal = (Math.max(0, subtotalCents - couponCents) + shippingCents) / 100;
+  const discounted = applyPercentDiscount(baseTotal, PIX_DISCOUNT_PERCENT);
+  return { total: discounted.total, pixDiscount: discounted.discount };
+}
+
+// Invariante obrigatório da Orders API: a soma dos items DEVE fechar com o total.
+function assertItemsMatchTotal(payload: {
+  items: Array<{ unit_price: string; quantity: number }>;
+  total_amount: string;
+  transactions: { payments: { amount: string }[] };
+}): void {
+  assertEquals(itemsSumCents(payload.items), cents(Number(payload.total_amount)), payload.total_amount);
+  assertEquals(payload.transactions.payments[0].amount, payload.total_amount);
+  assertEquals(payload.total_amount, money(Number(payload.total_amount)));
+}
 
 Deno.test("Orders status contract never approves failed or uncaptured payments", () => {
   for (const [status, detail, expected] of [
@@ -192,7 +216,13 @@ Deno.test("Shared builder sends real item prices, names, payer address and regis
   const payload = buildOrdersPayload(qualityInput());
   assertEquals(payload.total_amount, "58.82");
   assertEquals(payload.transactions.payments[0].amount, "58.82");
-  assertEquals(payload.items, [{ quantity: 2, unit_price: "24.50", title: "Vestido Linho" }]);
+  // O desconto do cupom (5.50) é rateado na linha de produto (24.50×2 → 21.75×2)
+  // e o frete entra como linha própria "Frete": a soma fecha EXATAMENTE em 58.82.
+  assertEquals(payload.items, [
+    { quantity: 2, unit_price: "21.75", title: "Vestido Linho" },
+    { quantity: 1, unit_price: "15.32", title: "Frete" },
+  ]);
+  assertItemsMatchTotal(payload);
   assertEquals(payload.payer.first_name, "Maria");
   assertEquals(payload.payer.last_name, "Clara de Souza");
   assertEquals(payload.payer.identification, { type: "CPF", number: "12345678909" });
@@ -217,8 +247,10 @@ Deno.test("PIX 5% discount is exact and reconciles with the Orders payload", () 
     payment: { kind: "pix" }, items: [single] });
   assertEquals(pix.total_amount, "94.90");
   assertEquals(pix.transactions.payments[0].amount, "94.90");
-  // Cart line items keep the catalog price; only total_amount carries the discount.
-  assertEquals(pix.items, [{ quantity: 1, unit_price: "99.89", title: "Produto teste" }]);
+  // Desconto PIX refletido no unit_price: a soma dos items (94.90) fecha com o
+  // total exatamente, como a Orders API exige (nunca 99.89 com total 94.90).
+  assertEquals(pix.items, [{ quantity: 1, unit_price: "94.90", title: "Produto teste" }]);
+  assertItemsMatchTotal(pix);
 
   // Sem o paymentDiscount o payload não reconcilia (previne cobrança errada).
   assertThrows(() => buildOrdersPayload({ ...base, subtotal: 99.89, discount: 0, shippingCost: 0,
@@ -226,17 +258,26 @@ Deno.test("PIX 5% discount is exact and reconciles with the Orders payload", () 
     payment: { kind: "pix" }, items: [single] }));
 
   // Cupom + frete + PIX: subtotal 99.89 - cupom 10 + frete 15.32 = base 105.21;
-  // 5% -> 99.95 cobrado, desconto PIX 5.26.
+  // 5% -> 99.95 cobrado, desconto PIX 5.26. Valor rateado: item 84.63 + frete
+  // 15.32 = 99.95 exato.
   const withCoupon = buildOrdersPayload({ ...base, subtotal: 99.89, discount: 10, shippingCost: 15.32,
     paymentDiscount: 5.26, total: 99.95, customer: base.customer, shipping: base.shipping,
     payment: { kind: "pix" }, items: [single] });
   assertEquals(withCoupon.total_amount, "99.95");
   assertEquals(withCoupon.transactions.payments[0].amount, "99.95");
+  assertEquals(withCoupon.items, [
+    { quantity: 1, unit_price: "84.63", title: "Produto teste" },
+    { quantity: 1, unit_price: "15.32", title: "Frete" },
+  ]);
+  assertItemsMatchTotal(withCoupon);
 
   // Cartão e boleto não recebem o desconto PIX (paymentDiscount implícito 0).
   const cardBase = { ...base, subtotal: 99.89, discount: 0, shippingCost: 0, total: 99.89,
     customer: base.customer, shipping: base.shipping, items: [single] };
-  assertEquals(buildOrdersPayload({ ...cardBase, payment: { kind: "credit_card", id: "visa", token: "fake-unit-token", installments: 1 } }).total_amount, "99.89");
+  const card = buildOrdersPayload({ ...cardBase, payment: { kind: "credit_card", id: "visa", token: "fake-unit-token", installments: 1 } });
+  assertEquals(card.total_amount, "99.89");
+  assertEquals(card.items, [{ quantity: 1, unit_price: "99.89", title: "Produto teste" }]);
+  assertItemsMatchTotal(card);
   assertEquals(buildOrdersPayload({ ...cardBase, payment: { kind: "boleto" } }).total_amount, "99.89");
 });
 
@@ -264,9 +305,15 @@ Deno.test("Orders external_code accepts real catalog codes up to 30 chars, never
     const item = payload.items[0];
     assertEquals(item.external_code, expected);
     assertEquals(Object.hasOwn(item, "external_code"), expected !== undefined);
+    // Linha de produto com desconto do cupom rateado (24.50×2 → 21.75×2).
     assertEquals(item.quantity, 2);
-    assertEquals(item.unit_price, "24.50");
+    assertEquals(item.unit_price, "21.75");
     assertEquals(item.title, "Vestido Linho");
+    // A linha de frete nunca carrega código externo (não é produto).
+    assertEquals(Object.hasOwn(payload.items[1], "external_code"), false);
+    assertEquals(payload.items[1].title, "Frete");
+    assertEquals(payload.items[1].unit_price, "15.32");
+    assertItemsMatchTotal(payload);
     assertEquals(payload.total_amount, "58.82");
     assertEquals(payload.transactions.payments[0].amount, "58.82");
   }
@@ -325,4 +372,110 @@ Deno.test("Concurrent duplicate attempts POST once; failed conflict is sanitized
     assertEquals((attempt?.response as Record<string,unknown>).error,"IDEMPOTENCY_CONFLICT");
     assertEquals(posts,1);
   } finally {globalThis.fetch=originalFetch;}
+});
+
+// Cenários obrigatórios: em TODOS eles a soma dos items fecha exatamente com o
+// total da Orders API (itemsSum === total === pagamento), centavo por centavo.
+Deno.test("Scenario matrix: items always reconcile exactly with Orders total", () => {
+  const customer = { name: "Maria Clara de Souza", email: "maria@example.invalid", cpf: "12345678909" };
+  const shipping = { street: "Rua das Flores", number: "12 A", zipCode: "01001000", city: "São Paulo", state: "SP" };
+  const item = (product_id: string, name: string, unit_price: number, quantity = 1) =>
+    ({ product_id, product_name: name, quantity, unit_price });
+
+  const build = (kind: "pix" | "credit_card" | "boleto", subtotal: number, discount: number,
+    shippingCost: number, items: ReturnType<typeof item>[], expectedTotal?: number, pixDiscount = 0) => {
+    const total = expectedTotal ?? pixTotals(subtotal, discount, shippingCost).total;
+    return buildOrdersPayload({ reference: "ref", total, subtotal, discount, shippingCost,
+      paymentDiscount: kind === "pix" ? pixDiscount : 0, customer, shipping,
+      payment: { kind, ...(kind === "credit_card" ? { id: "visa", token: "fake-unit-token", installments: 1 } : {}) },
+      items });
+  };
+
+  // 1. 1 produto + PIX 5% (caso real: 56.22 -> 53.41).
+  const s1 = build("pix", 56.22, 0, 0, [item("p1", "Produto A", 56.22)], 53.41, 2.81);
+  assertEquals(s1.total_amount, "53.41");
+  assertEquals(s1.items, [{ quantity: 1, unit_price: "53.41", title: "Produto A" }]);
+  assertItemsMatchTotal(s1);
+
+  // 2. 2 produtos diferentes + PIX.
+  const s2 = build("pix", 56.22, 0, 0, [item("p1", "Produto A", 19.9), item("p2", "Produto B", 36.32)], 53.41, 2.81);
+  assertEquals(s2.items, [
+    { quantity: 1, unit_price: "18.91", title: "Produto A" },
+    { quantity: 1, unit_price: "34.50", title: "Produto B" },
+  ]);
+  assertItemsMatchTotal(s2);
+
+  // 3. Produto quantity > 1 + PIX: 24.50×3 = 73.50 -> 69.83; centavo quebrado
+  // expande em linhas de 1 unidade (23.28 + 23.28 + 23.27) sem falsificar nada.
+  const s3 = build("pix", 73.5, 0, 0, [item("p1", "Produto A", 24.5, 3)], 69.83, 3.67);
+  assertEquals(s3.items, [
+    { quantity: 1, unit_price: "23.28", title: "Produto A" },
+    { quantity: 1, unit_price: "23.28", title: "Produto A" },
+    { quantity: 1, unit_price: "23.27", title: "Produto A" },
+  ]);
+  assertItemsMatchTotal(s3);
+
+  // 4. PIX + cupom: 100 - cupom 10 = 90; 5% -> 85.50.
+  const s4 = build("pix", 100, 10, 0, [item("p1", "Produto A", 100)], 85.5, 4.5);
+  assertEquals(s4.items, [{ quantity: 1, unit_price: "85.50", title: "Produto A" }]);
+  assertItemsMatchTotal(s4);
+
+  // 5. PIX + frete: (56.22 + 15.32) * 0.95 -> 67.96; frete como linha própria.
+  const s5 = build("pix", 56.22, 0, 15.32, [item("p1", "Produto A", 56.22)], 67.96, 3.58);
+  assertEquals(s5.items, [
+    { quantity: 1, unit_price: "52.64", title: "Produto A" },
+    { quantity: 1, unit_price: "15.32", title: "Frete" },
+  ]);
+  assertItemsMatchTotal(s5);
+
+  // 6. PIX + order bump (preço de oferta validado): 49.90 + 19.90 -> 66.31.
+  const s6 = build("pix", 69.8, 0, 0, [item("p1", "Produto A", 49.9), item("b1", "Oferta", 19.9)], 66.31, 3.49);
+  assertEquals(s6.items, [
+    { quantity: 1, unit_price: "47.41", title: "Produto A" },
+    { quantity: 1, unit_price: "18.90", title: "Oferta" },
+  ]);
+  assertItemsMatchTotal(s6);
+
+  // 7. PIX + cupom + frete + order bump: subtotal 101.80 - cupom 8 + frete
+  // 15.32 = 109.12; 5% -> 103.66 (desconto PIX 5.46). Rateio coerente e soma fechando.
+  const s7 = build("pix", 101.8, 8, 15.32,
+    [item("p1", "Produto A", 49.9), item("p2", "Produto B", 32), item("b1", "Oferta", 19.9)], 103.66, 5.46);
+  assertEquals(s7.total_amount, "103.66");
+
+  // 8. Cartão sem desconto PIX (cupom + frete): items e total iguais.
+  const s8 = build("credit_card", 56.22, 5, 15.32,
+    [item("p1", "Produto A", 29.9), item("p2", "Produto B", 26.32)], 66.54, 0);
+  assertEquals(s8.total_amount, "66.54");
+  assertEquals(s8.items, [
+    { quantity: 1, unit_price: "27.24", title: "Produto A" },
+    { quantity: 1, unit_price: "23.98", title: "Produto B" },
+    { quantity: 1, unit_price: "15.32", title: "Frete" },
+  ]);
+  assertItemsMatchTotal(s8);
+
+  // 9. Boleto sem desconto PIX (cupom + frete).
+  const s9 = build("boleto", 100, 10, 15.32, [item("p1", "Produto A", 100)], 105.32, 0);
+  assertEquals(s9.total_amount, "105.32");
+  assertEquals(s9.items, [
+    { quantity: 1, unit_price: "90.00", title: "Produto A" },
+    { quantity: 1, unit_price: "15.32", title: "Frete" },
+  ]);
+  assertItemsMatchTotal(s9);
+
+  // 10. Arredondamento de 1 centavo: 3×0.10 = 0.30 -> PIX 0.29, linhas 0.10+0.10+0.09.
+  const s10 = build("pix", 0.3, 0, 0, [item("p1", "Produto A", 0.1, 3)], 0.29, 0.01);
+  assertEquals(s10.items, [
+    { quantity: 1, unit_price: "0.10", title: "Produto A" },
+    { quantity: 1, unit_price: "0.10", title: "Produto A" },
+    { quantity: 1, unit_price: "0.09", title: "Produto A" },
+  ]);
+  assertItemsMatchTotal(s10);
+
+  // Defensivo: nunca um payload com unidade zero/negativa ou soma divergente.
+  for (const payload of [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10]) {
+    for (const entry of payload.items) {
+      assertEquals(Number(entry.unit_price) > 0, true);
+    }
+  }
+  assertThrows(() => build("pix", 56.22, 0, 0, [item("p1", "Produto A", 56.22)], 53.41, 0));
 });

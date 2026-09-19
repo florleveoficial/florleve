@@ -1061,6 +1061,11 @@ function CheckoutPage() {
     }
     setProcessing(true);
 
+    // Nova tentativa de PIX: descarta qualquer QR Code de tentativas anteriores
+    // (vindas do armazenamento local) para nunca exibir um pagamento antigo.
+    setPixData(null);
+    localStorage.removeItem(PIX_PAYMENT_STORAGE_KEY);
+
     try {
       const {
         data: { session },
@@ -1157,6 +1162,8 @@ function CheckoutPage() {
         void markCheckoutConverted(data.orderId);
       }
     } catch (error) {
+      setPixData(null);
+      localStorage.removeItem(PIX_PAYMENT_STORAGE_KEY);
       setProcessing(false);
       toast.error("Não foi possível concluir o pagamento.", {
         description: error instanceof Error ? error.message : "Erro desconhecido",
