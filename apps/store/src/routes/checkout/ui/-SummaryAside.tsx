@@ -27,6 +27,7 @@ export function SummaryAside({
   onRemoveCoupon,
   shippingReady,
   shippingMethod,
+  method,
 }: {
   items: ResolvedItem[];
   setQty: (slug: string, qty: number, variantId?: string | null, orderBumpId?: string | null) => void;
@@ -41,6 +42,7 @@ export function SummaryAside({
   onRemoveCoupon: () => void;
   shippingReady: boolean;
   shippingMethod: ShippingMethod | null;
+  method: "pix" | "card" | "boleto" | null;
 }) {
   const [summaryOpen, setSummaryOpen] = useState(false);
   const originalTotal = items.reduce((total, { line, product, variant }) => {
@@ -51,6 +53,14 @@ export function SummaryAside({
   const currentTotal = summary.total;
   const hasOriginalProductsTotal = originalTotal > summary.subtotal;
   const hasOriginalTotal = originalTotal > currentTotal;
+  // Quando PIX está selecionado, o total principal mostrado é o valor REAL que
+  // será cobrado (com 5% de desconto), com o valor cheio riscado ao lado.
+  const isPixSelected = method === "pix";
+  const pixTotal = getPixPrice(currentTotal);
+  const displayTotal = isPixSelected ? pixTotal : currentTotal;
+  const strikeOriginal = hasOriginalTotal ? originalTotal : null;
+  const strikeCurrent =
+    isPixSelected && currentTotal > 0 && currentTotal !== originalTotal ? currentTotal : null;
 
   return (
     <div className="w-full min-w-0 max-w-full rounded-[15px] border border-[#F0ECF4] bg-white p-4 shadow-[0_5px_20px_rgba(40,35,46,0.05)] sm:p-6 lg:sticky lg:top-6">
@@ -266,16 +276,23 @@ export function SummaryAside({
             <div className="mt-1 flex min-w-0 justify-between gap-3 border-t border-[#E7E0EF] pt-4 text-base font-bold text-[#1D1921]">
               <dt className="min-w-0 text-sm">Total</dt>
               <dd className="shrink-0 text-right">
-                {hasOriginalTotal ? (
+                {strikeOriginal != null ? (
                   <span className="block whitespace-nowrap text-xs font-medium text-[#746C7C] line-through">
-                    {formatPrice(originalTotal)}
+                    {formatPrice(strikeOriginal)}
+                  </span>
+                ) : null}
+                {strikeCurrent != null ? (
+                  <span className="block whitespace-nowrap text-xs font-medium text-[#746C7C] line-through">
+                    {formatPrice(strikeCurrent)}
                   </span>
                 ) : null}
                 <span className="block whitespace-nowrap text-xl font-bold tracking-tight text-primary sm:text-2xl">
-                  {formatPrice(currentTotal)}
+                  {formatPrice(displayTotal)}
                 </span>
                 <span className="mt-1 block text-[10px] font-semibold leading-tight text-[#71677D]">
-                  em até 12x no cartão
+                  {isPixSelected
+                    ? "5% de desconto no PIX"
+                    : "em até 12x no cartão"}
                 </span>
               </dd>
             </div>

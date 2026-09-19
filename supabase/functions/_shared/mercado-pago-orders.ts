@@ -30,6 +30,23 @@ export function money(value: number): string {
   return `${Math.floor(amount / 100)}.${String(amount % 100).padStart(2, "0")}`;
 }
 
+// Desconto PIX exibido no checkout (mesmo percentual usado pelo frontend:
+// packages/shared/src/lib/checkout.ts -> PIX_DISCOUNT_PERCENT). O backend é a
+// fonte da verdade: ele aplica este percentual sobre o total REAL do pedido,
+// nunca sobre um valor vindo do navegador.
+export const PIX_DISCOUNT_PERCENT = 5;
+
+// Aplica um desconto percentual sobre o total base usando aritmética inteira
+// em centavos (sem erro de ponto flutuante). Retorna o total reduzido e o
+// valor do desconto, ambos arredondados para a casa de centavos.
+// Ex.: applyPercentDiscount(99.89, 5) -> { total: 94.9, discount: 4.99 }.
+export function applyPercentDiscount(baseTotal: number, percent: number): { total: number; discount: number } {
+  const safePercent = Math.max(0, Math.min(100, Number(percent) || 0));
+  const baseCents = cents(baseTotal);
+  const totalCents = Math.round((baseCents * (100 - safePercent)) / 100);
+  return { total: totalCents / 100, discount: (baseCents - totalCents) / 100 };
+}
+
 type CheckoutItem = {
   product_id: string; variant_id?: string | null; product_name: string;
   sku?: string | null; ean?: string | null; external_code?: string | null;
@@ -67,10 +84,13 @@ export function deviceSessionHeaders(value: unknown): Record<string, string> {
 
 export function buildOrdersPayload(input: {
   reference: string; total: number; subtotal: number; discount: number; shippingCost: number;
+  // Desconto de pagamento adicional (ex.: PIX 5%). O `total` já chega aplicado;
+  // este campo apenas permite reconciliar itemCents - discount - paymentDiscount + shipping === total.
+  paymentDiscount?: number;
   customer: { name: string; email: string; cpf: string }; shipping: CheckoutAddress;
   items: CheckoutItem[]; registeredAt?: string; payment: CheckoutPayment;
 }) {
-  const { customer, shipping, payment } = input;
+  const { customer, shipping, payment, paymentDiscount = 0 } = input;
   if (!input.items.length) throw new Error("Order must contain items");
   const items = input.items.map(item => {
     if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || !item.product_name.trim()) throw new Error("Invalid checkout item");
@@ -84,7 +104,7 @@ export function buildOrdersPayload(input: {
   });
   const itemCents = input.items.reduce((sum, item) => sum + cents(item.unit_price) * item.quantity, 0);
   if (!Number.isSafeInteger(itemCents) || itemCents !== cents(input.subtotal) ||
-      Math.max(0, itemCents - cents(input.discount)) + cents(input.shippingCost) !== cents(input.total)) {
+      Math.max(0, itemCents - cents(input.discount) - cents(paymentDiscount)) + cents(input.shippingCost) !== cents(input.total)) {
     throw new Error("Orders items, discount, shipping and total do not reconcile");
   }
   const amount = money(input.total);

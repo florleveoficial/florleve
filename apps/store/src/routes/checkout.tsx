@@ -1493,6 +1493,7 @@ function CheckoutPage() {
               onRemoveCoupon={removeCoupon}
               shippingReady={!!isDeliveryComplete}
               shippingMethod={shippingMethod}
+              method={method}
             />
           </div>
         </div>

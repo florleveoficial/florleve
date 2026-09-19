@@ -1,6 +1,6 @@
 import { readMercadoPagoDeviceId } from "../../../apps/store/src/lib/mercado-pago-device.ts";
 import { deepStrictEqual as assertEquals, throws as assertThrows } from "node:assert/strict";
-import { buildOrdersPayload, payerName, registrationInfo, deviceSessionHeaders, assertOrderAmounts, mapOrdersStatus, mapLegacyStatus, money, readOrder, orderStatus, orderLookupPath } from "./mercado-pago-orders.ts";
+import { buildOrdersPayload, payerName, registrationInfo, deviceSessionHeaders, assertOrderAmounts, mapOrdersStatus, mapLegacyStatus, money, readOrder, orderStatus, orderLookupPath, applyPercentDiscount, PIX_DISCOUNT_PERCENT } from "./mercado-pago-orders.ts";
 import { checkoutReference, executeCheckout, finalizeOrder } from "./orders-checkout.ts";
 
 Deno.test("Orders status contract never approves failed or uncaptured payments", () => {
@@ -202,6 +202,42 @@ Deno.test("Shared builder sends real item prices, names, payer address and regis
   assertThrows(() => buildOrdersPayload({ ...qualityInput(), subtotal: 48 }));
   assertThrows(() => buildOrdersPayload({ ...qualityInput(), total: 50 }));
   assertThrows(() => buildOrdersPayload({ ...qualityInput(), items: [{ ...qualityInput().items[0], quantity: 0 }] }));
+});
+
+Deno.test("PIX 5% discount is exact and reconciles with the Orders payload", () => {
+  // 99.89 * 0.95 = 94.8955 -> arredondado para 94.90 (nunca 94.89 ou 94.8955).
+  assertEquals(applyPercentDiscount(99.89, PIX_DISCOUNT_PERCENT), { total: 94.9, discount: 4.99 });
+  assertEquals(applyPercentDiscount(0, PIX_DISCOUNT_PERCENT), { total: 0, discount: 0 });
+  assertEquals(applyPercentDiscount(105.21, PIX_DISCOUNT_PERCENT), { total: 99.95, discount: 5.26 });
+
+  const base = qualityInput();
+  const single = { product_id: "p", product_name: "Produto teste", quantity: 1, unit_price: 99.89 };
+  const pix = buildOrdersPayload({ ...base, subtotal: 99.89, discount: 0, shippingCost: 0,
+    paymentDiscount: 4.99, total: 94.9, customer: base.customer, shipping: base.shipping,
+    payment: { kind: "pix" }, items: [single] });
+  assertEquals(pix.total_amount, "94.90");
+  assertEquals(pix.transactions.payments[0].amount, "94.90");
+  // Cart line items keep the catalog price; only total_amount carries the discount.
+  assertEquals(pix.items, [{ quantity: 1, unit_price: "99.89", title: "Produto teste" }]);
+
+  // Sem o paymentDiscount o payload não reconcilia (previne cobrança errada).
+  assertThrows(() => buildOrdersPayload({ ...base, subtotal: 99.89, discount: 0, shippingCost: 0,
+    paymentDiscount: 0, total: 94.9, customer: base.customer, shipping: base.shipping,
+    payment: { kind: "pix" }, items: [single] }));
+
+  // Cupom + frete + PIX: subtotal 99.89 - cupom 10 + frete 15.32 = base 105.21;
+  // 5% -> 99.95 cobrado, desconto PIX 5.26.
+  const withCoupon = buildOrdersPayload({ ...base, subtotal: 99.89, discount: 10, shippingCost: 15.32,
+    paymentDiscount: 5.26, total: 99.95, customer: base.customer, shipping: base.shipping,
+    payment: { kind: "pix" }, items: [single] });
+  assertEquals(withCoupon.total_amount, "99.95");
+  assertEquals(withCoupon.transactions.payments[0].amount, "99.95");
+
+  // Cartão e boleto não recebem o desconto PIX (paymentDiscount implícito 0).
+  const cardBase = { ...base, subtotal: 99.89, discount: 0, shippingCost: 0, total: 99.89,
+    customer: base.customer, shipping: base.shipping, items: [single] };
+  assertEquals(buildOrdersPayload({ ...cardBase, payment: { kind: "credit_card", id: "visa", token: "fake-unit-token", installments: 1 } }).total_amount, "99.89");
+  assertEquals(buildOrdersPayload({ ...cardBase, payment: { kind: "boleto" } }).total_amount, "99.89");
 });
 
 function qualityInput() {

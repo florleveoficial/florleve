@@ -1,5 +1,10 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
-import { cents, buildOrdersPayload } from "../_shared/mercado-pago-orders.ts";
+import {
+  cents,
+  buildOrdersPayload,
+  applyPercentDiscount,
+  PIX_DISCOUNT_PERCENT,
+} from "../_shared/mercado-pago-orders.ts";
 import { checkoutReference, executeCheckout } from "../_shared/orders-checkout.ts";
 import {
   getCorsHeaders,
@@ -416,7 +421,17 @@ export async function handleRequest(req: Request) {
       coupon = validation.coupon;
       discount = validation.discountAmount;
     }
-    const total = (Math.max(0, cents(subtotal) - cents(discount)) + cents(shippingCost)) / 100;
+    let total = (Math.max(0, cents(subtotal) - cents(discount)) + cents(shippingCost)) / 100;
+    // Desconto PIX de 5% sobre o total REAL do pedido (subtotal - cupom +
+    // frete), calculado no servidor a partir dos preços do banco. O frontend
+    // nunca envia o valor final; este é o único ponto que define o que é
+    // cobrado no Mercado Pago. Cartão e débito NÃO recebem este desconto.
+    let paymentDiscount = 0;
+    if (paymentMethod === "pix") {
+      const discounted = applyPercentDiscount(total, PIX_DISCOUNT_PERCENT);
+      total = discounted.total;
+      paymentDiscount = discounted.discount;
+    }
     console.log("[ORDER] total calculado", {
       items: validatedItems.map((i) => ({
         name: i.productName,
@@ -427,8 +442,10 @@ export async function handleRequest(req: Request) {
       })),
       subtotal,
       discount,
+      paymentDiscount,
       shippingCost,
       total,
+      paymentMethod,
       couponCode: coupon?.code ?? null,
       itemCount: validatedItems.length,
       regularItems: validatedItems.filter((i) => i.source === "regular").length,
@@ -471,6 +488,7 @@ export async function handleRequest(req: Request) {
         shipping_address: normalizedShipping,
         subtotal,
         discount,
+        pix_discount: paymentDiscount,
         shipping_cost: shippingCost,
         total,
         coupon_id: coupon?.id ?? null,
@@ -516,7 +534,7 @@ export async function handleRequest(req: Request) {
       }));
     // issuer_id is not part of the Orders payment_method contract.
     void issuerId;
-    const payload = buildOrdersPayload({ reference, total, subtotal, discount, shippingCost,
+    const payload = buildOrdersPayload({ reference, total, subtotal, discount, paymentDiscount, shippingCost,
       customer, shipping: normalizedShipping, items: orderItems,
       registeredAt: (user as { created_at?: string }).created_at,
       payment: { kind: paymentMethod, id: paymentMethodId, token: normalizedCardToken,
