@@ -577,7 +577,7 @@ function EditProductPage() {
           <div className="rounded-3xl border border-[#E9E1F1] bg-white p-5 shadow-[0_10px_24px_rgba(34,24,46,0.03)]">
             <h2 className="text-lg font-semibold text-[#1D1921]">Fotos do produto</h2>
             <div className="mt-5">
-              <MediaGallery items={mediaImages} onChange={setMediaImages} layout="uniform" />
+              <MediaGallery items={mediaImages} onChange={setMediaImages} />
             </div>
           </div>
 
