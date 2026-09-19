@@ -46,6 +46,8 @@ const ALLOWED_TAGS = [
   "source",
   "video",
   "audio",
+  // Embeds de vídeo/áudio externos (YouTube, Vimeo, Spotify...).
+  "iframe",
 ];
 
 const ALLOWED_ATTR = [
@@ -75,6 +77,17 @@ const ALLOWED_ATTR = [
   "controls",
   "playsinline",
   "poster",
+  // Mídia/embed segura (YouTube, Vimeo, áudio/vídeo).
+  "allow",
+  "allowfullscreen",
+  "frameborder",
+  "scrolling",
+  "autoplay",
+  "loop",
+  "muted",
+  "preload",
+  "objectfit",
+  "sandbox",
 ];
 
 const STYLE_BLOCK_RE = /<style\b[^>]*>[\s\S]*?<\/style>/gi;
@@ -279,13 +292,15 @@ async function sanitizeOnServer(html: string) {
       allowedAttributes: {
         a: ["href", "target", "rel", "title"],
         img: ["src", "srcset", "sizes", "alt", "title", "width", "height", "loading", "decoding"],
+        iframe: ["src", "width", "height", "title", "allow", "allowfullscreen", "frameborder", "loading", "referrerpolicy"],
+        embed: ["src", "width", "height", "type"],
+        object: ["data", "width", "height", "type"],
         "*": ["class", "id", "style", "align", "colspan", "rowspan", "scope", "headers", "media", "type"],
-        video: ["src", "controls", "poster", "playsinline"],
-        audio: ["src", "controls"],
+        video: ["src", "controls", "poster", "playsinline", "autoplay", "loop", "muted", "preload", "width", "height"],
+        audio: ["src", "controls", "autoplay", "loop", "muted", "preload"],
         source: ["src", "srcset", "media", "type"],
       },
       allowedSchemes: ["http", "https", "mailto", "tel", "data"],
-      allowedSchemesByTag: { img: ["http", "https", "data"] },
       transformTags: {
         a: (_tagName, attribs) => ({
           tagName: "a",
