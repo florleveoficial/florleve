@@ -534,6 +534,8 @@ export async function handleRequest(req: Request) {
       }));
     // issuer_id is not part of the Orders payment_method contract.
     void issuerId;
+    // Marcador temporário de versão: confirma em produção qual build está rodando.
+    console.log("[MP] orders reconciliation version: 2026-09-19-v2");
     const payload = buildOrdersPayload({ reference, total, subtotal, discount, paymentDiscount, shippingCost,
       customer, shipping: normalizedShipping, items: orderItems,
       registeredAt: (user as { created_at?: string }).created_at,
