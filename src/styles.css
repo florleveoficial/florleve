@@ -454,6 +454,52 @@
   border-radius: 10px;
 }
 
+/* Mobile only: keep the stored description inside the viewport. Media, embeds,
+   tables and any fixed width coming from the description HTML are constrained
+   to 100% so nothing forces the product page wider than the screen. */
+@media (max-width: 1023px) {
+  .product-description,
+  .product-description > *,
+  .product-description img,
+  .product-description video,
+  .product-description iframe,
+  .product-description embed,
+  .product-description object,
+  .product-description table,
+  .product-description pre,
+  .product-description div,
+  .product-description section,
+  .product-description figure,
+  .product-description picture {
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .product-description img,
+  .product-description video,
+  .product-description iframe,
+  .product-description embed,
+  .product-description object {
+    width: auto !important;
+    height: auto !important;
+    display: block;
+    margin-inline: auto;
+  }
+
+  .product-description p,
+  .product-description h1,
+  .product-description h2,
+  .product-description h3,
+  .product-description h4,
+  .product-description h5,
+  .product-description h6,
+  .product-description li,
+  .product-description figcaption {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* Product recommendations keep their own bounded media area. */
 .recommended-product-card .recommended-product-image {
   height: 260px;

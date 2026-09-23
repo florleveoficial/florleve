@@ -315,7 +315,7 @@ function ProductPage() {
           showStickyBuy && "pb-24 lg:pb-10",
         )}
       >
-        <div className="grid w-full min-w-0 max-w-full gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(380px,0.9fr)] lg:gap-10">
+        <div className="grid w-full min-w-0 max-w-full grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(380px,0.9fr)] lg:gap-10">
           {/* Galeria */}
           <div className="min-w-0">
             <div className="flex min-w-0 flex-col gap-2 lg:flex-row-reverse lg:gap-3">
