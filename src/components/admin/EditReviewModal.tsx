@@ -218,13 +218,16 @@ export function EditReviewModal({
                     className={cn(
                       "size-7 transition-colors",
                       (hoverRating || rating) >= value
-                        ? "fill-[#F59E0B] text-[#F59E0B]"
-                        : "text-[#D9D1E3]",
+                        ? "fill-[#F2B21B] text-[#F2B21B]"
+                        : "text-[#C9C5CC]",
                     )}
                   />
                 </button>
               ))}
-              <span className="ml-2 text-sm font-semibold text-[#1D1921]">{rating}/5</span>
+              <span className="ml-2 text-sm font-semibold">
+                <span className="text-[#F2B21B]">{rating}</span>
+                <span className="text-[#1D1921]">/5</span>
+              </span>
             </div>
           </div>
 

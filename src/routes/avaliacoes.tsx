@@ -27,7 +27,7 @@ function Stars({ rating }: { rating: number }) {
         <Star
           key={i}
           aria-hidden="true"
-          className={cn("size-4", i < rating ? "fill-gold text-gold" : "text-border")}
+          className={cn("size-6", i < rating ? "fill-rating-gold text-rating-gold" : "text-[#E5E0EB]")}
         />
       ))}
     </span>
@@ -46,9 +46,14 @@ function ReviewsPage() {
         <p className="eyebrow">Quem comprou</p>
         <h1 className="mt-1 text-4xl">Avaliações</h1>
         <p className="mt-3 text-sm text-muted-foreground">
-          {reviews.length
-            ? `Nota média ${average.replace(".", ",")} com base em ${reviews.length} avaliações publicadas.`
-            : "Ainda não há avaliações publicadas."}
+          {reviews.length ? (
+            <>
+              Nota média <strong className="font-bold text-[#F2B21B]">{average.replace(".", ",")}</strong>{" "}
+              com base em {reviews.length} avaliações publicadas.
+            </>
+          ) : (
+            "Ainda não há avaliações publicadas."
+          )}
         </p>
       </header>
 

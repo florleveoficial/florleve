@@ -29,31 +29,32 @@ export function ProductRating({
       }
     >
       <span className="relative inline-flex shrink-0" aria-hidden="true">
-        <span className="flex gap-[1px] text-[#E3DDF0]">
+        <span className="flex gap-1 text-[#E5E0EB]">
           {Array.from({ length: 5 }, (_, i) => (
-            <Star key={i} className="size-3.5" fill="currentColor" strokeWidth={0} />
+            <Star key={i} className="size-6" fill="currentColor" strokeWidth={0} />
           ))}
         </span>
         <span
           className="absolute inset-0 overflow-hidden"
           style={{ width: `${(average / 5) * 100}%` }}
         >
-          <span className="flex gap-[1px] text-[#FBBF24]">
+          <span className="flex gap-1 text-[#F2B21B]">
             {Array.from({ length: 5 }, (_, i) => (
-              <Star key={i} className="size-3.5 shrink-0" fill="currentColor" strokeWidth={0} />
+              <Star key={i} className="size-6 shrink-0" fill="currentColor" strokeWidth={0} />
             ))}
           </span>
         </span>
       </span>
-      {variant === "full" ? (
-        <span className="whitespace-nowrap text-xs text-[#6D7280]">
-          <strong className="font-semibold text-[#1D1921]">
+      {variant === "full" || count > 0 ? (
+        <span className="whitespace-nowrap text-sm text-[#6D7280]">
+          <strong className="font-bold text-[#F2B21B]">
             {average.toFixed(1).replace(".", ",")}
-          </strong>{" "}
+          </strong>
+          <span className="font-semibold text-[#1D1921]">/5</span>{" "}
           ({count === 1 ? "1 avaliação" : `${count} avaliações`})
         </span>
       ) : (
-        <span className="whitespace-nowrap text-xs text-[#6D7280]">
+        <span className="whitespace-nowrap text-sm text-[#6D7280]">
           ({count === 1 ? "1 avaliação" : `${count} avaliações`})
         </span>
       )}

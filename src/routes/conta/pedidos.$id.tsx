@@ -635,7 +635,7 @@ function ReviewModal({
               aria-label={`${value} estrelas`}
             >
               <Star
-                className={`size-7 ${value <= rating ? "fill-amber-400 text-amber-400" : "text-muted-foreground"}`}
+                className={`size-7 ${value <= rating ? "fill-[#F2B21B] text-[#F2B21B]" : "text-[#C9C5CC]"}`}
               />
             </button>
           ))}

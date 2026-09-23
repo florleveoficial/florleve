@@ -97,7 +97,7 @@ function Stars({ rating }: { rating: number }) {
         <Star
           key={i}
           aria-hidden="true"
-          className={cn("size-4", i < rating ? "fill-gold text-gold" : "text-border")}
+          className={cn("size-6", i < rating ? "fill-rating-gold text-rating-gold" : "text-[#E5E0EB]")}
         />
       ))}
     </span>
@@ -124,11 +124,6 @@ function ReviewsPage() {
     void navigate({ search: (prev) => ({ ...prev, page: p }) });
   };
 
-  const summaryText =
-    total > 0
-      ? `Nota média ${average.toFixed(1).replace(".", ",")} com base em ${total} avaliações publicadas.`
-      : "Ainda não há avaliações publicadas.";
-
   const pageItems = getPageItems(page, totalPages, isMobile ? 1 : 2);
 
   return (
@@ -136,7 +131,19 @@ function ReviewsPage() {
       <header ref={sectionRef} className="scroll-mt-24 max-w-2xl">
         <p className="eyebrow">Quem comprou</p>
         <h1 className="mt-1 text-4xl">Avaliações</h1>
-        <p className="mt-3 text-sm text-muted-foreground">{summaryText}</p>
+        <p className="mt-3 text-sm text-muted-foreground">
+          {total > 0 ? (
+            <>
+              Nota média{" "}
+              <strong className="font-bold text-[#F2B21B]">
+                {average.toFixed(1).replace(".", ",")}
+              </strong>{" "}
+              com base em {total} avaliações publicadas.
+            </>
+          ) : (
+            "Ainda não há avaliações publicadas."
+          )}
+        </p>
       </header>
 
       {reviews.length > 0 ? (

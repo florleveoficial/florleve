@@ -81,6 +81,7 @@
   --color-blush: var(--blush);
   --color-sage: var(--sage);
   --color-gold: var(--gold);
+  --color-rating-gold: #f2b21b;
   --color-placeholder: var(--placeholder);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);

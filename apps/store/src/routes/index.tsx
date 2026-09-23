@@ -208,7 +208,7 @@ function Home() {
                     Avaliação média
                   </dt>
                   <dd className="mt-2">
-                    <span className="block text-2xl font-semibold leading-none text-[#17142B] sm:text-3xl">
+                    <span className="block text-2xl font-semibold leading-none text-[#F2B21B] sm:text-3xl">
                       4,8
                     </span>
                     <span
@@ -217,23 +217,25 @@ function Home() {
                     >
                       <span className="flex" aria-hidden="true">
                         {Array.from({ length: 5 }, (_, index) => (
-                          <Star key={index} className="size-3.5 sm:size-4" fill="currentColor" />
+                          <Star key={index} className="size-5 sm:size-6" fill="currentColor" />
                         ))}
                       </span>
                       <span
-                        className="absolute inset-y-0 left-0 flex w-[96%] overflow-hidden text-[#F2A900]"
+                        className="absolute inset-y-0 left-0 flex w-[96%] overflow-hidden text-[#F2B21B]"
                         aria-hidden="true"
                       >
                         {Array.from({ length: 5 }, (_, index) => (
                           <Star
                             key={index}
-                            className="size-3.5 shrink-0 sm:size-4"
+                            className="size-5 shrink-0 sm:size-6"
                             fill="currentColor"
                           />
                         ))}
                       </span>
                     </span>
-                    <span className="mt-2 block text-xs text-[#8A8299]">4,8 de 5</span>
+                    <span className="mt-2 block text-xs text-[#8A8299]">
+                      <span className="font-bold text-[#F2B21B]">4,8</span> de 5
+                    </span>
                   </dd>
                 </Link>
               </div>

@@ -61,14 +61,18 @@ export function CheckoutStoreReviews({ reviews }: { reviews: StoreReview[] }) {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span
-                    className="flex shrink-0 items-center gap-0.5 text-[#C9972B]"
+                    className="flex shrink-0 items-center gap-0.5"
                     aria-label={`${rating} de 5 estrelas`}
                   >
                     {Array.from({ length: 5 }, (_, starIndex) => (
                       <Star
                         key={starIndex}
-                        className="size-3.5"
-                        fill={starIndex < rating ? "currentColor" : "none"}
+                        className={cn(
+                          "size-6",
+                          starIndex < rating
+                            ? "fill-[#F2B21B] text-[#F2B21B]"
+                            : "fill-[#E5E0EB] text-[#E5E0EB]",
+                        )}
                         aria-hidden="true"
                       />
                     ))}

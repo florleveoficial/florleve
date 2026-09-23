@@ -33,7 +33,7 @@ type Filter = "all" | StoreReview["status"] | "featured";
 
 function Stars({ rating }: { rating: number }) {
   return (
-    <span className="whitespace-nowrap text-[#F59E0B]" aria-label={`${rating} de 5 estrelas`}>
+    <span className="whitespace-nowrap text-xl text-[#F2B21B]" aria-label={`${rating} de 5 estrelas`}>
       {Array.from({ length: 5 }, (_, index) => (index < rating ? "★" : "☆"))}
     </span>
   );
@@ -196,7 +196,7 @@ function StoreReviewsAdminPage() {
                           title={review.featured ? "Remover destaque" : "Marcar como destaque"}
                           disabled={busyId === review.id || review.status !== "approved"}
                           onClick={() => toggleFeatured(review)}
-                          className="rounded-lg border border-[#E9E1F1] p-2 text-[#F59E0B] hover:bg-[#FFF7ED] disabled:opacity-40"
+                          className="rounded-lg border border-[#E9E1F1] p-2 text-[#F2B21B] hover:bg-[#FFF7ED] disabled:opacity-40"
                         >
                           <Star className="size-4" fill={review.featured ? "currentColor" : "none"} />
                         </button>
@@ -275,7 +275,7 @@ function StoreReviewsAdminPage() {
                       title={review.featured ? "Remover destaque" : "Marcar como destaque"}
                       disabled={busyId === review.id || review.status !== "approved"}
                       onClick={() => toggleFeatured(review)}
-                      className="rounded-lg border border-[#E9E1F1] p-2 text-[#F59E0B] hover:bg-[#FFF7ED] disabled:opacity-40"
+                      className="rounded-lg border border-[#E9E1F1] p-2 text-[#F2B21B] hover:bg-[#FFF7ED] disabled:opacity-40"
                     >
                       <Star className="size-4" fill={review.featured ? "currentColor" : "none"} />
                     </button>

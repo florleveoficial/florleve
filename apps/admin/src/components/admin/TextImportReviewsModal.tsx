@@ -38,7 +38,7 @@ function MiniStars({ rating, onPick }: { rating: number; onPick?: (v: number) =>
           <Star
             className={cn(
               "size-4",
-              i < rating ? "fill-[#F59E0B] text-[#F59E0B]" : "text-[#D9D1E3]",
+              i < rating ? "fill-[#F2B21B] text-[#F2B21B]" : "text-[#C9C5CC]",
             )}
           />
         </button>

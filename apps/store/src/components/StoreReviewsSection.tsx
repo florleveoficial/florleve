@@ -20,7 +20,9 @@ export function StoreReviewsSection({ reviews }: { reviews: StoreReview[] }) {
           <div className="mt-4 flex flex-col items-center gap-1">
             <div className="flex items-center gap-2">
               <RatingStars rating={4.8} />
-              <span className="text-sm font-semibold text-[#4B4656]">4,8 de 5</span>
+              <span className="text-sm font-semibold text-[#4B4656]">
+                <span className="font-bold text-[#F2B21B]">4,8</span> de 5
+              </span>
             </div>
             <p className="text-xs text-[#8A8299]">Baseado nas avaliações dos nossos clientes</p>
           </div>
@@ -85,18 +87,18 @@ function StoreReviewItem({ review }: { review: StoreReview }) {
 function RatingStars({ rating }: { rating: number }) {
   const percentage = `${Math.max(0, Math.min(5, rating)) * 20}%`;
   return (
-    <span className="relative inline-flex text-[#D6D0DA]" aria-hidden="true">
+    <span className="relative inline-flex text-[#E5E0EB]" aria-hidden="true">
       <span className="flex">
         {Array.from({ length: 5 }, (_, index) => (
-          <Star key={index} className="size-4" />
+          <Star key={index} className="size-6" />
         ))}
       </span>
       <span
-        className="absolute inset-y-0 left-0 flex overflow-hidden text-[#EAB308]"
+        className="absolute inset-y-0 left-0 flex overflow-hidden text-[#F2B21B]"
         style={{ width: percentage }}
       >
         {Array.from({ length: 5 }, (_, index) => (
-          <Star key={index} className="size-4 shrink-0" fill="currentColor" />
+          <Star key={index} className="size-6 shrink-0" fill="currentColor" />
         ))}
       </span>
     </span>
@@ -176,9 +178,13 @@ function StoreReviewForm({ onSuccess }: { onSuccess: () => void }) {
                 aria-label={`${value} estrela${value > 1 ? "s" : ""}`}
                 aria-checked={rating === value}
                 onClick={() => setRating(value)}
-                className="rounded-md p-1 text-[#EAB308] transition hover:bg-[#FEF3C7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+                className="rounded-md p-1 transition hover:bg-[#FEF3C7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
               >
-                <Star className="size-7" fill={value <= rating ? "currentColor" : "none"} />
+                <Star
+                  className={`size-7 ${
+                    value <= rating ? "fill-[#F2B21B] text-[#F2B21B]" : "text-[#C9C5CC]"
+                  }`}
+                />
               </button>
             );
           })}

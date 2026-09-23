@@ -428,16 +428,19 @@ function ProductPage() {
                     <Star
                       key={i}
                       className={cn(
-                        "size-[17px]",
+                        "size-6",
                         i < Math.round(productReviewAverage)
-                          ? "fill-gold text-gold"
-                          : "text-[#E3DDF0]",
+                          ? "fill-rating-gold text-rating-gold"
+                          : "text-[#E5E0EB]",
                       )}
                     />
                   ))}
                 </span>
-                <span className="text-sm font-medium text-[#1D1921]">
-                  {product.rating.toFixed(1).replace(".", ",")}{" "}
+                <span className="text-sm font-medium">
+                  <span className="font-bold text-[#F2B21B]">
+                    {product.rating.toFixed(1).replace(".", ",")}
+                  </span>
+                  <span className="font-semibold text-[#1D1921]">/5</span>{" "}
                   <span className="font-normal text-[#6D7280]">
                     ({productReviewCount} avaliações)
                   </span>

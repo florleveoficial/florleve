@@ -70,7 +70,7 @@ export const Route = createFileRoute("/admin/avaliacoes")({
 
 function Stars({ rating }: { rating: number }) {
   return (
-    <span className="text-[#F59E0B]">
+    <span className="text-xl text-[#F2B21B]">
       {Array.from({ length: 5 }).map((_, i) => (i < rating ? "★" : "☆"))}
     </span>
   );
@@ -804,7 +804,7 @@ function ReviewsPage() {
                                         }
                                         disabled={busyId === review.id}
                                         onClick={() => void feature(review)}
-                                        className="grid size-9 place-items-center rounded-full border border-[#E9E1F1] text-[#F59E0B] transition-colors hover:bg-[#FFF7E6] disabled:opacity-50"
+                                        className="grid size-9 place-items-center rounded-full border border-[#E9E1F1] text-[#F2B21B] transition-colors hover:bg-[#FFF7E6] disabled:opacity-50"
                                       >
                                         <Star
                                           className={cn(
@@ -982,7 +982,7 @@ function ReviewsPage() {
                                   aria-label={review.featured ? "Remover destaque" : "Destacar"}
                                   disabled={busyId === review.id}
                                   onClick={() => void feature(review)}
-                                  className="grid size-9 place-items-center rounded-full border border-[#E9E1F1] text-[#F59E0B] transition-colors hover:bg-[#FFF7E6] disabled:opacity-50"
+                                  className="grid size-9 place-items-center rounded-full border border-[#E9E1F1] text-[#F2B21B] transition-colors hover:bg-[#FFF7E6] disabled:opacity-50"
                                 >
                                   <Star
                                     className={cn("size-4", review.featured && "fill-current")}

@@ -27,8 +27,8 @@ function Stars({
         <Star
           key={index}
           className={cn(
-            large ? "size-6" : "size-4",
-            index < rating ? "fill-[#FBBF24] text-[#FBBF24]" : "text-[#C9C5CC]",
+            large ? "size-8" : "size-6",
+            index < rating ? "fill-[#F2B21B] text-[#F2B21B]" : "text-[#E5E0EB]",
           )}
         />
       ))}
@@ -156,9 +156,9 @@ export function ProductReviewsSection({
       <div className="mt-3 border-t border-[#E9E1F1] pt-6">
         <div className="grid gap-8 md:grid-cols-[220px_minmax(0,1fr)] md:items-center">
           <div className="text-center">
-            <p className="text-5xl font-bold leading-none text-[#FBBF24]">
+            <p className="text-6xl font-bold leading-none text-[#F2B21B]">
               {summary.average.toFixed(1).replace(".", ",")}
-              <span className="text-xl text-[#1D1921]">/5</span>
+              <span className="text-2xl text-[#1D1921]">/5</span>
             </p>
             <Stars
               rating={Math.round(summary.average)}
@@ -176,7 +176,7 @@ export function ProductReviewsSection({
                 <span>{rating} ★</span>
                 <div className="h-3 overflow-hidden rounded-full bg-[#E2E2E2]">
                   <div
-                    className="h-full rounded-full bg-[#FBBF24]"
+                    className="h-full rounded-full bg-[#F2B21B]"
                     style={{ width: `${summary.total ? (count / summary.total) * 100 : 0}%` }}
                   />
                 </div>
@@ -196,7 +196,7 @@ export function ProductReviewsSection({
           </button>
           <label className="flex items-center gap-2 self-end text-sm font-semibold text-[#1D1921]">
             Ordenar
-            <ChevronDown className="size-4 text-[#F59E0B]" />
+            <ChevronDown className="size-4 text-[#F2B21B]" />
             <select
               value={sort}
               onChange={(event) => {
@@ -450,7 +450,7 @@ function ReviewForm({
                 className={cn(
                   "size-8",
                   value <= (hoverRating || rating)
-                    ? "fill-[#FFB800] text-[#FFB800]"
+                    ? "fill-[#F2B21B] text-[#F2B21B]"
                     : "text-[#C9C5CC]",
                 )}
               />
