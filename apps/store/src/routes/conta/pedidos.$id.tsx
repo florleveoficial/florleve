@@ -198,7 +198,7 @@ function CustomerOrderDetail() {
       return;
     }
     if (!item.variant_id) {
-      window.location.assign(`/produto/${product.data.slug}`);
+      window.location.assign(`/produtos/${product.data.slug}`);
       return;
     }
     const variant = await (supabase as any)
@@ -213,7 +213,7 @@ function CustomerOrderDetail() {
       variant.data.is_active === false ||
       (variant.data.stock ?? 0) <= 0
     ) {
-      window.location.assign(`/produto/${product.data.slug}`);
+      window.location.assign(`/produtos/${product.data.slug}`);
       return;
     }
     const selected: AddToCartVariant = {
@@ -238,7 +238,7 @@ function CustomerOrderDetail() {
       toast.error("Este produto não está mais disponível.");
       return;
     }
-    window.location.assign(`/produto/${data.slug}`);
+    window.location.assign(`/produtos/${data.slug}`);
   }
 
   return (

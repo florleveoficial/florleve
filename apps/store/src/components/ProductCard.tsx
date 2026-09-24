@@ -47,7 +47,7 @@ export function ProductCard({
     >
       <div className="relative">
         <Link
-          to="/produto/$slug"
+          to="/produtos/$slug"
           params={{ slug: product.slug }}
           aria-label={product.name}
           className="block"
@@ -103,7 +103,7 @@ export function ProductCard({
 
       <div className="flex flex-1 flex-col gap-2 p-4">
         <Link
-          to="/produto/$slug"
+          to="/produtos/$slug"
           params={{ slug: product.slug }}
           className="line-clamp-2 text-sm font-medium leading-snug text-[#28232E] transition-colors hover:text-[#7C3AED]"
         >
@@ -130,7 +130,7 @@ export function ProductCard({
           onClick={() => {
             if (hasRequiredVariant && !selectedVariant) {
               void navigate({
-                to: "/produto/$slug",
+                to: "/produtos/$slug",
                 params: { slug: product.slug },
               });
               return;

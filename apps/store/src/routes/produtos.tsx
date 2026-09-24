@@ -16,11 +16,12 @@ import {
   getProductsPaginated,
 } from "@/lib/repositories";
 import { cn } from "@florleve/shared/lib/utils";
+import { pageCanonicalUrl } from "@/lib/seo";
 
 const PAGE_SIZE = 24;
 
 const productsSearchSchema = z.object({
-  page: z.coerce.number().min(1).default(1),
+  page: z.coerce.number().min(1).optional().catch(1),
   category: z.string().optional(),
 });
 
@@ -30,29 +31,61 @@ export const Route = createFileRoute("/produtos")({
   // Catálogo público paginado: cache de 5 min por (page, category).
   staleTime: 5 * 60 * 1000,
     loader: async ({ deps, context }) => {
+    const page = deps.page ?? 1;
     const [categories, result] = await Promise.all([
       getCategories(context.categoryScope),
       deps.category && deps.category !== "todos"
-        ? getProductsByCategory(deps.category!, deps.page, PAGE_SIZE, context.categoryScope)
-        : getProductsPaginated(deps.page, PAGE_SIZE, context.categoryScope),
+        ? getProductsByCategory(deps.category!, page, PAGE_SIZE, context.categoryScope)
+        : getProductsPaginated(page, PAGE_SIZE, context.categoryScope),
     ]);
-    return { categories, ...result, page: deps.page, category: deps.category ?? "todos" };
+    return { categories, ...result, page, category: deps.category ?? "todos" };
   },
-  head: () => ({
-    meta: [
-      { title: "Todos os produtos — Flor Leve" },
-      {
-        name: "description",
-        content:
-          "Veja todos os produtos da Flor Leve: cabelo, beleza, autocuidado, acessórios e organização, com filtros por categoria e preço.",
-      },
-      { property: "og:title", content: "Todos os produtos — Flor Leve" },
-      {
-        property: "og:description",
-        content: "Catálogo completo da Flor Leve com filtros por categoria e ordenação.",
-      },
-    ],
-  }),
+  head: ({ loaderData, match, matches }) => {
+    if (!loaderData) {
+      return {
+        meta: [{ title: "Todos os produtos — Flor Leve" }, { name: "robots", content: "noindex" }],
+      };
+    }
+    const { page, category } = loaderData;
+    const search = new URLSearchParams();
+    if (category && category !== "todos") search.set("category", category);
+    if (page > 1) search.set("page", String(page));
+    const query = search.toString();
+    const canonical = query
+      ? pageCanonicalUrl(`/produtos?${query}`)
+      : pageCanonicalUrl("/produtos");
+    // A rota /produtos/$slug é filha de /produtos (file-based routing).
+    // Só emite o canonical da listagem quando a listagem é a rota visitada,
+    // para não duplicar <link rel="canonical"> nas páginas de produto.
+    const isLeaf = matches?.[matches.length - 1]?.routeId === match.routeId;
+    return {
+      links: isLeaf ? [{ rel: "canonical", href: canonical }] : [],
+      meta: [
+        { title: "Todos os produtos — Flor Leve" },
+        {
+          name: "description",
+          content:
+            "Veja todos os produtos da Flor Leve: cabelo, beleza, autocuidado, acessórios e organização, com filtros por categoria e preço.",
+        },
+        { name: "robots", content: "index, follow" },
+        { property: "og:type", content: "website" },
+        { property: "og:site_name", content: "Flor Leve" },
+        { property: "og:locale", content: "pt_BR" },
+        { property: "og:url", content: canonical },
+        { property: "og:title", content: "Todos os produtos — Flor Leve" },
+        {
+          property: "og:description",
+          content: "Catálogo completo da Flor Leve com filtros por categoria e ordenação.",
+        },
+        { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:title", content: "Todos os produtos — Flor Leve" },
+        {
+          name: "twitter:description",
+          content: "Catálogo completo da Flor Leve com filtros por categoria e ordenação.",
+        },
+      ],
+    };
+  },
   component: ProductsPage,
 });
 

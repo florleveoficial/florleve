@@ -6,6 +6,8 @@ import { MediaSlot } from "@/components/MediaSlot";
 import { ProductCard } from "@/components/ProductCard";
 import { StoreReviewsSection } from "@/components/StoreReviewsSection";
 import { Button } from "@florleve/shared/components/ui/button";
+import { pageCanonicalUrl, SITE_URL_PRODUCTION } from "@/lib/seo";
+import { organizationWebSiteJsonLd } from "@/lib/seo-schema";
 import {
   getBestSellers,
   getFeaturedProducts,
@@ -107,6 +109,7 @@ export const Route = createFileRoute("/")({
     }
   },
   head: () => ({
+    links: [{ rel: "canonical", href: pageCanonicalUrl("/") }],
     meta: [
       { title: "Flor Leve — Cabelo, Beleza e Autocuidado" },
       {
@@ -114,10 +117,29 @@ export const Route = createFileRoute("/")({
         content:
           "Loja Flor Leve: produtos de cabelo, beleza, autocuidado, acessórios e organização escolhidos com carinho. Parcele em até 6x sem juros.",
       },
+      { name: "robots", content: "index, follow" },
+      { property: "og:type", content: "website" },
+      { property: "og:site_name", content: "Flor Leve" },
+      { property: "og:locale", content: "pt_BR" },
+      { property: "og:url", content: pageCanonicalUrl("/") },
       { property: "og:title", content: "Flor Leve — Cabelo, Beleza e Autocuidado" },
       {
         property: "og:description",
         content: "Produtos de cabelo, beleza e autocuidado escolhidos com carinho.",
+      },
+      { property: "og:image", content: `${SITE_URL_PRODUCTION}/florleve.png` },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "Flor Leve — Cabelo, Beleza e Autocuidado" },
+      {
+        name: "twitter:description",
+        content: "Produtos de cabelo, beleza e autocuidado escolhidos com carinho.",
+      },
+      { name: "twitter:image", content: `${SITE_URL_PRODUCTION}/florleve.png` },
+    ],
+    scripts: [
+      {
+        type: "application/ld+json",
+        children: JSON.stringify(organizationWebSiteJsonLd()),
       },
     ],
   }),

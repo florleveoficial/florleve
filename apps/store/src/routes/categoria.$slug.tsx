@@ -9,11 +9,13 @@ import {
 } from "@florleve/shared/lib/catalog-db";
 import { getCategories, getProductsByCategory } from "@/lib/repositories";
 import type { Product } from "@florleve/shared/lib/catalog";
+import { categoryCanonicalUrl, generateSeoTitle, isRealHttpImageUrl } from "@/lib/seo";
+import { breadcrumbJsonLd } from "@/lib/seo-schema";
 
 const PAGE_SIZE = 24;
 
 const categorySearchSchema = z.object({
-  page: z.coerce.number().min(1).default(1),
+  page: z.coerce.number().min(1).optional().catch(1),
 });
 
 export const Route = createFileRoute("/categoria/$slug")({
@@ -55,12 +57,13 @@ export const Route = createFileRoute("/categoria/$slug")({
       items = await getOffers(4);
       count = items.length;
     } else {
-      const result = await getProductsByCategory(params.slug, deps.page, PAGE_SIZE, context.categoryScope);
+      const page = deps.page ?? 1;
+      const result = await getProductsByCategory(params.slug, page, PAGE_SIZE, context.categoryScope);
       items = result.products;
       count = result.count;
       if (!category && items.length === 0) throw notFound();
     }
-    return { category, items, count, page: deps.page, slug: params.slug };
+    return { category, items, count, page: deps.page ?? 1, slug: params.slug };
   },
   head: ({ loaderData }) => {
     if (!loaderData?.category) {
@@ -71,14 +74,37 @@ export const Route = createFileRoute("/categoria/$slug")({
         ],
       };
     }
-    const title = `${loaderData.category.name} — Flor Leve`;
+    const { category, page, slug } = loaderData;
+    const title = generateSeoTitle(category.name);
+    const description =
+      category.description ||
+      `Confira os produtos de ${category.name} na Flor Leve: cabelo, beleza, autocuidado e organização.`;
+    const categoryImage = isRealHttpImageUrl(category.image) ? category.image : null;
+    const pageUrl =
+      page > 1 ? categoryCanonicalUrl(slug) + `?page=${page}` : categoryCanonicalUrl(slug);
+    const breadcrumbSchema = breadcrumbJsonLd([
+      { name: "Início", path: "/" },
+      { name: category.name, path: `/categoria/${slug}` },
+    ]);
     return {
+      links: [{ rel: "canonical", href: pageUrl }],
       meta: [
         { title },
-        { name: "description", content: loaderData.category.description },
+        { name: "description", content: description },
+        { name: "robots", content: "index, follow" },
+        { property: "og:type", content: "website" },
+        { property: "og:site_name", content: "Flor Leve" },
+        { property: "og:locale", content: "pt_BR" },
+        { property: "og:url", content: pageUrl },
         { property: "og:title", content: title },
-        { property: "og:description", content: loaderData.category.description },
+        { property: "og:description", content: description },
+        ...(categoryImage ? [{ property: "og:image", content: categoryImage }] : []),
+        { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: description },
+        ...(categoryImage ? [{ name: "twitter:image", content: categoryImage }] : []),
       ],
+      scripts: [{ type: "application/ld+json", children: JSON.stringify(breadcrumbSchema) }],
     };
   },
   component: CategoryPage,

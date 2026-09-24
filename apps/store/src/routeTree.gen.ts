@@ -28,6 +28,7 @@ import { Route as TermosDeUsoRouteImport } from './routes/termos-de-uso'
 import { Route as TrocasEDevolucoesRouteImport } from './routes/trocas-e-devolucoes'
 import { Route as CategoriaSlugRouteImport } from './routes/categoria.$slug'
 import { Route as ProdutoSlugRouteImport } from './routes/produto.$slug'
+import { Route as ProdutosSlugRouteImport } from './routes/produtos.$slug'
 import { Route as ContaPedidosIdRouteImport } from './routes/conta/pedidos.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -125,6 +126,11 @@ const ProdutoSlugRoute = ProdutoSlugRouteImport.update({
   path: '/produto/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProdutosSlugRoute = ProdutosSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => ProdutosRoute,
+} as any)
 const ContaPedidosIdRoute = ContaPedidosIdRouteImport.update({
   id: '/pedidos/$id',
   path: '/pedidos/$id',
@@ -143,7 +149,7 @@ export interface FileRoutesByFullPath {
   '/politica-de-entrega': typeof PoliticaDeEntregaRoute
   '/politica-de-pagamento': typeof PoliticaDePagamentoRoute
   '/politica-de-privacidade': typeof PoliticaDePrivacidadeRoute
-  '/produtos': typeof ProdutosRoute
+  '/produtos': typeof ProdutosRouteWithChildren
   '/rastrear-pedido': typeof RastrearPedidoRoute
   '/redefinir-senha': typeof RedefinirSenhaRoute
   '/sobre': typeof SobreRoute
@@ -151,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/trocas-e-devolucoes': typeof TrocasEDevolucoesRoute
   '/categoria/$slug': typeof CategoriaSlugRoute
   '/produto/$slug': typeof ProdutoSlugRoute
+  '/produtos/$slug': typeof ProdutosSlugRoute
   '/conta/pedidos/$id': typeof ContaPedidosIdRoute
 }
 export interface FileRoutesByTo {
@@ -165,7 +172,7 @@ export interface FileRoutesByTo {
   '/politica-de-entrega': typeof PoliticaDeEntregaRoute
   '/politica-de-pagamento': typeof PoliticaDePagamentoRoute
   '/politica-de-privacidade': typeof PoliticaDePrivacidadeRoute
-  '/produtos': typeof ProdutosRoute
+  '/produtos': typeof ProdutosRouteWithChildren
   '/rastrear-pedido': typeof RastrearPedidoRoute
   '/redefinir-senha': typeof RedefinirSenhaRoute
   '/sobre': typeof SobreRoute
@@ -173,6 +180,7 @@ export interface FileRoutesByTo {
   '/trocas-e-devolucoes': typeof TrocasEDevolucoesRoute
   '/categoria/$slug': typeof CategoriaSlugRoute
   '/produto/$slug': typeof ProdutoSlugRoute
+  '/produtos/$slug': typeof ProdutosSlugRoute
   '/conta/pedidos/$id': typeof ContaPedidosIdRoute
 }
 export interface FileRoutesById {
@@ -188,7 +196,7 @@ export interface FileRoutesById {
   '/politica-de-entrega': typeof PoliticaDeEntregaRoute
   '/politica-de-pagamento': typeof PoliticaDePagamentoRoute
   '/politica-de-privacidade': typeof PoliticaDePrivacidadeRoute
-  '/produtos': typeof ProdutosRoute
+  '/produtos': typeof ProdutosRouteWithChildren
   '/rastrear-pedido': typeof RastrearPedidoRoute
   '/redefinir-senha': typeof RedefinirSenhaRoute
   '/sobre': typeof SobreRoute
@@ -196,6 +204,7 @@ export interface FileRoutesById {
   '/trocas-e-devolucoes': typeof TrocasEDevolucoesRoute
   '/categoria/$slug': typeof CategoriaSlugRoute
   '/produto/$slug': typeof ProdutoSlugRoute
+  '/produtos/$slug': typeof ProdutosSlugRoute
   '/conta/pedidos/$id': typeof ContaPedidosIdRoute
 }
 export interface FileRouteTypes {
@@ -220,6 +229,7 @@ export interface FileRouteTypes {
     | '/trocas-e-devolucoes'
     | '/categoria/$slug'
     | '/produto/$slug'
+    | '/produtos/$slug'
     | '/conta/pedidos/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -242,6 +252,7 @@ export interface FileRouteTypes {
     | '/trocas-e-devolucoes'
     | '/categoria/$slug'
     | '/produto/$slug'
+    | '/produtos/$slug'
     | '/conta/pedidos/$id'
   id:
     | '__root__'
@@ -264,6 +275,7 @@ export interface FileRouteTypes {
     | '/trocas-e-devolucoes'
     | '/categoria/$slug'
     | '/produto/$slug'
+    | '/produtos/$slug'
     | '/conta/pedidos/$id'
   fileRoutesById: FileRoutesById
 }
@@ -279,7 +291,7 @@ export interface RootRouteChildren {
   PoliticaDeEntregaRoute: typeof PoliticaDeEntregaRoute
   PoliticaDePagamentoRoute: typeof PoliticaDePagamentoRoute
   PoliticaDePrivacidadeRoute: typeof PoliticaDePrivacidadeRoute
-  ProdutosRoute: typeof ProdutosRoute
+  ProdutosRoute: typeof ProdutosRouteWithChildren
   RastrearPedidoRoute: typeof RastrearPedidoRoute
   RedefinirSenhaRoute: typeof RedefinirSenhaRoute
   SobreRoute: typeof SobreRoute
@@ -424,6 +436,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProdutoSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/produtos/$slug': {
+      id: '/produtos/$slug'
+      path: '/$slug'
+      fullPath: '/produtos/$slug'
+      preLoaderRoute: typeof ProdutosSlugRouteImport
+      parentRoute: typeof ProdutosRoute
+    }
     '/conta/pedidos/$id': {
       id: '/conta/pedidos/$id'
       path: '/pedidos/$id'
@@ -444,6 +463,18 @@ const ContaRouteChildren: ContaRouteChildren = {
 
 const ContaRouteWithChildren = ContaRoute._addFileChildren(ContaRouteChildren)
 
+interface ProdutosRouteChildren {
+  ProdutosSlugRoute: typeof ProdutosSlugRoute
+}
+
+const ProdutosRouteChildren: ProdutosRouteChildren = {
+  ProdutosSlugRoute: ProdutosSlugRoute,
+}
+
+const ProdutosRouteWithChildren = ProdutosRoute._addFileChildren(
+  ProdutosRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AvaliacoesRoute: AvaliacoesRoute,
@@ -456,7 +487,7 @@ const rootRouteChildren: RootRouteChildren = {
   PoliticaDeEntregaRoute: PoliticaDeEntregaRoute,
   PoliticaDePagamentoRoute: PoliticaDePagamentoRoute,
   PoliticaDePrivacidadeRoute: PoliticaDePrivacidadeRoute,
-  ProdutosRoute: ProdutosRoute,
+  ProdutosRoute: ProdutosRouteWithChildren,
   RastrearPedidoRoute: RastrearPedidoRoute,
   RedefinirSenhaRoute: RedefinirSenhaRoute,
   SobreRoute: SobreRoute,

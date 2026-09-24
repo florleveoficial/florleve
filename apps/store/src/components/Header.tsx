@@ -101,7 +101,7 @@ function ProductSuggestionsDropdown({
               return (
                 <Link
                   key={product.slug}
-                  to="/produto/$slug"
+                  to="/produtos/$slug"
                   params={{ slug: product.slug }}
                   onClick={onClose}
                   className="flex min-w-0 items-center gap-3 px-3 py-2.5 transition-colors hover:bg-[#FBF9FE]"
@@ -147,7 +147,8 @@ export function Header() {
   const location = useLocation();
   const navigate = useNavigate();
   const isHome = location.pathname === "/";
-  const isProductPage = location.pathname.startsWith("/produto/");
+  const isProductPage =
+    location.pathname.startsWith("/produto/") || location.pathname.startsWith("/produtos/");
   const showMobileSearch = isHome || isProductPage || location.pathname === "/busca";
 
   const { cartCount, favorites } = useStore();
@@ -558,7 +559,7 @@ export function Header() {
                         return (
                           <Link
                             key={product.slug}
-                            to="/produto/$slug"
+                            to="/produtos/$slug"
                             params={{ slug: product.slug }}
                             onClick={() => setSuggestionsOpen(false)}
                             className="flex min-w-0 items-center gap-3 px-3 py-2.5 transition-colors hover:bg-[#FBF9FE]"

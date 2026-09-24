@@ -1,5 +1,6 @@
 import { createCategoryScope } from "@/lib/category-scope";
 import { getCategories } from "@/lib/repositories";
+import { SITE_NAME, SITE_URL_PRODUCTION } from "@/lib/seo";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -98,13 +99,26 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "Flor Leve: loja de cabelo, beleza, autocuidado, acessórios e organização com curadoria leve.",
       },
       { name: "author", content: "Flor Leve" },
+      // Padrão global: páginas públicas indexáveis. Páginas privadas/utilitárias
+      // sobrescrevem (busca, carrinho, checkout, conta, etc.) com noindex.
+      { name: "robots", content: "index, follow" },
+      { property: "og:type", content: "website" },
+      { property: "og:site_name", content: SITE_NAME },
+      { property: "og:locale", content: "pt_BR" },
+      { property: "og:url", content: SITE_URL_PRODUCTION },
       { property: "og:title", content: "Flor Leve — Cabelo, Beleza e Autocuidado" },
       {
         property: "og:description",
         content: "Produtos de cabelo, beleza e autocuidado escolhidos com carinho.",
       },
-      { property: "og:type", content: "website" },
+      { property: "og:image", content: `${SITE_URL_PRODUCTION}/florleve.png` },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "Flor Leve — Cabelo, Beleza e Autocuidado" },
+      {
+        name: "twitter:description",
+        content: "Produtos de cabelo, beleza e autocuidado escolhidos com carinho.",
+      },
+      { name: "twitter:image", content: `${SITE_URL_PRODUCTION}/florleve.png` },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -141,7 +155,12 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isCheckout = pathname.startsWith("/checkout");
-  const showMobileSearch = pathname === "/" || pathname.startsWith("/produto/") || pathname === "/busca";
+  const showMobileSearch =
+    pathname === "/" ||
+    pathname.startsWith("/produto/") ||
+    pathname.startsWith("/produtos/") ||
+    pathname === "/busca";
+  const isProductPage = pathname.startsWith("/produto/") || pathname.startsWith("/produtos/");
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -150,11 +169,11 @@ function RootComponent() {
           <GlobalPageLoader />
           <SiteBranding />
           <div
-            className={`flex min-h-screen flex-col ${pathname.startsWith("/produto/") ? "min-w-0 overflow-x-clip" : ""}`}
+            className={`flex min-h-screen flex-col ${isProductPage ? "min-w-0 overflow-x-clip" : ""}`}
           >
             {isCheckout ? null : <Header />}
             <main
-              className={`${isCheckout ? "min-h-screen" : `flex-1 ${showMobileSearch ? "pt-[calc(100vw*295/2172+129px)]" : "pt-[calc(100vw*295/2172+77px)]"} lg:pt-[calc(100vw*96/1710+146px)]`} ${pathname.startsWith("/produto/") ? "min-w-0 overflow-x-clip" : ""}`}
+              className={`${isCheckout ? "min-h-screen" : `flex-1 ${showMobileSearch ? "pt-[calc(100vw*295/2172+129px)]" : "pt-[calc(100vw*295/2172+77px)]"} lg:pt-[calc(100vw*96/1710+146px)]`} ${isProductPage ? "min-w-0 overflow-x-clip" : ""}`}
             >
               <Outlet />
             </main>

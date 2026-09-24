@@ -146,7 +146,7 @@ function CartPage() {
 
                   <div className="flex flex-1 flex-col">
                     <Link
-                      to="/produto/$slug"
+                      to="/produtos/$slug"
                       params={{ slug: product.slug }}
                       className="text-sm font-medium hover:text-primary"
                     >
