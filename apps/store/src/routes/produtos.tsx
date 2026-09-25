@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { z } from "zod";
 import { ProductCard } from "@/components/ProductCard";
+import { Route as ProductsSlugRoute } from "./produtos.$slug";
 import { Button } from "@florleve/shared/components/ui/button";
 import {
   Select,
@@ -93,6 +94,14 @@ function ProductsPage() {
   const { categories, products, count, page, category } = Route.useLoaderData();
   const [sort, setSort] = useState("relevancia");
   const navigate = useNavigate({ from: Route.fullPath });
+
+  const isProductChild = useRouterState({
+    select: (state) =>
+      state.matches.some((match) => match.routeId === ProductsSlugRoute.id),
+  });
+  if (isProductChild) {
+    return <Outlet />;
+  }
 
   const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
 
