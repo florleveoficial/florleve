@@ -80,7 +80,8 @@ export function productJsonLd(params: {
     },
   };
   if (uniqueImages.length) schema["image"] = uniqueImages;
-  if (product.sku?.trim()) schema["sku"] = product.sku.trim();
+  const sku = product.sku?.trim();
+  if (sku && !/\s/u.test(sku)) schema["sku"] = sku;
   if (product.category) {
     schema["category"] = product.category;
   }
@@ -93,25 +94,13 @@ export function productJsonLd(params: {
     availability: `https://schema.org/${offers.availability}`,
     itemCondition: "https://schema.org/NewCondition",
   };
-  // Políticas reais e visíveis na PDP (frete grátis Brasil e devolução 7 dias).
-  offer["shippingDetails"] = {
-    "@type": "OfferShippingDetails",
-    shippingRate: {
-      "@type": "MonetaryAmount",
-      value: "0",
-      currency: "BRL",
-    },
-    shippingDestination: {
-      "@type": "DefinedRegion",
-      addressCountry: "BR",
-    },
-  };
-  offer["merchantReturnPolicy"] = {
+  // Devolução grátis em até 7 dias a partir do recebimento, conforme publicado na PDP.
+  offer["hasMerchantReturnPolicy"] = {
     "@type": "MerchantReturnPolicy",
-    merchantReturnDays: 7,
-    returnMethod: "https://schema.org/ReturnByMail",
-    returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
     applicableCountry: "BR",
+    returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+    merchantReturnDays: 7,
+    returnFees: "https://schema.org/FreeReturn",
   };
   schema["offers"] = offer;
 
