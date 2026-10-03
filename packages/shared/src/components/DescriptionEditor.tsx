@@ -167,11 +167,18 @@ export function DescriptionEditor({ value, onChange }: DescriptionEditorProps) {
         event.preventDefault();
         const sourceToUse = pastedHtml || pastedPlain;
         void sanitizeRichText(sourceToUse).then((cleaned) => {
-          setHtmlDraft(cleaned);
-          setRawHtml(cleaned);
-          setIsAdvanced(isAdvancedHtml(cleaned));
-          setMode("html");
-          onChange(cleaned);
+          if (mode === "visual") {
+            // No modo visual: insere o conteúdo sanitizado no editor Tiptap
+            // e mantém o modo visual. NÃO muda para modo HTML automaticamente.
+            editor.chain().focus().insertContent(cleaned).run();
+            onChange(editor.getHTML());
+          } else {
+            // No modo HTML: atualiza o draft e o estado avançado
+            setHtmlDraft(cleaned);
+            setRawHtml(cleaned);
+            setIsAdvanced(isAdvancedHtml(cleaned));
+            onChange(cleaned);
+          }
         });
         return true;
       },
