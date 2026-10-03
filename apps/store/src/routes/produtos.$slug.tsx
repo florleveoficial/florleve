@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
 import useEmblaCarousel from "embla-carousel-react";
 import {
   Barcode,
@@ -51,6 +51,33 @@ import { breadcrumbJsonLd, productJsonLd } from "@/lib/seo-schema";
 
 export const Route = createFileRoute("/produtos/$slug")({
   loader: async ({ params, context }) => {
+    let redirectRow: { new_slug: string } | null = null;
+    try {
+      const { data, error } = await supabase
+        .from("product_slug_redirects")
+        .select("new_slug")
+        .eq("old_slug", params.slug)
+        .eq("active", true)
+        .maybeSingle();
+
+      if (error && error.code !== "42P01") {
+        console.warn("[product-slug-redirect] lookup failed:", error.message);
+      } else {
+        redirectRow = data as { new_slug: string } | null;
+      }
+    } catch {
+      redirectRow = null;
+    }
+
+    if (redirectRow?.new_slug && redirectRow.new_slug !== params.slug) {
+      throw redirect({
+        to: "/produtos/$slug",
+        params: { slug: redirectRow.new_slug },
+        statusCode: 308,
+        replace: true,
+      });
+    }
+
     const [product, categories] = await Promise.all([
       getProductDetail(params.slug, context.categoryScope),
       getCategories(context.categoryScope),
@@ -848,7 +875,7 @@ function ProductPage() {
                 </div>
               ) : null}
               <div className="product-description-global-footer">
-                <img src="/descricao-depr.png" alt="Flor Leve" loading="lazy" decoding="async" />
+                <img src="/Publicidade.png" alt="Flor Leve" loading="lazy" decoding="async" />
               </div>
             </div>
 

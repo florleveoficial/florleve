@@ -37,6 +37,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { normalizeHtml } from "@/lib/rich-text";
 
 type DescriptionEditorProps = {
   value: string;
@@ -96,6 +97,37 @@ export function DescriptionEditor({ value, onChange }: DescriptionEditorProps) {
   const [linkUrl, setLinkUrl] = useState("");
   const [linkError, setLinkError] = useState("");
 
+  const handlePaste = (view: any, event: ClipboardEvent, slice: any) => {
+    event.preventDefault();
+    if (!editor) return;
+
+    const clipboardData = event.clipboardData;
+    if (!clipboardData) return;
+
+    const html = clipboardData.getData("text/html");
+    const text = clipboardData.getData("text/plain");
+
+    const state = view.state;
+    const selection = state.selection;
+
+    if (html) {
+      import("@/lib/rich-text").then(async ({ sanitizeRichText }) => {
+        const cleanHtml = await sanitizeRichText(html);
+        if (cleanHtml) {
+          editor.chain().focus().insertContent(cleanHtml).run();
+        }
+      }).catch(() => {
+        if (text) {
+          editor.chain().focus().insertContent(text).run();
+        }
+      });
+    } else if (text) {
+      editor.chain().focus().insertContent(text).run();
+    }
+
+    return true;
+  };
+
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
@@ -116,13 +148,18 @@ export function DescriptionEditor({ value, onChange }: DescriptionEditorProps) {
     onUpdate: ({ editor: currentEditor }) => {
       onChange(currentEditor.getHTML());
     },
+    editorProps: {
+      handlePaste,
+    },
   });
 
   useEffect(() => {
     if (!editor) return;
-    if (editor.getHTML() === value) return;
     if (mode === "html") return;
-    editor.commands.setContent(value || "");
+
+    const normalizedValue = normalizeHtml(value || "");
+    if (editor.getHTML() === normalizedValue) return;
+    editor.commands.setContent(normalizedValue || "");
   }, [editor, value, mode]);
 
   const state = useEditorState({
@@ -251,7 +288,8 @@ export function DescriptionEditor({ value, onChange }: DescriptionEditorProps) {
       setHtmlDraft(editor.getHTML());
       setMode("html");
     } else {
-      editor.commands.setContent(htmlDraft || "<p></p>");
+      const normalizedHtml = normalizeHtml(htmlDraft || "<p></p>");
+      editor.commands.setContent(normalizedHtml);
       onChange(editor.getHTML());
       setMode("visual");
     }

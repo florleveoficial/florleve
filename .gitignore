@@ -47,3 +47,5 @@ workers/reports/
 .env.*
 !.env.example
 !.env.*.example
+.vercel
+.env*

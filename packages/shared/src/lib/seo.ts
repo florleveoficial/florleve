@@ -3,7 +3,19 @@ export const SITE_URL = "florleve.com.br";
 
 export const TITLE_LIMIT = 60;
 export const DESCRIPTION_LIMIT = 160;
+export function normalizeProductSeoTitle(baseTitle: string): string {
+  const normalized = baseTitle.trim();
+  if (!normalized) return "";
+  return normalized.replace(/(?:\s*[|–—-]\s*Flor\s+Leve\s*)$/i, "").trim();
+}
 
+export function appendSiteBrandSuffix(title: string): string {
+  const normalized = normalizeProductSeoTitle(title);
+  if (!normalized) return "";
+  return /(?:\|\s*Flor\s+Leve|—\s*Flor\s+Leve|-\s*Flor\s+Leve)$/i.test(title.trim())
+    ? title.trim()
+    : `${normalized} | ${SITE_NAME}`;
+}
 function truncateClean(text: string, max: number): string {
   if (text.length <= max) return text;
   const slice = text.slice(0, max);
@@ -48,12 +60,11 @@ export function summarizeText(text: string, max: number): string {
 }
 
 export function generateSeoTitle(name: string, maxLength = TITLE_LIMIT): string {
-  const cleanName = name.trim();
+  const cleanName = normalizeProductSeoTitle(name);
   if (!cleanName) return "";
-  const full = `${cleanName} | ${SITE_NAME}`;
+  const full = appendSiteBrandSuffix(cleanName);
   if (full.length <= maxLength) return full;
-  if (cleanName.length <= maxLength) return cleanName;
-  return truncateClean(cleanName, maxLength);
+  return truncateClean(full, maxLength);
 }
 
 export function generateSeoDescription(
@@ -61,7 +72,7 @@ export function generateSeoDescription(
   descriptionHtml: string,
   maxLength = DESCRIPTION_LIMIT,
 ): string {
-  const cleanName = name.trim();
+  const cleanName = normalizeProductSeoTitle(name);
   const text = stripHtml(descriptionHtml);
   if (text) {
     return summarizeText(text, maxLength);

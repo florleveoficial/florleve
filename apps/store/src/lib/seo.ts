@@ -2,13 +2,32 @@ export const SITE_NAME = "Flor Leve";
 export const SITE_URL = "florleve.com.br";
 export const SITE_URL_PRODUCTION = "https://florleve.com.br";
 export const PRODUCT_PATH = "produtos";
+export const LEGACY_PRODUCT_PATH = "produto";
 export const CANONICAL_BASE = SITE_URL_PRODUCTION;
 
 export const TITLE_LIMIT = 60;
 export const DESCRIPTION_LIMIT = 160;
 
+export function normalizeProductSeoTitle(baseTitle: string): string {
+  const normalized = baseTitle.trim();
+  if (!normalized) return "";
+  return normalized.replace(/(?:\s*[|–—-]\s*Flor\s+Leve\s*)$/i, "").trim();
+}
+
+export function appendSiteBrandSuffix(title: string): string {
+  const normalized = normalizeProductSeoTitle(title);
+  if (!normalized) return "";
+  return /(?:\|\s*Flor\s+Leve|—\s*Flor\s+Leve|-\s*Flor\s+Leve)$/i.test(title.trim())
+    ? title.trim()
+    : `${normalized} | ${SITE_NAME}`;
+}
+
 export function productCanonicalUrl(slug: string): string {
   return `${CANONICAL_BASE}/${PRODUCT_PATH}/${encodeURIComponent(slug)}`;
+}
+
+export function legacyProductAliasUrl(slug: string): string {
+  return `${CANONICAL_BASE}/${LEGACY_PRODUCT_PATH}/${encodeURIComponent(slug)}`;
 }
 
 export function categoryCanonicalUrl(slug: string): string {
@@ -70,12 +89,11 @@ export function summarizeText(text: string, max: number): string {
 }
 
 export function generateSeoTitle(name: string, maxLength = TITLE_LIMIT): string {
-  const cleanName = name.trim();
+  const cleanName = normalizeProductSeoTitle(name);
   if (!cleanName) return "";
-  const full = `${cleanName} | ${SITE_NAME}`;
+  const full = appendSiteBrandSuffix(cleanName);
   if (full.length <= maxLength) return full;
-  if (cleanName.length <= maxLength) return cleanName;
-  return truncateClean(cleanName, maxLength);
+  return truncateClean(full, maxLength);
 }
 
 /**
@@ -89,8 +107,7 @@ export function resolveProductSeoTitle(
 ): string {
   const custom = seoTitle?.trim();
   if (custom) {
-    const hasBrand = /\|\s*Flor Leve\s*$/i.test(custom) || /—\s*Flor Leve\s*$/i.test(custom);
-    const resolved = hasBrand ? custom : `${custom} | ${SITE_NAME}`;
+    const resolved = appendSiteBrandSuffix(custom);
     return truncateClean(resolved, maxLength);
   }
   return generateSeoTitle(name, maxLength);
@@ -116,7 +133,7 @@ export function generateSeoDescription(
   descriptionHtml: string,
   maxLength = DESCRIPTION_LIMIT,
 ): string {
-  const cleanName = name.trim();
+  const cleanName = normalizeProductSeoTitle(name);
   const text = stripHtml(descriptionHtml);
   if (text) {
     return summarizeText(text, maxLength);
