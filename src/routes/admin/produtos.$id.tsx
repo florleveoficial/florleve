@@ -8,6 +8,8 @@ import { ProductReviewSource } from "@/components/admin/ProductReviewSource";
 import VariantsSection from "@/components/admin/VariantsSection";
 import { SeoSection } from "@/components/admin/SeoSection";
 
+
+const TITLE_LIMIT = 60;
 const DescriptionEditor = lazy(() =>
   import("@/components/DescriptionEditor").then((m) => ({ default: m.DescriptionEditor })),
 );
