@@ -64,6 +64,12 @@ export function getErrorMessage(error: unknown): string {
 }
 
 export function logUnknownError(context: string, error: unknown): void {
+  const shouldLogDiagnostic =
+    (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.DEV) ||
+    (typeof process !== "undefined" && process.env["NODE_ENV"] !== "production");
+
+  if (!shouldLogDiagnostic) return;
+
   if (isErrorLike(error)) {
     console.error(`[${context}]`, {
       message: typeof error.message === "string" ? error.message : undefined,
