@@ -42,12 +42,14 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
-  console.error(error);
+function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
   const router = useRouter();
+  const errorInfo = error instanceof Error ? error : new Error(String(error));
+
+  console.error(errorInfo);
   useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
+    reportLovableError(errorInfo, { boundary: "tanstack_root_error_component" });
+  }, [errorInfo]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
