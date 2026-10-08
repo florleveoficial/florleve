@@ -17,7 +17,8 @@ import {
   getProductsPaginated,
 } from "@/lib/repositories";
 import { cn } from "@florleve/shared/lib/utils";
-import { pageCanonicalUrl } from "@/lib/seo";
+import { pageCanonicalUrl, SITE_URL_PRODUCTION } from "@/lib/seo";
+import { collectionPageJsonLd, breadcrumbJsonLd } from "@/lib/seo-schema";
 
 const PAGE_SIZE = 24;
 
@@ -31,7 +32,7 @@ export const Route = createFileRoute("/produtos")({
   loaderDeps: ({ search }) => ({ page: search.page, category: search.category }),
   // Catálogo público paginado: cache de 5 min por (page, category).
   staleTime: 5 * 60 * 1000,
-    loader: async ({ deps, context }) => {
+  loader: async ({ deps, context }) => {
     const page = deps.page ?? 1;
     const [categories, result] = await Promise.all([
       getCategories(context.categoryScope),
@@ -47,7 +48,7 @@ export const Route = createFileRoute("/produtos")({
         meta: [{ title: "Todos os produtos — Flor Leve" }, { name: "robots", content: "noindex" }],
       };
     }
-    const { page, category } = loaderData;
+    const { page, category, products, count } = loaderData;
     const search = new URLSearchParams();
     if (category && category !== "todos") search.set("category", category);
     if (page > 1) search.set("page", String(page));
@@ -59,6 +60,27 @@ export const Route = createFileRoute("/produtos")({
     // Só emite o canonical da listagem quando a listagem é a rota visitada,
     // para não duplicar <link rel="canonical"> nas páginas de produto.
     const isLeaf = matches?.[matches.length - 1]?.routeId === match.routeId;
+    
+    // Build CollectionPage + ItemList schema
+    const collectionItems = (products ?? []).map((p) => ({
+      name: p.name,
+      url: `${SITE_URL_PRODUCTION}/produtos/${p.slug}`,
+      image: p.image,
+      price: p.price,
+      priceCurrency: "BRL",
+      availability: p.isAvailable === false ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
+    }));
+    const collectionSchema = collectionPageJsonLd({
+      name: "Todos os produtos — Flor Leve",
+      description: "Catálogo completo da Flor Leve com filtros por categoria e ordenação.",
+      canonicalUrl: canonical,
+      items: collectionItems,
+    });
+    const breadcrumbSchema = breadcrumbJsonLd([
+      { name: "Início", path: "/" },
+      { name: "Todos os produtos", path: "/produtos" },
+    ]);
+
     return {
       links: isLeaf ? [{ rel: "canonical", href: canonical }] : [],
       meta: [
@@ -120,9 +142,44 @@ function ProductsPage() {
     void navigate({ search: { page: 1, category: slug === "todos" ? undefined : slug } });
   }
 
+  const search = new URLSearchParams();
+  if (category && category !== "todos") search.set("category", category);
+  if (page > 1) search.set("page", String(page));
+  const query = search.toString();
+  const canonical = query
+    ? pageCanonicalUrl(`/produtos?${query}`)
+    : pageCanonicalUrl("/produtos");
+  const collectionItems = (products ?? []).map((p) => ({
+    name: p.name,
+    url: `${SITE_URL_PRODUCTION}/produtos/${p.slug}`,
+    image: p.image,
+    price: p.price,
+    priceCurrency: "BRL",
+    availability: p.isAvailable === false ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
+  }));
+  const collectionSchema = collectionPageJsonLd({
+    name: "Todos os produtos — Flor Leve",
+    description: "Catálogo completo da Flor Leve com filtros por categoria e ordenação.",
+    canonicalUrl: canonical,
+    items: collectionItems,
+  });
+  const breadcrumbSchema = breadcrumbJsonLd([
+    { name: "Início", path: "/" },
+    { name: "Todos os produtos", path: "/produtos" },
+  ]);
+
   return (
-    <div className="container-page py-10">
-      <nav aria-label="Você está aqui" className="mb-6 text-xs text-muted-foreground">
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+      />
+      <div className="container-page py-10">
+        <nav aria-label="Você está aqui" className="mb-6 text-xs text-muted-foreground">
         <Link to="/" className="hover:text-primary">
           Início
         </Link>
@@ -206,5 +263,6 @@ function ProductsPage() {
         </div>
       ) : null}
     </div>
-  );
+  </>
+);
 }

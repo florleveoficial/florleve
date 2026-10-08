@@ -6,6 +6,15 @@ export type BreadcrumbItem = {
   path: string;
 };
 
+export type CollectionItem = {
+  name: string;
+  url: string;
+  image?: string;
+  price?: number;
+  priceCurrency?: string;
+  availability?: string;
+};
+
 export function breadcrumbJsonLd(items: BreadcrumbItem[]) {
   const itemListElement = items
     .filter((item) => Boolean(item.name && item.path))
@@ -45,8 +54,58 @@ export function organizationWebSiteJsonLd() {
           "@id": `${SITE_URL_PRODUCTION}/#organization`,
         },
         inLanguage: "pt-BR",
+        potentialAction: {
+          "@type": "SearchAction",
+          target: {
+            "@type": "EntryPoint",
+            urlTemplate: `${SITE_URL_PRODUCTION}/busca?q={search_term_string}`,
+          },
+          "query-input": "required name=search_term_string",
+        },
       },
     ],
+  };
+}
+
+export function collectionPageJsonLd(params: {
+  name: string;
+  description?: string;
+  canonicalUrl: string;
+  items: CollectionItem[];
+}): Record<string, unknown> {
+  const { name, description, canonicalUrl, items } = params;
+  const itemListElement = items
+    .filter((item) => Boolean(item.name && item.url))
+    .map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      item: {
+        "@type": "Product",
+        name: item.name,
+        url: item.url,
+        ...(item.image ? { image: item.image } : {}),
+        ...(item.price != null ? {
+          offers: {
+            "@type": "Offer",
+            price: item.price,
+            priceCurrency: item.priceCurrency ?? "BRL",
+            availability: item.availability ?? "https://schema.org/InStock",
+          },
+        } : {}),
+      },
+    }));
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name,
+    ...(description ? { description } : {}),
+    url: canonicalUrl,
+    mainEntity: {
+      "@type": "ItemList",
+      itemListElement,
+      numberOfItems: itemListElement.length,
+    },
   };
 }
 

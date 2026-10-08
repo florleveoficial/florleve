@@ -9,8 +9,8 @@ import {
 } from "@florleve/shared/lib/catalog-db";
 import { getCategories, getProductsByCategory } from "@/lib/repositories";
 import type { Product } from "@florleve/shared/lib/catalog";
-import { categoryCanonicalUrl, generateSeoTitle, isRealHttpImageUrl } from "@/lib/seo";
-import { breadcrumbJsonLd } from "@/lib/seo-schema";
+import { categoryCanonicalUrl, generateSeoTitle, isRealHttpImageUrl, SITE_URL_PRODUCTION } from "@/lib/seo";
+import { breadcrumbJsonLd, collectionPageJsonLd } from "@/lib/seo-schema";
 
 const PAGE_SIZE = 24;
 
@@ -74,7 +74,7 @@ export const Route = createFileRoute("/categoria/$slug")({
         ],
       };
     }
-    const { category, page, slug } = loaderData;
+    const { category, page, slug, items } = loaderData;
     const title = generateSeoTitle(category.name);
     const description =
       category.description ||
@@ -82,10 +82,6 @@ export const Route = createFileRoute("/categoria/$slug")({
     const categoryImage = isRealHttpImageUrl(category.image) ? category.image : null;
     const pageUrl =
       page > 1 ? categoryCanonicalUrl(slug) + `?page=${page}` : categoryCanonicalUrl(slug);
-    const breadcrumbSchema = breadcrumbJsonLd([
-      { name: "Início", path: "/" },
-      { name: category.name, path: `/categoria/${slug}` },
-    ]);
     return {
       links: [{ rel: "canonical", href: pageUrl }],
       meta: [
@@ -104,7 +100,6 @@ export const Route = createFileRoute("/categoria/$slug")({
         { name: "twitter:description", content: description },
         ...(categoryImage ? [{ name: "twitter:image", content: categoryImage }] : []),
       ],
-      scripts: [{ type: "application/ld+json", children: JSON.stringify(breadcrumbSchema) }],
     };
   },
   component: CategoryPage,
@@ -116,6 +111,30 @@ function CategoryPage() {
 
   const isSpecial = ["mais-vendidos", "novidades", "ofertas"].includes(slug);
   const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
+  const pageUrl =
+    page > 1 ? categoryCanonicalUrl(slug) + `?page=${page}` : categoryCanonicalUrl(slug);
+  const title = generateSeoTitle(category.name);
+  const description =
+    category.description ||
+    `Confira os produtos de ${category.name} na Flor Leve: cabelo, beleza, autocuidado e organização.`;
+  const breadcrumbSchema = breadcrumbJsonLd([
+    { name: "Início", path: "/" },
+    { name: category.name, path: `/categoria/${slug}` },
+  ]);
+  const collectionItems = (items ?? []).map((p: Product) => ({
+    name: p.name,
+    url: `${SITE_URL_PRODUCTION}/produtos/${p.slug}`,
+    image: p.image,
+    price: p.price,
+    priceCurrency: "BRL",
+    availability: p.isAvailable === false ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
+  }));
+  const collectionSchema = collectionPageJsonLd({
+    name: title,
+    description,
+    canonicalUrl: pageUrl,
+    items: collectionItems,
+  });
 
   function goToPage(p: number) {
     void navigate({ search: { page: p } });
@@ -124,8 +143,17 @@ function CategoryPage() {
   if (!category) return null;
 
   return (
-    <div className="container-page py-10">
-      <nav aria-label="Você está aqui" className="mb-6 text-xs text-muted-foreground">
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionSchema) }}
+      />
+      <div className="container-page py-10">
+        <nav aria-label="Você está aqui" className="mb-6 text-xs text-muted-foreground">
         <Link to="/" className="hover:text-primary">
           Início
         </Link>
@@ -188,5 +216,6 @@ function CategoryPage() {
         </>
       )}
     </div>
-  );
+  </>
+);
 }
