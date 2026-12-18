@@ -20,7 +20,6 @@ import {
   getPublicProductsCount,
 } from "@florleve/shared/lib/catalog-db";
 import { getPublishedBanners } from "@florleve/shared/lib/banners-db";
-import { getPublishedStoreReviews } from "@florleve/shared/lib/store-reviews-db";
 
 export const Route = createFileRoute("/")({
   // Vitrine pública: reaproveita o loader por 5 min entre navegações
@@ -43,7 +42,6 @@ export const Route = createFileRoute("/")({
       getFeaturedProductsRows(8),
       getPublishedBanners(1),
       getOffersRows(4),
-      getPublishedStoreReviews(4),
       getNoveltiesRows(4),
     ]);
 
@@ -71,10 +69,12 @@ export const Route = createFileRoute("/")({
       // Recompose lists preserving original order and duplicates in UI.
       const productsById = new Map(products.map((p) => [p.id, p]));
 
-      const bestSellers = bestRows.map((r) => productsById.get(r.id) ?? (null as any));
-      const featured = featuredRows.map((r) => productsById.get(r.id) ?? (null as any));
-      const offers = offersRows.map((r) => productsById.get(r.id) ?? (null as any));
-      const novelties = noveltiesRows.map((r) => productsById.get(r.id) ?? (null as any));
+      // Filtra ids sem produto correspondente (ex.: produto removido/inativo)
+      // para nunca renderizar item nulo nas vitrines.
+      const bestSellers = bestRows.flatMap((r) => productsById.get(r.id) ?? []);
+      const featured = featuredRows.flatMap((r) => productsById.get(r.id) ?? []);
+      const offers = offersRows.flatMap((r) => productsById.get(r.id) ?? []);
+      const novelties = noveltiesRows.flatMap((r) => productsById.get(r.id) ?? []);
       return {
         bestSellers,
         categories,
