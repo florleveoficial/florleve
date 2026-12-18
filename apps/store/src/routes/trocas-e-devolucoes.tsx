@@ -33,7 +33,7 @@ function TrocasPage() {
         {
           title: "1. Direito de arrependimento",
           paragraphs: [
-            "Para compras realizadas pela internet, o cliente poderá solicitar a devolução do produto dentro do prazo previsto pela legislação brasileira, contado a partir do recebimento do pedido.",
+            "Você pode solicitar a devolução do produto em até 7 dias corridos a partir do recebimento do pedido, conforme o Código de Defesa do Consumidor. A devolução é grátis: a Flor Leve arca com o custo da postagem de retorno.",
           ],
         },
         {
@@ -76,15 +76,14 @@ function TrocasPage() {
         {
           title: "6. Reembolso",
           paragraphs: [
-            "Quando uma devolução resultar em reembolso, o valor será devolvido de acordo com o meio de pagamento utilizado no pedido e após as verificações necessárias.",
-            "Os prazos de processamento poderão variar conforme o banco, instituição financeira ou operadora do cartão.",
+            "Aprovada a devolução, o reembolso é feito pelo mesmo meio de pagamento usado no pedido: no Pix, em até 5 dias úteis após o recebimento do produto devolvido; no cartão de crédito, como estorno na fatura, conforme o prazo da operadora.",
           ],
         },
         {
           title: "7. Como solicitar",
           paragraphs: [
-            "Para solicitar troca, devolução ou informar algum problema, entre em contato através dos canais oficiais de atendimento da Flor Leve.",
-            "Informe sempre o número do pedido para agilizar o atendimento.",
+            "Para solicitar troca ou devolução, chame no WhatsApp (61) 99912-8290 ou envie um e-mail para contato@florleve.com.br, de segunda a sexta, das 9h às 18h.",
+            "Informe o número do pedido e o motivo — a gente te passa as instruções de postagem na hora.",
           ],
           link: { label: "Falar com o atendimento", to: "/contato" },
         },

@@ -72,8 +72,8 @@ function mapRow(row: SettingsRow): StoreSettings {
     logo: asString(row.logo),
     favicon: asString(row.favicon),
     storeName: asString(row.store_name),
-    whatsapp: asString(row.whatsapp),
-    email: asString(row.email),
+    whatsapp: asString(row.whatsapp) || DEFAULT_SETTINGS.whatsapp,
+    email: asString(row.email) || DEFAULT_SETTINGS.email,
     instagram: asString(row.instagram),
     tiktok: asString(row.tiktok),
     facebook: asString(row.facebook),
@@ -90,8 +90,8 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   logo: "",
   favicon: "",
   storeName: "Flor Leve",
-  whatsapp: "",
-  email: "",
+  whatsapp: "(61) 99912-8290",
+  email: "contato@florleve.com.br",
   instagram: "",
   tiktok: "",
   facebook: "",
@@ -158,8 +158,9 @@ export async function saveStoreSettings(input: StoreSettingsInput): Promise<void
 }
 
 export function getWhatsAppUrl(value: string): string {
-  const number = value.replace(/\D/g, "");
-  if (!number) return "";
+  const digits = value.replace(/\D/g, "");
+  if (!digits) return "";
+  const number = digits.length <= 11 ? `55${digits}` : digits;
   return `https://wa.me/${number}`;
 }
 

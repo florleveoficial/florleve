@@ -15,13 +15,13 @@ export function CategoryCard({ category }: { category: Category }) {
         ratio={4 / 5}
         rounded="none"
         imageSrc={imageSrc}
-        alt={category.name}
+        alt={category.name.replace("Acessorios", "Acessórios")}
         className="border-0 border-b border-[#F1ECF8] transition-transform duration-300 group-hover:scale-[1.02]"
       />
 
       <div className="p-4">
         <h3 className="text-base font-semibold text-[#28232E] transition-colors group-hover:text-[#7C3AED]">
-          {category.name}
+          {category.name.replace("Acessorios", "Acessórios")}
         </h3>
 
         <p className="mt-1 line-clamp-2 text-xs text-[#746C7C]">{category.description}</p>

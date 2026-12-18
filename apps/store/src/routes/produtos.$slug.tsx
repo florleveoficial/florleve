@@ -8,11 +8,9 @@ import {
   CreditCard,
   ShoppingBag,
   ShieldCheck,
-  Star,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ProductCard } from "@/components/ProductCard";
-import { ProductReviewsSection } from "@/components/ProductReviewsSection";
 import { ProductTitle } from "@florleve/shared/components/ProductTitle";
 import {
   Accordion,
@@ -134,10 +132,7 @@ export const Route = createFileRoute("/produtos/$slug")({
     const productImage =
       [product.image, ...(product.galleryImages ?? [])].find(isRealHttpImageUrl) ?? null;
     const availability = product.isAvailable === false ? "OutOfStock" : "InStock";
-    const rating =
-      reviewsSummary.total > 0 && reviewsSummary.average > 0
-        ? { value: Number(reviewsSummary.average.toFixed(1)), count: reviewsSummary.total }
-        : null;
+    const rating = null;
 
     const productSchema = productJsonLd({
       product,
@@ -201,7 +196,7 @@ const paymentBrands = [
 ] as const;
 
 function ProductPage() {
-  const { product, category, related, descriptionHtml, reviewsPage, reviewsSummary } =
+  const { product, category, related, descriptionHtml } =
     Route.useLoaderData();
   const navigate = Route.useNavigate();
   const { addToCart } = useStore();
@@ -218,8 +213,6 @@ function ProductPage() {
   const optionsData = product.variants?.options ?? [];
   const variantsData = product.variants?.variants ?? [];
   const hasVariants = !!product.hasVariants && optionsData.length > 0 && variantsData.length > 0;
-  const productReviewCount = reviewsSummary.total;
-  const productReviewAverage = reviewsSummary.average;
 
   const [selectedValues, setSelectedValues] = useState<Record<string, string>>({});
   const [selectionProductSlug, setSelectionProductSlug] = useState(product.slug);
@@ -502,50 +495,6 @@ function ProductPage() {
                 </p>
               ) : null}
 
-              <div
-                className="mt-3 flex cursor-pointer items-center gap-2"
-                role="button"
-                tabIndex={0}
-                onClick={() =>
-                  document.getElementById("avaliacoes-produto")?.scrollIntoView({
-                    behavior: "smooth",
-                    block: "start",
-                  })
-                }
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    document.getElementById("avaliacoes-produto")?.scrollIntoView({
-                      behavior: "smooth",
-                      block: "start",
-                    });
-                  }
-                }}
-              >
-                <span className="flex" aria-hidden="true">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star
-                      key={i}
-                      className={cn(
-                        "size-6",
-                        i < Math.round(productReviewAverage)
-                          ? "fill-rating-gold text-rating-gold"
-                          : "text-[#E5E0EB]",
-                      )}
-                    />
-                  ))}
-                </span>
-                <span className="text-sm font-medium">
-                  <span className="font-bold text-[#F2B21B]">
-                    {product.rating.toFixed(1).replace(".", ",")}
-                  </span>
-                  <span className="font-semibold text-[#1D1921]">/5</span>{" "}
-                  <span className="font-normal text-[#6D7280]">
-                    ({productReviewCount} avaliações)
-                  </span>
-                </span>
-              </div>
-
               <div className="mt-4 border-t border-[#F1ECF8] pt-4 lg:mt-3 lg:pt-3">
                 {displayOldPrice != null ? (
                   <p className="text-[15px] font-normal leading-tight text-[#9A93A6] line-through">
@@ -755,9 +704,10 @@ function ProductPage() {
                     />
                     <div className="min-w-0">
                       <p className="text-[13px] font-medium text-[#5A6570]">
-                        Entrega via Correios ©
+                        Entrega via Correios
                       </p>
                       <p className="text-[13px] font-semibold text-[#15803D]">para todo o Brasil</p>
+                      <p className="text-[13px] text-[#5A6570]">Prazo de entrega: 5 a 15 dias</p>
                     </div>
                   </div>
                   <span className="shrink-0 text-[13px] font-semibold text-[#15803D]">
@@ -878,12 +828,6 @@ function ProductPage() {
                 <img src="/Publicidade.png" alt="Flor Leve" loading="lazy" decoding="async" />
               </div>
             </div>
-
-            <ProductReviewsSection
-              productId={product.id}
-              initialPage={reviewsPage}
-              summary={reviewsSummary}
-            />
 
             {related.length ? (
               <section

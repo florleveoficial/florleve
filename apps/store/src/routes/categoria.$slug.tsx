@@ -78,7 +78,7 @@ export const Route = createFileRoute("/categoria/$slug")({
     const title = generateSeoTitle(category.name);
     const description =
       category.description ||
-      `Confira os produtos de ${category.name} na Flor Leve: cabelo, beleza, autocuidado e organização.`;
+      `Confira os produtos de ${category.name.replace("Acessorios", "Acessórios")} na Flor Leve: cabelo, beleza, autocuidado e organização.`;
     const categoryImage = isRealHttpImageUrl(category.image) ? category.image : null;
     const pageUrl =
       page > 1 ? categoryCanonicalUrl(slug) + `?page=${page}` : categoryCanonicalUrl(slug);
@@ -130,11 +130,11 @@ function CategoryPage() {
           Início
         </Link>
         <span className="px-2">/</span>
-        <span className="text-foreground">{category.name}</span>
+        <span className="text-foreground">{category.name.replace("Acessorios", "Acessórios")}</span>
       </nav>
 
       <header className="mb-8">
-        <h1 className="text-4xl">{category.name}</h1>
+        <h1 className="text-4xl">{category.name.replace("Acessorios", "Acessórios")}</h1>
         {category.description ? (
           <p className="mt-2 text-sm text-muted-foreground">{category.description}</p>
         ) : null}

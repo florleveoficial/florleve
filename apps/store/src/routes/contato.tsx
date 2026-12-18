@@ -52,6 +52,15 @@ function ContactPage() {
           <p className="mt-3 text-base text-[#746C7C]">
             {whatsapp || "WhatsApp não configurado no momento."}
           </p>
+          <p className="mt-2 text-sm text-[#746C7C]">
+            Atendimento de segunda a sexta, das 9h às 18h.
+          </p>
+          <p className="mt-1 text-sm text-[#746C7C]">
+            E-mail:{" "}
+            <a href="mailto:contato@florleve.com.br" className="font-medium text-[#7C3AED]">
+              contato@florleve.com.br
+            </a>
+          </p>
           {whatsappLink ? (
             <Button asChild className="mt-7 h-12 rounded-xl px-8 text-base font-bold">
               <a href={whatsappLink} target="_blank" rel="noopener noreferrer">

@@ -2,7 +2,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Heart, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { MediaSlot } from "@/components/MediaSlot";
-import { ProductRating } from "@florleve/shared/components/ProductRating";
 import { ProductTitle } from "@florleve/shared/components/ProductTitle";
 import { Button } from "@florleve/shared/components/ui/button";
 import { formatPrice, installment, type Product, type ProductVariant } from "@florleve/shared/lib/catalog";
@@ -109,7 +108,6 @@ export function ProductCard({
         >
           <ProductTitle title={product.name} />
         </Link>
-        <ProductRating rating={product.rating} reviews={product.reviews} />
 
         <div className="mt-auto space-y-0.5 pt-2">
           {oldPrice ? (

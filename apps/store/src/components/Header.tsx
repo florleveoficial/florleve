@@ -356,17 +356,10 @@ export function Header() {
         }`}
       >
         {/* BANNER TOPO */}
-        <div className="w-full overflow-hidden leading-[0]">
-          <img
-            src="/bannerdecima.png"
-            alt="Ofertas Relâmpago Flor Leve"
-            className="hidden aspect-[1710/96] w-full object-fill lg:block"
-          />
-          <img
-            src="/bannerdecimatell.png"
-            alt="Ofertas Relâmpago Flor Leve"
-            className="block h-auto w-full lg:hidden"
-          />
+        <div className="flex w-full items-center justify-center bg-[#7C3AED] px-3 text-center text-[11px] font-semibold tracking-wide text-white sm:text-sm">
+          <span className="flex aspect-[2172/295] items-center lg:aspect-[1710/96]">
+            Ofertas relâmpago · Frete grátis para todo o Brasil · 5% OFF no Pix · até 12x no cartão
+          </span>
         </div>
 
         {/* HEADER PRINCIPAL */}
@@ -684,7 +677,7 @@ export function Header() {
                   }}
                   className="transition-colors hover:text-primary"
                 >
-                  {category.name}
+                  {category.name.replace("Acessorios", "Acessórios")}
                 </Link>
               </li>
             ))}
@@ -857,7 +850,7 @@ export function Header() {
                           hover:text-primary
                         "
                     >
-                      <span>{category.name}</span>
+                      <span>{category.name.replace("Acessorios", "Acessórios")}</span>
 
                       <span className="text-xl text-[#B7AABC]">›</span>
                     </Link>

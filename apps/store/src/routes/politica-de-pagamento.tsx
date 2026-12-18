@@ -8,7 +8,7 @@ export const Route = createFileRoute("/politica-de-pagamento")({
       {
         name: "description",
         content:
-          "Formas de pagamento da Flor Leve: Pix, cartão de crédito e boleto, com segurança e parcelamento no checkout.",
+          "Formas de pagamento da Flor Leve: Pix com 5% OFF e cartão de crédito em até 12x, com segurança no checkout.",
       },
       { property: "og:title", content: "Política de Pagamento — Flor Leve" },
       {
@@ -29,46 +29,39 @@ function PagamentoPage() {
       sections={[
         {
           title: "1. Formas de pagamento",
-          paragraphs: ["A loja poderá disponibilizar opções como:"],
-          list: ["Pix", "Cartão de crédito", "Boleto bancário"],
+          paragraphs: ["Você pode pagar na Flor Leve com:"],
+          list: ["Pix, com 5% de desconto", "Cartão de crédito em até 12x"],
         },
         {
           title: "2. Cartão de crédito",
           paragraphs: [
-            "Quando disponível, o cliente poderá utilizar cartões aceitos pelo provedor de pagamento integrado à Flor Leve.",
-            "As opções de parcelamento serão exibidas durante a compra.",
+            "Aceitamos os principais cartões de crédito, em até 12x.",
+            "As opções de parcelamento são exibidas durante a compra, antes da confirmação.",
             "A aprovação depende da análise realizada pela instituição responsável pelo pagamento.",
           ],
         },
         {
           title: "3. Pix",
           paragraphs: [
-            "Pedidos pagos via Pix deverão seguir as instruções apresentadas no checkout.",
-            "O pedido será confirmado após a identificação do pagamento.",
+            "Pagando via Pix, você ganha 5% de desconto sobre o valor do pedido.",
+            "É só seguir as instruções apresentadas no checkout; o pedido é confirmado assim que o pagamento é identificado.",
           ],
         },
         {
-          title: "4. Boleto",
-          paragraphs: [
-            "Quando o pagamento por boleto estiver disponível, o vencimento será informado durante a compra.",
-            "O processamento poderá levar algum tempo após a realização do pagamento.",
-          ],
-        },
-        {
-          title: "5. Segurança",
+          title: "4. Segurança",
           paragraphs: [
             "A Flor Leve não armazena dados completos de cartão diretamente no código do site.",
             "As transações são processadas através de plataformas de pagamento seguras e apropriadas.",
           ],
         },
         {
-          title: "6. Pagamento não aprovado",
+          title: "5. Pagamento não aprovado",
           paragraphs: [
             "Caso o pagamento não seja aprovado, o cliente poderá tentar novamente utilizando outra forma disponível.",
           ],
         },
         {
-          title: "7. Alterações de preço",
+          title: "6. Alterações de preço",
           paragraphs: [
             "O preço válido será aquele exibido no momento da conclusão do pedido, considerando eventuais descontos e promoções aplicáveis.",
           ],

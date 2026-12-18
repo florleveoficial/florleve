@@ -231,6 +231,10 @@ function CartPage() {
                 <dd>{formatPrice(subtotal)}</dd>
               </div>
               <div className="flex justify-between">
+                <dt className="text-muted-foreground">Prazo de entrega</dt>
+                <dd>5 a 15 dias</dd>
+              </div>
+              <div className="flex justify-between">
                 <dt className="text-muted-foreground">Frete</dt>
                 <dd className="font-semibold text-primary">
                   {shipping === 0 ? FREE_SHIPPING_LABEL : formatPrice(shipping)}
@@ -252,6 +256,20 @@ function CartPage() {
 
             <Button className="mt-6 w-full" size="lg" onClick={handleCheckout}>
               Finalizar compra
+            </Button>
+            {!user ? (
+              <p className="mt-2 text-center text-xs text-muted-foreground">
+                Para finalizar, você entra ou cria sua conta rapidinho — leva menos de 1 minuto.
+              </p>
+            ) : null}
+            <Button asChild variant="outline" className="mt-3 w-full">
+              <a
+                href="https://wa.me/5561999128290?text=Ol%C3%A1!%20Quero%20finalizar%20minha%20compra%20na%20Flor%20Leve."
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Finalizar pelo WhatsApp
+              </a>
             </Button>
             <Button asChild variant="outline" className="mt-3 w-full">
               <Link to="/produtos">Continuar comprando</Link>

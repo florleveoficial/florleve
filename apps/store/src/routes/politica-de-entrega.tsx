@@ -51,16 +51,8 @@ function EntregaPage() {
         {
           title: "2. Prazo de entrega",
           paragraphs: [
-            "O prazo estimado de entrega será apresentado ao cliente durante a compra ou após a confirmação do pedido.",
-            "O prazo poderá variar conforme:",
-          ],
-          list: [
-            "CEP",
-            "Produto adquirido",
-            "Transportadora",
-            "Forma de envio",
-            "Períodos de maior movimentação",
-            "Fatores externos que possam afetar o transporte",
+            "O prazo de entrega é de 5 a 15 dias, contados a partir da confirmação do pagamento, para todo o Brasil.",
+            "Você recebe o código de rastreio assim que o pedido é postado e pode acompanhar a entrega até a sua casa.",
           ],
         },
         {

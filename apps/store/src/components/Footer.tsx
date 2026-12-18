@@ -136,10 +136,11 @@ export function Footer() {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 transition-colors hover:text-white"
                   >
-                    <MessageCircle className="size-3.5" /> WhatsApp
+                    <MessageCircle className="size-3.5" /> WhatsApp: {settings.whatsapp}
                   </a>
                 </li>
               ) : null}
+              <li>Atendimento: seg a sex, 9h às 18h</li>
               {settings?.email ? (
                 <li>
                   <a
@@ -166,7 +167,7 @@ export function Footer() {
                   params={{ slug: c.slug }}
                   className="transition-colors hover:text-[#EDE9FE]"
                 >
-                  {c.name}
+                  {c.name.replace("Acessorios", "Acessórios")}
                 </Link>
               </li>
             ))}
@@ -181,11 +182,6 @@ export function Footer() {
             <li>
               <Link to="/sobre" className="transition-colors hover:text-[#EDE9FE]">
                 Sobre nós
-              </Link>
-            </li>
-            <li>
-              <Link to="/avaliacoes" className="transition-colors hover:text-[#EDE9FE]">
-                Avaliações
               </Link>
             </li>
             <li>
@@ -285,7 +281,7 @@ export function Footer() {
             <div className="relative mt-3 h-12 w-full max-w-[420px] overflow-hidden">
               <img
                 src="/icone-roda.png"
-                alt="Meios de pagamento: American Express, Visa, Mastercard, Elo, Hipercard e Boleto"
+                alt="Meios de pagamento: Pix, American Express, Visa, Mastercard, Elo e Hipercard"
                 className="absolute left-0 top-1/2 w-full max-w-none -translate-y-1/2"
               />
             </div>

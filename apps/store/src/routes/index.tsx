@@ -1,10 +1,9 @@
 import { getScopedPublicCategories } from "@/lib/category-scope";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, BoxIcon, ShieldCheck, Sparkles, Star, Truck } from "lucide-react";
+import { ArrowRight, BoxIcon, ShieldCheck, Sparkles, Truck } from "lucide-react";
 import { CategoriesSection } from "@/components/CategoriesSection";
 import { MediaSlot } from "@/components/MediaSlot";
 import { ProductCard } from "@/components/ProductCard";
-import { StoreReviewsSection } from "@/components/StoreReviewsSection";
 import { Button } from "@florleve/shared/components/ui/button";
 import { pageCanonicalUrl, SITE_URL_PRODUCTION } from "@/lib/seo";
 import { organizationWebSiteJsonLd } from "@/lib/seo-schema";
@@ -36,8 +35,7 @@ export const Route = createFileRoute("/")({
       featuredRows,
       banners,
       offersRows,
-      storeReviews,
-      noveltiesRows,
+        noveltiesRows,
     ] = await Promise.all([
       getBestSellersRows(8),
       getScopedPublicCategories(context.categoryScope),
@@ -84,8 +82,7 @@ export const Route = createFileRoute("/")({
         featured,
         banners,
         offers,
-        storeReviews,
-        novelties,
+            novelties,
       };
     } catch (error) {
       // If the global image query fails, fall back to the previous behavior (per-list with images).
@@ -103,8 +100,7 @@ export const Route = createFileRoute("/")({
         featured,
         banners,
         offers,
-        storeReviews,
-        novelties,
+            novelties,
       };
     }
   },
@@ -157,11 +153,9 @@ function Home() {
   const {
     bestSellers,
     categories,
-    productsCount,
     featured,
     banners,
     offers,
-    storeReviews,
     novelties,
   } = Route.useLoaderData();
   const heroBanner = banners[0];
@@ -194,8 +188,8 @@ function Home() {
               Beleza que combina com você
             </h1>
             <p className="max-w-lg text-base leading-7 text-[#746C7C]">
-              Produtos escolhidos para deixar sua rotina mais prática, bonita e leve — com fórmulas
-              que cuidam de você e celebram a sua essência.
+              Aparelhos e acessórios de beleza escolhidos para deixar sua rotina mais prática, bonita e
+              leve — cuidado de salão em casa, sem complicação.
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
               <Button asChild size="lg">
@@ -210,72 +204,21 @@ function Home() {
 
             <dl className="mt-10 grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center">
               <div>
-                <dt className="text-[0.6rem] uppercase tracking-[0.1em] text-[#6D28D9] sm:text-xs">
-                  Clientes felizes
-                </dt>
-                <dd className="mt-2 text-2xl font-semibold leading-none text-[#28232E] sm:text-3xl">
-                  12 mil+
-                </dd>
+                <dt className="text-[0.6rem] uppercase tracking-[0.1em] text-[#6D28D9] sm:text-xs">Frete</dt>
+                <dd className="mt-2 text-xl font-semibold leading-none text-[#28232E] sm:text-2xl">Grátis</dd>
+                <dd className="mt-1 text-xs text-[#8A8299]">para todo o Brasil</dd>
               </div>
-
               <span className="mx-3 h-16 w-px bg-[#EDE9FE] sm:mx-5" />
-
               <div className="text-center">
-                <Link
-                  to="/avaliacoes"
-                  search={{ page: 1 }}
-                  className="block cursor-pointer rounded-md transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C3AED]"
-                >
-                  <dt className="text-[0.6rem] uppercase tracking-[0.1em] text-[#6D28D9] sm:text-xs">
-                    Avaliação média
-                  </dt>
-                  <dd className="mt-2">
-                    <span className="block text-2xl font-semibold leading-none text-[#F2B21B] sm:text-3xl">
-                      4,8
-                    </span>
-                    <span
-                      className="relative mt-2 inline-flex text-[#E5E0EB]"
-                      aria-label="4,8 de 5 estrelas"
-                    >
-                      <span className="flex" aria-hidden="true">
-                        {Array.from({ length: 5 }, (_, index) => (
-                          <Star key={index} className="size-5 sm:size-6" fill="currentColor" />
-                        ))}
-                      </span>
-                      <span
-                        className="absolute inset-y-0 left-0 flex w-[96%] overflow-hidden text-[#F2B21B]"
-                        aria-hidden="true"
-                      >
-                        {Array.from({ length: 5 }, (_, index) => (
-                          <Star
-                            key={index}
-                            className="size-5 shrink-0 sm:size-6"
-                            fill="currentColor"
-                          />
-                        ))}
-                      </span>
-                    </span>
-                    <span className="mt-2 block text-xs text-[#8A8299]">
-                      <span className="font-bold text-[#F2B21B]">4,8</span> de 5
-                    </span>
-                  </dd>
-                </Link>
+                <dt className="text-[0.6rem] uppercase tracking-[0.1em] text-[#6D28D9] sm:text-xs">No Pix</dt>
+                <dd className="mt-2 text-xl font-semibold leading-none text-[#28232E] sm:text-2xl">5% OFF</dd>
+                <dd className="mt-1 text-xs text-[#8A8299]">ou até 12x no cartão</dd>
               </div>
-
               <span className="mx-3 h-16 w-px bg-[#EDE9FE] sm:mx-5" />
-
               <div>
-                <Link
-                  to="/produtos"
-                  className="block cursor-pointer rounded-md transition-opacity duration-200 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C3AED]"
-                >
-                  <dt className="text-[0.6rem] uppercase tracking-[0.1em] text-[#6D28D9] sm:text-xs">
-                    Produtos
-                  </dt>
-                  <dd className="mt-2 text-2xl font-semibold leading-none text-[#28232E] sm:text-3xl">
-                    {productsCount}
-                  </dd>
-                </Link>
+                <dt className="text-[0.6rem] uppercase tracking-[0.1em] text-[#6D28D9] sm:text-xs">Troca</dt>
+                <dd className="mt-2 text-xl font-semibold leading-none text-[#28232E] sm:text-2xl">7 dias</dd>
+                <dd className="mt-1 text-xs text-[#8A8299]">devolução grátis</dd>
               </div>
             </dl>
           </div>
@@ -438,8 +381,6 @@ function Home() {
           )}
         </div>
       </section>
-
-      <StoreReviewsSection reviews={storeReviews} />
 
       {featured.length ? (
         <section className="border-t border-[#E5E1E8] bg-[#FFFDFC] pt-4 pb-16">
