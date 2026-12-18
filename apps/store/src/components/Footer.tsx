@@ -14,7 +14,7 @@ import { Logo } from "@florleve/shared/components/Logo";
 import { useLoaderData } from "@tanstack/react-router";
 import {
   getSocialUrl,
-  getStoreSettings,
+  getStoreSettings, DEFAULT_SETTINGS,
   getWhatsAppUrl,
   type StoreSettings,
 } from "@florleve/shared/lib/settings-db";
@@ -22,7 +22,7 @@ import {
 type FooterSectionId = "categories" | "institutional" | "account" | "help";
 
 export function Footer() {
-  const [settings, setSettings] = useState<StoreSettings | null>(null);
+  const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
   const { categories: dbCategories } = useLoaderData({ from: "__root__" });
   const [openSection, setOpenSection] = useState<FooterSectionId | null>(null);
   const [isDesktop, setIsDesktop] = useState(false);

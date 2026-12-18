@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { MessageCircle } from "lucide-react";
 import { Button } from "@florleve/shared/components/ui/button";
-import { getStoreSettings, getWhatsAppUrl, type StoreSettings } from "@florleve/shared/lib/settings-db";
+import { getStoreSettings, DEFAULT_SETTINGS, getWhatsAppUrl, type StoreSettings } from "@florleve/shared/lib/settings-db";
 
 export const Route = createFileRoute("/contato")({
   head: () => ({
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/contato")({
 });
 
 function ContactPage() {
-  const [settings, setSettings] = useState<StoreSettings | null>(null);
+  const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
 
   useEffect(() => {
     getStoreSettings()
